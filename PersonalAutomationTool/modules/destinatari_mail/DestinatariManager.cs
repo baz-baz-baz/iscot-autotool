@@ -107,13 +107,13 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "E404P",
                     Actions = new ObservableCollection<EmailActionConfig>
                     {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket" },
-                        new EmailActionConfig { ActionName = "Log Dump" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 Mesi" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 Mesi" },
-                        new EmailActionConfig { ActionName = "Scadenza V.I" },
-                        new EmailActionConfig { ActionName = "Scadenza V.T" },
-                        new EmailActionConfig { ActionName = "R2" }
+                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Log Dump", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 6 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 12 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza V.I", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza V.T", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "R2", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" }
                     }
                 },
                 new TrainConfig
@@ -121,7 +121,7 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR700",
                     Actions = new ObservableCollection<EmailActionConfig>
                     {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket" }
+                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
                     }
                 },
                 new TrainConfig
@@ -129,10 +129,10 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR1000",
                     Actions = new ObservableCollection<EmailActionConfig>
                     {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 mesi" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 mesi" },
-                        new EmailActionConfig { ActionName = "3R1" }
+                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "3R1", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
                     }
                 },
                 new TrainConfig
@@ -140,10 +140,10 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR1000IF",
                     Actions = new ObservableCollection<EmailActionConfig>
                     {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 mesi" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 mesi" },
-                        new EmailActionConfig { ActionName = "Scadenze Francesi" }
+                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenze Francesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
                     }
                 },
                 new TrainConfig
@@ -151,9 +151,9 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR1000FH",
                     Actions = new ObservableCollection<EmailActionConfig>
                     {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 mesi" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 mesi" }
+                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new EmailActionConfig { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
                     }
                 }
             };
