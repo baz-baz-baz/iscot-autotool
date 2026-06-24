@@ -43,7 +43,7 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
             set { _trainName = value; OnPropertyChanged(nameof(TrainName)); }
         }
 
-        private ObservableCollection<EmailActionConfig> _actions = new ObservableCollection<EmailActionConfig>();
+        private ObservableCollection<EmailActionConfig> _actions = [];
         public ObservableCollection<EmailActionConfig> Actions
         {
             get => _actions;
@@ -56,6 +56,8 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
 
     public static class DestinatariManager
     {
+        private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+
         private static string GetConfigPath()
         {
             string folder = AppDomain.CurrentDomain.BaseDirectory;
@@ -88,8 +90,7 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
         public static void SaveConfig(ObservableCollection<TrainConfig> config)
         {
             string path = GetConfigPath();
-            var options = new JsonSerializerOptions { WriteIndented = true };
-            string json = JsonSerializer.Serialize(config, options);
+            string json = JsonSerializer.Serialize(config, _jsonOptions);
             File.WriteAllText(path, json);
         }
 
@@ -97,59 +98,59 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
         {
             var config = new ObservableCollection<TrainConfig>
             {
-                new TrainConfig
+                new()
                 {
                     TrainName = "E404P",
-                    Actions = new ObservableCollection<EmailActionConfig>
-                    {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Log Dump", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza V.I", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza V.T", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "R2", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" }
-                    }
+                    Actions =
+                    [
+                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new() { ActionName = "Log Dump", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenza 6 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new() { ActionName = "Scadenza 12 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new() { ActionName = "Scadenza V.I", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new() { ActionName = "Scadenza V.T", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
+                        new() { ActionName = "R2", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" }
+                    ]
                 },
-                new TrainConfig
+                new()
                 {
                     TrainName = "ETR700",
-                    Actions = new ObservableCollection<EmailActionConfig>
-                    {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    }
+                    Actions =
+                    [
+                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
+                    ]
                 },
-                new TrainConfig
+                new()
                 {
                     TrainName = "ETR1000",
-                    Actions = new ObservableCollection<EmailActionConfig>
-                    {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "3R1", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    }
+                    Actions =
+                    [
+                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "3R1", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
+                    ]
                 },
-                new TrainConfig
+                new()
                 {
                     TrainName = "ETR1000IF",
-                    Actions = new ObservableCollection<EmailActionConfig>
-                    {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenze Francesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    }
+                    Actions =
+                    [
+                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenze Francesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
+                    ]
                 },
-                new TrainConfig
+                new()
                 {
                     TrainName = "ETR1000FH",
-                    Actions = new ObservableCollection<EmailActionConfig>
-                    {
-                        new EmailActionConfig { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new EmailActionConfig { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    }
+                    Actions =
+                    [
+                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
+                    ]
                 }
             };
             return config;
