@@ -98,7 +98,7 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     Actions =
                     [
                         new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new() { ActionName = "Log Dump", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
+                        new() { ActionName = "Log Dump", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 6 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
                         new() { ActionName = "Scadenza 12 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
                         new() { ActionName = "Scadenza V.I", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
