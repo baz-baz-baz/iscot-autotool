@@ -129,7 +129,6 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                 return data;
             }
 
-            EnsurePassaggioConsegneActions(data);
             return data;
         }
 
@@ -168,34 +167,6 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
             return null;
         }
 
-        private static void EnsurePassaggioConsegneActions(ObservableCollection<TrainConfig> config)
-        {
-            // La configurazione di default (5 treni × fino a 8 azioni, con stringhe lunghe di
-            // destinatari) viene costruita solo se manca davvero un'azione da integrare.
-            // Prima veniva rigenerata a ogni LoadConfig, cioè a ogni email.
-            ObservableCollection<TrainConfig>? defaultConfig = null;
-
-            foreach (var train in config)
-            {
-                bool hasPassaggio = train.Actions.Any(a => a.ActionName.Equals("Passaggio di consegne", StringComparison.OrdinalIgnoreCase));
-                if (!hasPassaggio)
-                {
-                    defaultConfig ??= GenerateDefaultConfig();
-                    var defaultTrain = defaultConfig.FirstOrDefault(t => t.TrainName.Equals(train.TrainName, StringComparison.OrdinalIgnoreCase));
-                    var passaggioAction = defaultTrain?.Actions.FirstOrDefault(a => a.ActionName.Equals("Passaggio di consegne", StringComparison.OrdinalIgnoreCase));
-                    if (passaggioAction != null)
-                    {
-                        train.Actions.Add(new EmailActionConfig
-                        {
-                            ActionName = passaggioAction.ActionName,
-                            ToRecipients = passaggioAction.ToRecipients,
-                            CcRecipients = passaggioAction.CcRecipients
-                        });
-                    }
-                }
-            }
-        }
-
         private static ObservableCollection<TrainConfig> GenerateDefaultConfig()
         {
             var config = new ObservableCollection<TrainConfig>
@@ -205,7 +176,6 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "E404P",
                     Actions =
                     [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
                         new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
                         new() { ActionName = "Log Dump", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 6 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
@@ -220,7 +190,6 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR700",
                     Actions =
                     [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
                     ]
                 },
@@ -229,7 +198,6 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR1000",
                     Actions =
                     [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
@@ -241,7 +209,6 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR1000IF",
                     Actions =
                     [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
@@ -253,7 +220,6 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
                     TrainName = "ETR1000FH",
                     Actions =
                     [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
                         new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
