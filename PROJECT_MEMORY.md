@@ -5530,6 +5530,49 @@ dati vera — backup prima, ripristino e confronto dopo (contenuti identici, nes
 > ⚠️ **Non verificato da qui:** standby/ripresa reali, cartelle di rete con eventi persi, il pacchetto
 > single-file, giorni di esecuzione continua (memoria stabile attesa per costruzione, non misurata).
 
+### 6.1-quinquagies-semel Release di produzione 2.0.8: area di notifica, VERIFICHE in tempo reale, flusso reattivo
+
+**Richiesta.** "Committa e pubblica la release": distribuire gli Sprint 43, 44 e 45
+(§6.1-quadragies-octies, §6.1-quadragies-novies, §6.1-quinquagies), in un unico commit `Update 2.0.8`
+(`33591cd`).
+
+#### Procedura (come §6.1-quadragies-sexies), con lo smoke test sul pacchetto **prima** di pubblicare
+
+`<Version>` a **2.0.8**, `dotnet clean` + `dotnet test` → **796/796**. Commit, **poi** `dotnet publish`
+(così il `ProductVersion` del binario, `2.0.8+33591cdf…`, coincide con il commit taggato), `.pdb` rimosso.
+`PersonalAutomationTool.exe`, **85 319 662 byte**, sha256
+`4fef3f75ea7181fa4e31cca4cf3e47c417deced505221cb57dac96695488e888`.
+
+Provato il single-file (prima volta per gli Sprint 43-45):
+- **Nome diverso** (auto-update spento): X, Alt+F4, icona, menu, "Esci definitivamente" senza icone
+  rimaste, istanza singola; `flotte` e `destinatari.json` modificati da fuori; VERIFICHE con file aperto
+  da un "collega", barra rossa, 15 salvataggi ravvicinati (0 falliti), clic sulla notifica (simulato).
+- **Nome reale** (controllo aggiornamenti attivo, il percorso che aveva rotto la 2.0.0): finestra in
+  ~3,4 s, eseguibile non sostituito, LOG & DUMP → HOME, 16 ms di CPU in 20 s con l'app nascosta, seconda
+  istanza che riapre la finestra. Queste prove sul nome reale sono state fatte sul binario precedente al
+  commit (stesso codice); sul binario finale si è ripetuta la prova di area di notifica e istanza singola.
+
+Nessuna voce in `crash.log`; dati reali ripristinati e confrontati.
+
+Poi `git push origin main`, tag `v2.0.8`, `gh release create` (riuscito al primo tentativo). Verificato
+dall'API pubblica: `draft: false`, `prerelease: false`, restituita da `/releases/latest`, asset con
+dimensione e digest identici al file locale, download anonimo funzionante.
+
+#### ⚠️ Conseguenza dell'esecuzione in background sugli aggiornamenti
+
+L'auto-update controlla **solo all'avvio** (§6.1-vicies-septies). Dalla 2.0.8 la X non chiude più e un
+secondo doppio clic riattiva l'istanza esistente senza avviare nulla: un PC lasciato acceso **non vede le
+release successive** finché l'app non viene chiusa con "Esci definitivamente" o il PC riavviato. Scritto
+nelle note di rilascio. Un controllo in background (o all'uscita) richiederebbe una scelta di prodotto,
+perché oggi l'aggiornamento riavvia l'app senza chiedere.
+
+⚠️ Non verificati: clic fisico sulla notifica e suo aspetto, lampeggio in barra, ripresa dallo standby,
+riavvio di Explorer, file reali su OneDrive, PC senza runtime .NET, l'aggiornamento effettivo 2.0.7 → 2.0.8.
+
+> Avviso NuGet NU1902/NU1903 su `System.Security.Cryptography.Pkcs` 8.0.1, comparso al restore dopo
+> `dotnet clean`: riguarda solo il progetto di **test**. `dotnet list package --vulnerable
+> --include-transitive` sull'applicazione non segnala pacchetti vulnerabili. Non corretto in questa release.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
