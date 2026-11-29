@@ -1,10 +1,80 @@
+using PersonalAutomationTool.Core;
+
 namespace PersonalAutomationTool.Modules.Verifiche
 {
-    public class VerificheModel
+    /// <summary>
+    /// Come una riga della tabella va mostrata in questo momento (§6.1-quadragies-novies di
+    /// PROJECT_MEMORY.md). È uno stato <b>di presentazione</b>, temporaneo: dopo pochi secondi ogni riga
+    /// torna <see cref="Normale"/>, e le righe <see cref="Rimossa"/> spariscono dall'elenco.
+    /// </summary>
+    public enum StatoVisivoVerifica
     {
-        public string Treno { get; set; } = string.Empty;
-        public string Loco { get; set; } = string.Empty;
-        public string Avaria { get; set; } = string.Empty;
+        Normale,
+
+        /// <summary>Appena comparsa nel file Excel: evidenziata in verde.</summary>
+        Aggiunta,
+
+        /// <summary>
+        /// Non è più nel file: resta a video, nel punto dov'era, come barra rossa con il proprio
+        /// contenuto barrato, finché non sparisce in dissolvenza. Non è più un dato: non conta fra le
+        /// verifiche e non si può archiviare.
+        /// </summary>
+        Rimossa,
+    }
+
+    /// <summary>
+    /// Una verifica letta dal file Excel. Notifica le proprie modifiche perché la stessa istanza resta a
+    /// video da un aggiornamento all'altro (il confronto di <c>VerificheDiff</c> la riusa invece di
+    /// ricrearla): se una ricarica ne aggiorna il testo o lo stato, la tabella lo mostra senza
+    /// ricostruire la riga.
+    /// </summary>
+    public class VerificheModel : ViewModelBase
+    {
+        private string _treno = string.Empty;
+        private string _loco = string.Empty;
+        private string _avaria = string.Empty;
+        private StatoVisivoVerifica _statoVisivo;
+
+        public string Treno
+        {
+            get => _treno;
+            set => SetProperty(ref _treno, value ?? string.Empty);
+        }
+
+        public string Loco
+        {
+            get => _loco;
+            set => SetProperty(ref _loco, value ?? string.Empty);
+        }
+
+        public string Avaria
+        {
+            get => _avaria;
+            set => SetProperty(ref _avaria, value ?? string.Empty);
+        }
+
+        /// <summary>Stato di presentazione temporaneo: vedi <see cref="StatoVisivoVerifica"/>.</summary>
+        public StatoVisivoVerifica StatoVisivo
+        {
+            get => _statoVisivo;
+            set
+            {
+                if (!SetProperty(ref _statoVisivo, value)) return;
+                OnPropertyChanged(nameof(IsRimossa));
+                OnPropertyChanged(nameof(PuoEssereArchiviata));
+            }
+        }
+
+        /// <summary>Vero per la "barra rossa" di una riga che non è più nel file.</summary>
+        public bool IsRimossa => _statoVisivo == StatoVisivoVerifica.Rimossa;
+
+        /// <summary>
+        /// Contatore che cambia a ogni nuova evidenziazione della riga. Chi ha avviato un'evidenziazione
+        /// lo memorizza e, allo scadere, la conclude solo se il valore è ancora quello: un aggiornamento
+        /// arrivato nel frattempo (la riga appena aggiunta è già stata rimossa, o evidenziata di nuovo)
+        /// non viene annullato da un timer vecchio.
+        /// </summary>
+        internal int GenerazioneEvidenziazione { get; set; }
 
         /// <summary>
         /// File <c>.xlsx</c> da cui la riga è stata letta. Necessario perché una flotta può essere
@@ -56,6 +126,6 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// che un'archiviazione applicata alla riga sbagliata.
         /// </summary>
         public bool PuoEssereArchiviata =>
-            !string.IsNullOrWhiteSpace(SourceFilePath) && SourceRowNumber > 0;
+            !IsRimossa && !string.IsNullOrWhiteSpace(SourceFilePath) && SourceRowNumber > 0;
     }
 }

@@ -1,14 +1,25 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
 
 namespace PersonalAutomationTool.Modules.Cartelle
 {
-    public partial class CartelleView : UserControl
+    public partial class CartelleView : UserControl, IDisposable
     {
         private readonly System.Windows.Threading.DispatcherTimer _debounceTimer;
+
+        /// <summary>
+        /// Per la vita della vista (in cache per tutta la sessione): l'elenco dei tipi treno deve seguire la
+        /// tabella flotte anche mentre la scheda non è aperta. Rilasciata in <see cref="Dispose"/>.
+        /// </summary>
+        private readonly IDisposable _sottoscrizioneFlotte;
+
+        /// <summary>Solo mentre la scheda è a video: LOG &amp; DUMP serve solo all'anteprima.</summary>
+        private IDisposable? _sottoscrizioneLogDump;
 
         public CartelleView()
         {
@@ -21,25 +32,28 @@ namespace PersonalAutomationTool.Modules.Cartelle
             };
             _debounceTimer.Tick += DebounceTimer_Tick;
 
+            // §6.1-quinquagies: un tipo aggiunto o rinominato in DATABASE (o con un altro programma) compare
+            // qui senza riaprire l'applicazione. Prima l'elenco era letto una volta sola, alla costruzione.
+            _sottoscrizioneFlotte = EventBus.Predefinito.Sottoscrivi<FlotteAggiornate>(evento => { _ = LoadTipiTrenoAsync(); });
+
             this.Loaded += (s, e) =>
             {
-                PersonalAutomationTool.Core.AppWatcher.OnLogDumpFolderChanged -= RefreshData;
-                PersonalAutomationTool.Core.AppWatcher.OnLogDumpFolderChanged += RefreshData;
+                _sottoscrizioneLogDump ??= EventBus.Predefinito.Sottoscrivi<LogDumpModificato>(_ => UpdatePreviews());
                 UpdatePreviews();
             };
 
             this.Unloaded += (s, e) =>
             {
-                PersonalAutomationTool.Core.AppWatcher.OnLogDumpFolderChanged -= RefreshData;
+                _sottoscrizioneLogDump?.Dispose();
+                _sottoscrizioneLogDump = null;
             };
         }
 
-        private void RefreshData()
+        public void Dispose()
         {
-            Application.Current.Dispatcher.InvokeAsync(() =>
-            {
-                UpdatePreviews();
-            });
+            _sottoscrizioneFlotte.Dispose();
+            _sottoscrizioneLogDump?.Dispose();
+            _debounceTimer.Stop();
         }
 
         private async System.Threading.Tasks.Task InitializeDatabaseAsync()
@@ -62,11 +76,19 @@ namespace PersonalAutomationTool.Modules.Cartelle
             // le letture successive, già in cache, sono comunque immediate.
             var tipi = await System.Threading.Tasks.Task.Run(() => FlotteCache.GetDistinctTipiOrderByName());
 
+            // Richiamata anche a ogni FlotteAggiornate: se l'elenco è lo stesso non si tocca nulla (la
+            // ComboBox non perde la selezione e non riparte l'anteprima); se cambia, la selezione corrente
+            // viene ripristinata se il tipo esiste ancora.
+            if (CmbTipo.Items.Cast<object>().Select(o => o?.ToString()).SequenceEqual(tipi)) return;
+
+            string? selezionato = CmbTipo.SelectedItem?.ToString();
             CmbTipo.Items.Clear();
             foreach (var tipo in tipi)
             {
                 CmbTipo.Items.Add(tipo);
             }
+
+            if (selezionato != null && tipi.Contains(selezionato)) CmbTipo.SelectedItem = selezionato;
         }
 
         private void CmbTipo_SelectionChanged(object sender, SelectionChangedEventArgs e)

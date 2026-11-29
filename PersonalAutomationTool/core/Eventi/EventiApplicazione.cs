@@ -1,0 +1,61 @@
+namespace PersonalAutomationTool.Core.Eventi
+{
+    /// <summary>
+    /// Catalogo degli eventi trasversali dell'applicazione (§6.1-quinquagies di PROJECT_MEMORY.md). Ogni
+    /// evento rappresenta una variazione <b>reale</b>, già accorpata e verificata alla sorgente: chi lo
+    /// riceve può ricaricare senza chiedersi se valga la pena farlo.
+    ///
+    /// <list type="table">
+    /// <listheader><term>Evento</term><description>Chi lo pubblica → chi lo ascolta</description></listheader>
+    /// <item><term><see cref="LogDumpModificato"/></term>
+    /// <description><c>AppWatcher</c> → HOME, CARTELLE, PDF, EXCEL.</description></item>
+    /// <item><term><see cref="DatabaseModificato"/></term>
+    /// <description><c>MonitorDatabase</c> → <c>FlotteCache</c>, DATABASE, rubrica.</description></item>
+    /// <item><term><see cref="FlotteAggiornate"/></term>
+    /// <description><c>FlotteCache</c> → HOME, CARTELLE, PDF, EXCEL, VERIFICHE.</description></item>
+    /// <item><term><see cref="ConfigurazioneModificata"/></term>
+    /// <description><c>MonitorConfigurazione</c> → DESTINATARI MAIL, VERIFICHE.</description></item>
+    /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>
+    /// <description><c>MainWindow</c> → HOME (orologio), VERIFICHE.</description></item>
+    /// <item><term><c>Modules.Verifiche.VerificheAggiornate</c></term>
+    /// <description><c>VerificheViewModel</c> → <c>App</c> (notifica), PASSAGGIO CONSEGNE.</description></item>
+    /// </list>
+    /// </summary>
+    public static class EventiApplicazione
+    {
+    }
+
+    /// <summary>
+    /// Il contenuto della cartella LOG &amp; DUMP è cambiato (cartelle o file creati, rinominati,
+    /// cancellati, a qualunque profondità). Una raffica di modifiche arriva come un evento solo.
+    /// </summary>
+    public sealed record LogDumpModificato;
+
+    /// <summary>
+    /// Un database SQLite dell'applicazione è stato modificato — da questa applicazione o da un altro
+    /// programma (DB Browser, un'altra copia dell'app) — oppure è comparso o sparito.
+    /// </summary>
+    /// <param name="NomeFile">Nome del file, es. <c>train_software.db</c>.</param>
+    public sealed record DatabaseModificato(string NomeFile);
+
+    /// <summary>
+    /// Il contenuto della tabella <c>flotte</c> è cambiato rispetto a quello in memoria in
+    /// <see cref="FlotteCache"/>: tipi, treni, loco o software possono essere diversi. Non viene pubblicato
+    /// se il database è cambiato in altre tabelle (es. lo storico delle rinomine).
+    /// </summary>
+    public sealed record FlotteAggiornate;
+
+    /// <summary>
+    /// Un file di configurazione JSON della cartella dati è cambiato nel contenuto — salvato da
+    /// un'altra schermata, modificato a mano, sostituito, creato o cancellato.
+    /// </summary>
+    /// <param name="NomeFile">Nome del file, es. <c>destinatari.json</c>.</param>
+    public sealed record ConfigurazioneModificata(string NomeFile);
+
+    /// <summary>
+    /// La finestra principale è diventata visibile all'utente (<paramref name="InVista"/> vero) oppure è
+    /// stata nascosta nell'area di notifica o ridotta a icona: il segnale per sospendere e riprendere il
+    /// lavoro puramente visivo.
+    /// </summary>
+    public sealed record VisibilitaApplicazioneCambiata(bool InVista);
+}

@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 
+using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Modules.Home;
 using PersonalAutomationTool.Modules.Cartelle;
 using PersonalAutomationTool.Modules.Pdf;
@@ -21,6 +25,20 @@ namespace PersonalAutomationTool
     public partial class MainWindow : Window
     {
         private readonly Dictionary<Type, UserControl> _viewCache = new();
+        private HwndSource? _hwndSource;
+        private bool _chiusa;
+
+        /// <summary>
+        /// Se vero, la chiusura chiesta dall'utente (X, Alt+F4, "Chiudi" del menu di sistema o della barra
+        /// delle applicazioni) <b>nasconde</b> la finestra invece di chiuderla, e l'applicazione resta in
+        /// esecuzione nell'area di notifica (§6.1-quadragies-octies di PROJECT_MEMORY.md). La imposta
+        /// <c>App</c>, e solo se l'icona di notifica esiste davvero: senza, la finestra nascosta non
+        /// sarebbe più raggiungibile dall'utente, e la X torna a chiudere come prima.
+        /// </summary>
+        public bool NascondiAllaChiusura { get; set; }
+
+        /// <summary>La finestra è appena stata nascosta perché l'utente l'ha chiusa con la X.</summary>
+        public event EventHandler? NascostaInBackground;
 
         public MainWindow()
         {
@@ -31,13 +49,197 @@ namespace PersonalAutomationTool
 
             // Carica la Home all'avvio
             NavigateTo<HomeView>();
+
+            IsVisibleChanged += (_, _) => AnnunciaVisibilita();
+            StateChanged += (_, _) => AnnunciaVisibilita();
+        }
+
+        private bool? _ultimaVisibilitaAnnunciata;
+
+        /// <summary>
+        /// Vero se l'utente può vedere la finestra: visibile e non ridotta a icona. Nascosta nell'area di
+        /// notifica o ridotta a icona, nulla di ciò che è solo visivo (orologio, animazioni) deve lavorare
+        /// (§6.1-quinquagies di PROJECT_MEMORY.md).
+        /// </summary>
+        public bool InVista => IsVisible && WindowState != WindowState.Minimized;
+
+        /// <summary>
+        /// Pubblica <see cref="VisibilitaApplicazioneCambiata"/> a ogni passaggio fra "in vista" e "non in vista"
+        /// (una volta sola per passaggio: <c>IsVisibleChanged</c> e <c>StateChanged</c> arrivano spesso in coppia).
+        /// </summary>
+        private void AnnunciaVisibilita()
+        {
+            bool inVista = InVista;
+            if (_ultimaVisibilitaAnnunciata == inVista) return;
+
+            _ultimaVisibilitaAnnunciata = inVista;
+            EventBus.Predefinito.Pubblica(new VisibilitaApplicazioneCambiata(inVista));
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+
+            _hwndSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            _hwndSource?.AddHook(IntercettaChiusuraUtente);
+        }
+
+        /// <summary>
+        /// Distingue la chiusura chiesta <b>dall'utente</b> da tutte le altre, intercettando
+        /// <c>WM_SYSCOMMAND</c>/<c>SC_CLOSE</c> invece dell'evento <see cref="Window.Closing"/>.
+        ///
+        /// <para>
+        /// <b>Perché non <c>Closing</c> con <c>e.Cancel = true</c>.</b> <c>Closing</c> scatta per
+        /// <b>qualunque</b> chiusura: anche per quelle programmatiche che devono davvero terminare il
+        /// processo — l'aggiornamento automatico (§6.1-vicies-septies) e il reset a fabbrica
+        /// (§6.1-tricies-nonies), che chiamano <c>Application.Shutdown()</c> e affidano a uno script il
+        /// riavvio dell'eseguibile solo dopo l'uscita di questo processo; la chiusura della sessione di
+        /// Windows; "Termina attività" di Gestione attività. Distinguere lì dentro i casi buoni da quelli
+        /// cattivi richiederebbe un flag da impostare in ogni punto che chiude l'app, oggi e in futuro.
+        /// <c>SC_CLOSE</c> invece arriva <b>solo</b> dai gesti dell'utente: pulsante X, Alt+F4, "Chiudi"
+        /// del menu di sistema, "Chiudi finestra" della barra delle applicazioni. Tutti gli altri percorsi
+        /// restano esattamente come prima, senza saperne nulla.
+        /// </para>
+        /// </summary>
+        private IntPtr IntercettaChiusuraUtente(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == NativeMethods.WM_SYSCOMMAND &&
+                (wParam.ToInt64() & 0xFFF0) == NativeMethods.SC_CLOSE &&
+                NascondiAllaChiusura)
+            {
+                handled = true;
+
+                // Finestra disabilitata = dialog modale aperto (ShowDialog, MessageBox): nasconderla
+                // lascerebbe a video un dialog orfano. Come per qualunque finestra disabilitata, la
+                // richiesta viene ignorata finché il dialog non è chiuso.
+                if (NativeMethods.IsWindowEnabled(hwnd))
+                {
+                    NascondiInBackground();
+                }
+            }
+
+            return IntPtr.Zero;
+        }
+
+        /// <summary>
+        /// Nasconde la finestra, togliendola anche dalla barra delle applicazioni. Nulla viene fermato:
+        /// timer, watcher di LOG &amp; DUMP, viste in cache e il loro stato restano esattamente come sono, e
+        /// la finestra torna identica con <see cref="MostraInPrimoPiano"/>.
+        /// </summary>
+        private void NascondiInBackground()
+        {
+            Hide();
+            NascostaInBackground?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Rende la finestra visibile, non ridotta a icona e in primo piano sopra le altre, con il focus.
+        /// Chiamata dall'icona di notifica e dalla seconda istanza (tramite <c>App</c>), sempre sul thread UI.
+        /// Idempotente: su una finestra già in primo piano non fa nulla di visibile.
+        ///
+        /// <para>
+        /// <b>Ogni passo copre un caso diverso.</b> <see cref="Window.Show"/> la riporta visibile e in
+        /// barra delle applicazioni. <c>SW_RESTORE</c> la ripristina se era ridotta a icona, <b>allo stato
+        /// che aveva prima</b> (massimizzata, com'è all'avvio). <see cref="Window.Activate"/> e
+        /// <c>SetForegroundWindow</c> le danno il focus — possibile perché chi la chiede ha ceduto a
+        /// questo processo il diritto di primo piano (la shell per il clic sull'icona, la seconda istanza
+        /// con <c>AllowSetForegroundWindow</c>). <c>Topmost</c> acceso e spento la porta in cima allo
+        /// z-order anche nel caso residuo in cui Windows rifiutasse comunque il focus; in quel caso, infine,
+        /// la barra delle applicazioni lampeggia finché l'utente non la seleziona.
+        /// </para>
+        /// </summary>
+        public void MostraInPrimoPiano()
+        {
+            if (_chiusa) return;
+
+            if (!IsVisible) Show();
+
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            if (WindowState == WindowState.Minimized)
+            {
+                NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
+            }
+
+            Activate();
+            Topmost = true;
+            Topmost = false;
+
+            if (!NativeMethods.SetForegroundWindow(hwnd))
+            {
+                var lampeggio = new NativeMethods.FLASHWINFO
+                {
+                    cbSize = (uint)Marshal.SizeOf<NativeMethods.FLASHWINFO>(),
+                    hwnd = hwnd,
+                    dwFlags = NativeMethods.FLASHW_ALL | NativeMethods.FLASHW_TIMERNOFG,
+                    uCount = uint.MaxValue,
+                    dwTimeout = 0
+                };
+                NativeMethods.FlashWindowEx(ref lampeggio);
+            }
+        }
+
+        /// <summary>
+        /// Fa lampeggiare il pulsante dell'applicazione nella barra delle applicazioni finché l'utente non la
+        /// porta in primo piano (<c>FLASHW_TRAY | FLASHW_TIMERNOFG</c>): il segnale nativo di Windows per
+        /// "qui c'è qualcosa di nuovo". Non fa nulla se la finestra è già in primo piano, o se è nascosta
+        /// nell'area di notifica — lì non c'è alcun pulsante da far lampeggiare, e a segnalare basta la
+        /// notifica di sistema (§6.1-quadragies-novies di PROJECT_MEMORY.md).
+        /// </summary>
+        public void SegnalaInBarra()
+        {
+            if (_chiusa || !IsVisible || IsActive) return;
+
+            var lampeggio = new NativeMethods.FLASHWINFO
+            {
+                cbSize = (uint)Marshal.SizeOf<NativeMethods.FLASHWINFO>(),
+                hwnd = new WindowInteropHelper(this).Handle,
+                dwFlags = NativeMethods.FLASHW_TRAY | NativeMethods.FLASHW_TIMERNOFG,
+                uCount = uint.MaxValue,
+                dwTimeout = 0
+            };
+            NativeMethods.FlashWindowEx(ref lampeggio);
+        }
+
+        /// <summary>
+        /// Apre la scheda VERIFICHE (la stessa istanza di sempre, dalla cache) e la restituisce, così il
+        /// chiamante può chiederle di scorrere fino alle variazioni. Non porta in primo piano la finestra:
+        /// per quello c'è <see cref="MostraInPrimoPiano"/>.
+        /// </summary>
+        public VerificheView ApriVerifiche() => NavigateTo<VerificheView>();
+
+        /// <summary>
+        /// Chiusura vera (uscita dall'applicazione): rilascia le risorse delle viste in cache che ne
+        /// possiedono — oggi la connessione SQLite tenuta aperta da DATABASE. Le viste vivono per tutta la
+        /// sessione (§5.8), quindi questo è l'unico punto in cui farlo.
+        /// </summary>
+        protected override void OnClosed(EventArgs e)
+        {
+            _chiusa = true;
+            _hwndSource?.RemoveHook(IntercettaChiusuraUtente);
+            _hwndSource = null;
+
+            foreach (UserControl vista in _viewCache.Values)
+            {
+                if (vista is not IDisposable risorsa) continue;
+
+                try
+                {
+                    risorsa.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    CrashReporter.RegistraAnomalia($"Chiusura: rilascio delle risorse di {vista.GetType().Name} non riuscito", ex);
+                }
+            }
+
+            base.OnClosed(e);
         }
 
         /// <summary>
         /// Naviga verso una View, riutilizzando l'istanza già creata se presente in cache.
         /// Evita la ricreazione inutile delle View e preserva lo stato dell'utente.
         /// </summary>
-        private void NavigateTo<T>() where T : UserControl, new()
+        private T NavigateTo<T>() where T : UserControl, new()
         {
             if (!_viewCache.TryGetValue(typeof(T), out var view))
             {
@@ -45,6 +247,7 @@ namespace PersonalAutomationTool
                 _viewCache[typeof(T)] = view;
             }
             MainContentControl.Content = view;
+            return (T)view;
         }
 
         private void Nav_Home(object sender, RoutedEventArgs e) => NavigateTo<HomeView>();

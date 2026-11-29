@@ -2,16 +2,24 @@ using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Modules.Pdf.Models;
 
 namespace PersonalAutomationTool.Modules.Pdf
 {
-    public partial class PdfView : UserControl
+    public partial class PdfView : UserControl, IDisposable
     {
         public ObservableCollection<TrainCardModel> TrainCards { get; set; } = [];
+
+        /// <summary>Letture di LOG &amp; DUMP: la più recente annulla quella in corso (§6.1-quinquagies).</summary>
+        private readonly UltimoVince _aggiornamento = new("PDF: elenco cartelle LOG & DUMP");
+
+        /// <summary>Solo mentre la scheda è a video: fuori vista non serve tenere aggiornate le schede.</summary>
+        private IDisposable? _sottoscrizioneLogDump;
 
         public PdfView()
         {
@@ -20,23 +28,21 @@ namespace PersonalAutomationTool.Modules.Pdf
 
             this.Loaded += (s, e) =>
             {
-                PersonalAutomationTool.Core.AppWatcher.OnLogDumpFolderChanged -= RefreshData;
-                PersonalAutomationTool.Core.AppWatcher.OnLogDumpFolderChanged += RefreshData;
+                _sottoscrizioneLogDump ??= EventBus.Predefinito.Sottoscrivi<LogDumpModificato>(_ => LoadFolders(mostraErrori: false));
                 LoadFolders(mostraErrori: true);
             };
 
             this.Unloaded += (s, e) =>
             {
-                PersonalAutomationTool.Core.AppWatcher.OnLogDumpFolderChanged -= RefreshData;
+                _sottoscrizioneLogDump?.Dispose();
+                _sottoscrizioneLogDump = null;
             };
         }
 
-        private void RefreshData()
+        public void Dispose()
         {
-            Dispatcher.InvokeAsync(() =>
-            {
-                LoadFolders(mostraErrori: false);
-            });
+            _sottoscrizioneLogDump?.Dispose();
+            _aggiornamento.Dispose();
         }
 
         /// <param name="mostraErrori">
@@ -45,7 +51,10 @@ namespace PersonalAutomationTool.Modules.Pdf
         /// (sincronizzazione OneDrive, copia in corso) scatterebbe a ripetizione: lì l'errore va solo nel
         /// log degli errori, e l'elenco resta quello precedente fino all'evento successivo.
         /// </param>
-        private async void LoadFolders(bool mostraErrori)
+        private void LoadFolders(bool mostraErrori) =>
+            _ = _aggiornamento.Avvia(token => CaricaCartelleAsync(mostraErrori, token));
+
+        private async System.Threading.Tasks.Task CaricaCartelleAsync(bool mostraErrori, System.Threading.CancellationToken token)
         {
             string logDumpFolder = PersonalAutomationTool.Core.AppConfig.LogAndDumpFolder;
             if (!Directory.Exists(logDumpFolder)) return;
@@ -95,7 +104,11 @@ namespace PersonalAutomationTool.Modules.Pdf
                         cardsList.Add(card);
                     }
                     return cardsList;
-                });
+                }, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return; // superata da una lettura più recente
             }
             catch (Exception ex)
             {
@@ -113,13 +126,25 @@ namespace PersonalAutomationTool.Modules.Pdf
                 return;
             }
 
-            // Aggiorna l'interfaccia sul thread UI
-            TrainCards.Clear();
-            foreach (var card in newCards)
-            {
-                TrainCards.Add(card);
-            }
+            if (token.IsCancellationRequested) return;
+
+            // Aggiornamento incrementale sul thread UI (§6.1-quinquagies): si sostituisce solo la scheda la
+            // cui cartella è cambiata. Prima ogni evento svuotava e ricreava tutte le schede — elenco che
+            // lampeggiava e scorrimento che tornava in cima a ogni file copiato in LOG & DUMP.
+            Core.Eventi.SincronizzazioneCollezione.Applica(TrainCards, newCards, c => c.FullPath, uguali: StessaScheda);
         }
+
+        /// <summary>Vero se due schede mostrano esattamente lo stesso contenuto.</summary>
+        private static bool StessaScheda(TrainCardModel a, TrainCardModel b) =>
+            a.Title == b.Title &&
+            a.IsND == b.IsND &&
+            a.Children.Count == b.Children.Count &&
+            a.Children.Zip(b.Children).All(c =>
+                c.First.Name == c.Second.Name &&
+                c.First.FullPath == c.Second.FullPath &&
+                c.First.IsDirectory == c.Second.IsDirectory &&
+                c.First.Extension == c.Second.Extension &&
+                c.First.IsNC == c.Second.IsNC);
 
         private async void BtnRinomina_Click(object sender, RoutedEventArgs e)
         {

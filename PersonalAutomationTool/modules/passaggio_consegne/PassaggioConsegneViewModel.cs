@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Modules.Verifiche;
 
 namespace PersonalAutomationTool.Modules.PassaggioConsegne
@@ -29,15 +30,32 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
     /// moduli perché <c>MainWindow</c> tiene in cache una sola istanza per vista (§2.3, §5.8).
     /// </para>
     /// </summary>
-    public sealed class PassaggioConsegneViewModel : ViewModelBase
+    public sealed class PassaggioConsegneViewModel : ViewModelBase, IDisposable
     {
+        /// <summary>Rilascia la sottoscrizione al bus (§6.1-quinquagies). Idempotente.</summary>
+        public void Dispose() => _sottoscrizioneVerifiche?.Dispose();
+
         private readonly IRapportinoPdfExporter _pdfExporter;
         private readonly IRapportinoMailService _mailService;
         private readonly INotificaUtente _notifica;
         private readonly IStatoTurnoDialogService _statoTurnoDialog;
         private readonly Func<string, IReadOnlyList<VerificheModel>?> _leggiVerifiche;
+        private readonly IDisposable? _sottoscrizioneVerifiche;
 
         public ObservableCollection<RapportinoTurno> Rapportini { get; }
+
+        private bool _verificheNuoveDisponibili;
+        /// <summary>
+        /// Vero quando i file VERIFICHE sono cambiati dopo l'ultimo caricamento in questo modulo
+        /// (§6.1-quinquagies di PROJECT_MEMORY.md). La vista mostra un avviso accanto ad "Aggiorna da
+        /// VERIFICHE"; le tabelle restano come sono — vedi <see cref="AggiornaDaVerificheAsync"/> sul perché
+        /// non si aggiornano da sole.
+        /// </summary>
+        public bool VerificheNuoveDisponibili
+        {
+            get => _verificheNuoveDisponibili;
+            private set => SetProperty(ref _verificheNuoveDisponibili, value);
+        }
 
         /// <summary>I quattro turni proposti dalla ComboBox dell'intestazione.</summary>
         public IReadOnlyList<TurnoPredefinito> Turni => TurnoPredefinito.Tutti;
@@ -79,23 +97,30 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                    new MessageBoxNotificaUtente(),
                    new WpfStatoTurnoDialogService(),
                    VerificheViewModel.GetVerificheForFleetStatic,
-                   caricaVerificheAllAvvio: true)
+                   caricaVerificheAllAvvio: true,
+                   bus: EventBus.Predefinito)
         {
         }
 
+        /// <param name="bus">
+        /// Da dove sapere che i file VERIFICHE sono cambiati. <see langword="null"/> nei test che non se ne
+        /// occupano: nessuna sottoscrizione.
+        /// </param>
         internal PassaggioConsegneViewModel(
             IRapportinoPdfExporter pdfExporter,
             IRapportinoMailService mailService,
             INotificaUtente notifica,
             IStatoTurnoDialogService statoTurnoDialog,
             Func<string, IReadOnlyList<VerificheModel>?> leggiVerifiche,
-            bool caricaVerificheAllAvvio)
+            bool caricaVerificheAllAvvio,
+            EventBus? bus = null)
         {
             _pdfExporter = pdfExporter;
             _mailService = mailService;
             _notifica = notifica;
             _statoTurnoDialog = statoTurnoDialog;
             _leggiVerifiche = leggiVerifiche;
+            _sottoscrizioneVerifiche = bus?.Sottoscrivi<VerificheAggiornate>(_ => VerificheNuoveDisponibili = true);
 
             Rapportini =
             [
@@ -188,6 +213,8 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                 {
                     ApplicaVerifiche(rapportino, righe);
                 }
+
+                VerificheNuoveDisponibili = false;
             }
             catch (Exception ex)
             {

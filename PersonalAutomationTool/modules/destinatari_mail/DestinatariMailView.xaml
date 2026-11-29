@@ -59,6 +59,14 @@
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="Configurazione Destinatari Mail" FontSize="28" FontWeight="Bold" Foreground="#1E293B"/>
                     <TextBlock Text="Imposta gli indirizzi email predefiniti (separati da punto e virgola) per ogni azione di ogni treno." FontSize="14" Foreground="#64748B" Margin="0,5,0,0"/>
+                    <!-- Compare solo se destinatari.json cambia fuori da qui mentre ci sono modifiche non salvate
+                         (§6.1-quinquagies di PROJECT_MEMORY.md): senza modifiche in sospeso la schermata si ricarica da sola. -->
+                    <TextBlock x:Name="AvvisoModificaEsterna" Visibility="Collapsed" TextWrapping="Wrap"
+                               FontSize="13" Foreground="#B45309" Margin="0,8,0,0">
+                        <Run Text="⚠ destinatari.json è stato modificato fuori da questa schermata. Le tue modifiche non salvate sono ancora qui: &quot;Salva Modifiche&quot; le scrive sopra, oppure"/>
+                        <Hyperlink Click="RicaricaDalFile_Click">ricarica quelle del file</Hyperlink>
+                        <Run Text="(scartando le tue)."/>
+                    </TextBlock>
                 </StackPanel>
                 
                 <Button Grid.Column="1" Content="Salva Modifiche" Click="BtnSalva_Click" VerticalAlignment="Center" Width="160" Height="42"

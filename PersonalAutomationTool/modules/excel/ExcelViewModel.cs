@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Input;
 using ClosedXML.Excel;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Modules.Email.Dialogs;
 
 namespace PersonalAutomationTool.Modules.Excel
@@ -112,9 +113,11 @@ namespace PersonalAutomationTool.Modules.Excel
             RiportaReportCommand = new RelayCommand(ExecuteRiportaReport, CanExecuteRiportaReport);
             PulisciCampiCommand = new RelayCommand(ExecutePulisciCampi);
 
-            // Subscribe to folder changes
-            AppWatcher.OnLogDumpFolderChanged += AppWatcher_OnLogDumpFolderChanged;
+            // Variazioni di LOG & DUMP dal bus (§6.1-quinquagies): rilasciata in Dispose.
+            _sottoscrizioneLogDump = EventBus.Predefinito.Sottoscrivi<LogDumpModificato>(_ => AppWatcher_OnLogDumpFolderChanged());
         }
+
+        private readonly IDisposable _sottoscrizioneLogDump;
 
         private bool CanExecuteSpostaReport(object? parameter)
         {
@@ -1490,7 +1493,7 @@ namespace PersonalAutomationTool.Modules.Excel
 
         public void Dispose()
         {
-            AppWatcher.OnLogDumpFolderChanged -= AppWatcher_OnLogDumpFolderChanged;
+            _sottoscrizioneLogDump.Dispose();
             GC.SuppressFinalize(this);
         }
 
