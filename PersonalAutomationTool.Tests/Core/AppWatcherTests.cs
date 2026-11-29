@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Core
@@ -16,9 +17,9 @@ namespace PersonalAutomationTool.Tests.Core
     ///
     /// <para>
     /// <b>Cosa non si può verificare qui, e dove è stato verificato.</b> La consegna della notifica sul
-    /// dispatcher WPF: xUnit non ha un'<c>Application</c>, quindi
-    /// <see cref="AppWatcher.EseguiSuThreadUi"/> è sostituito da un'esecuzione diretta. Il percorso
-    /// completo (evento su disco → HOME ridisegnata) è stato verificato sul pacchetto pubblicato.
+    /// dispatcher WPF: xUnit non ha un'<c>Application</c>, quindi <see cref="AppWatcher.Bus"/> è sostituito
+    /// da un bus che consegna direttamente. Il percorso completo (evento su disco → HOME ridisegnata) è
+    /// stato verificato sul pacchetto pubblicato.
     /// </para>
     ///
     /// <para>
@@ -38,8 +39,9 @@ namespace PersonalAutomationTool.Tests.Core
         private readonly string _radice;
         private readonly string _logDump;
         private readonly string _logErrori;
-        private readonly Action<Action> _consegnaOriginale;
-        private readonly List<Action> _sottoscrizioni = [];
+        private readonly EventBus _busOriginale;
+        private readonly EventBus _bus = new(eseguiSuThreadUi: azione => azione());
+        private readonly List<IDisposable> _sottoscrizioni = [];
 
         public AppWatcherTests()
         {
@@ -48,16 +50,16 @@ namespace PersonalAutomationTool.Tests.Core
             _logErrori = Path.Combine(_radice, "crash.log");
             Directory.CreateDirectory(_logDump);
 
-            _consegnaOriginale = AppWatcher.EseguiSuThreadUi;
-            AppWatcher.EseguiSuThreadUi = azione => azione();
+            _busOriginale = AppWatcher.Bus;
+            AppWatcher.Bus = _bus;
             CrashReporter.PercorsoLogSostitutivo = _logErrori;
         }
 
         public void Dispose()
         {
             AppWatcher.Stop();
-            foreach (Action sottoscrizione in _sottoscrizioni) AppWatcher.OnLogDumpFolderChanged -= sottoscrizione;
-            AppWatcher.EseguiSuThreadUi = _consegnaOriginale;
+            foreach (IDisposable sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
+            AppWatcher.Bus = _busOriginale;
             CrashReporter.PercorsoLogSostitutivo = null;
 
             try
@@ -180,11 +182,8 @@ namespace PersonalAutomationTool.Tests.Core
         // Supporto
         // ------------------------------------------------------------------
 
-        private void Sottoscrivi(Action sottoscrizione)
-        {
-            _sottoscrizioni.Add(sottoscrizione);
-            AppWatcher.OnLogDumpFolderChanged += sottoscrizione;
-        }
+        private void Sottoscrivi(Action sottoscrizione) =>
+            _sottoscrizioni.Add(_bus.Sottoscrivi<LogDumpModificato>(_ => sottoscrizione()));
 
         private string LeggiLogErrori()
         {

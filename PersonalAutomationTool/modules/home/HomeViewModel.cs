@@ -1,20 +1,33 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows.Input;
 using System.Windows.Threading;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Dialogs;
+using PersonalAutomationTool.Core.Eventi;
 
 namespace PersonalAutomationTool.Modules.Home
 {
-    public partial class HomeViewModel : ViewModelBase
+    public partial class HomeViewModel : ViewModelBase, IDisposable
     {
         [System.Text.RegularExpressions.GeneratedRegex(@"\b\d{6}\b")]
         private static partial System.Text.RegularExpressions.Regex MyDateRegex();
 
+        /// <summary>
+        /// Orologio a video: l'unico timer della HOME. Gira solo mentre la finestra è in vista
+        /// (§6.1-quinquagies di PROJECT_MEMORY.md): nascosta nell'area di notifica o ridotta a icona, svegliava
+        /// il thread UI ogni secondo per tutta la giornata per aggiornare un testo che nessuno vedeva.
+        /// </summary>
         private readonly DispatcherTimer _timer;
+
+        /// <summary>Ricariche dell'elenco scatenate da eventi: la più recente annulla quella in corso.</summary>
+        private readonly UltimoVince _ricaricaDaEventi = new("HOME: elenco LOG & DUMP");
+
+        private readonly List<IDisposable> _sottoscrizioni = [];
 
         /// <summary>
         /// Cultura usata per la data estesa. Era ricostruita a ogni tick dell'orologio (una
@@ -107,12 +120,39 @@ namespace PersonalAutomationTool.Modules.Home
 
             _ = LoadPendingItemsAsync();
 
-            AppWatcher.OnLogDumpFolderChanged += AppWatcher_OnLogDumpFolderChanged;
+            // Variazioni dal bus (§6.1-quinquagies): LOG & DUMP cambiata, oppure la tabella flotte (i tipi
+            // treno noti, usati per riconoscere le cartelle). Orologio fermo quando nessuno lo vede.
+            var bus = EventBus.Predefinito;
+            _sottoscrizioni.Add(bus.Sottoscrivi<LogDumpModificato>(_ => RicaricaDaEvento()));
+            _sottoscrizioni.Add(bus.Sottoscrivi<FlotteAggiornate>(_ => RicaricaDaEvento()));
+            _sottoscrizioni.Add(bus.Sottoscrivi<VisibilitaApplicazioneCambiata>(evento => AggiornaOrologioAttivo(evento.InVista)));
         }
 
-        private void AppWatcher_OnLogDumpFolderChanged()
+        private void RicaricaDaEvento() => _ = _ricaricaDaEventi.Avvia(ReloadAndPreserveStateAsync);
+
+        /// <summary>
+        /// Ferma l'orologio quando la finestra non è in vista; alla ripresa lo aggiorna subito, così l'utente
+        /// non vede mai l'ora vecchia per un secondo.
+        /// </summary>
+        private void AggiornaOrologioAttivo(bool inVista)
         {
-            _ = ReloadAndPreserveStateAsync();
+            if (!inVista)
+            {
+                _timer.Stop();
+                return;
+            }
+
+            UpdateClock();
+            _timer.Start();
+        }
+
+        public void Dispose()
+        {
+            _timer.Stop();
+            foreach (var sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
+            _sottoscrizioni.Clear();
+            _ricaricaDaEventi.Dispose();
+            GC.SuppressFinalize(this);
         }
 
         private void UpdateClock()
@@ -130,7 +170,13 @@ namespace PersonalAutomationTool.Modules.Home
             }
         }
 
-        private async System.Threading.Tasks.Task LoadPendingItemsAsync()
+        /// <summary>
+        /// Rilegge le cartelle di LOG &amp; DUMP fuori dal thread UI e aggiorna l'elenco a video in modo
+        /// incrementale (§6.1-quinquagies): restano le stesse istanze per le cartelle che c'erano già, quindi
+        /// espansione e selezione si conservano da sole e nulla viene ridisegnato se nulla è cambiato.
+        /// </summary>
+        /// <param name="token">Annullato se nel frattempo è partita una ricarica più recente: allora non si applica nulla.</param>
+        private async System.Threading.Tasks.Task LoadPendingItemsAsync(CancellationToken token = default)
         {
             if (!Directory.Exists(AppConfig.LogAndDumpFolder))
             {
@@ -179,26 +225,39 @@ namespace PersonalAutomationTool.Modules.Home
                         resultList.Add(model);
                     }
                     return resultList;
-                });
+                }, token);
 
-                PendingItems.Clear();
-                foreach (var item in items)
-                {
-                    PendingItems.Add(item);
-                }
+                token.ThrowIfCancellationRequested();
+                SincronizzazioneCollezione.Applica(PendingItems, items, p => p.TipoTreno, AggiornaVoce);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 System.Diagnostics.Debug.WriteLine($"Errore caricamento Home: {ex.Message}");
             }
         }
 
-        private async System.Threading.Tasks.Task ReloadAndPreserveStateAsync()
+        /// <summary>Copia in una voce già a video i valori riletti dal disco, senza toccarne espansione e selezione.</summary>
+        private static void AggiornaVoce(PendingMaintenanceModel aVideo, PendingMaintenanceModel riletta)
+        {
+            aVideo.NumeroCartelle = riletta.NumeroCartelle;
+            aVideo.Data = riletta.Data;
+            aVideo.Giorni = riletta.Giorni;
+            aVideo.Percorso = riletta.Percorso;
+            // Confronto per contenuto: la lista riletta è sempre un oggetto nuovo, e sostituirla a ogni
+            // ricarica ridisegnerebbe le sottocartelle anche quando sono le stesse.
+            if (!aVideo.SubFolders.SequenceEqual(riletta.SubFolders)) aVideo.SubFolders = riletta.SubFolders;
+        }
+
+        private async System.Threading.Tasks.Task ReloadAndPreserveStateAsync() =>
+            await ReloadAndPreserveStateAsync(CancellationToken.None);
+
+        private async System.Threading.Tasks.Task ReloadAndPreserveStateAsync(CancellationToken token)
         {
             var expandedItems = PendingItems.Where(p => p.IsExpanded).Select(p => p.TipoTreno).ToList();
             string? selectedTreno = SelectedItem?.TipoTreno;
 
-            await LoadPendingItemsAsync();
+            await LoadPendingItemsAsync(token);
+            if (token.IsCancellationRequested) return;
 
             foreach (var item in PendingItems)
             {

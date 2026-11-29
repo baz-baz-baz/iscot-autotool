@@ -27,36 +27,71 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
     {
         public ObservableCollection<RubricaContact> Contacts { get; set; } = new();
 
+        private const string NomeDatabase = "emails.db";
+
+        /// <summary>Per la durata del dialog: rilasciata alla chiusura (§6.1-quinquagies di PROJECT_MEMORY.md).</summary>
+        private readonly IDisposable _sottoscrizione;
+
         public RubricaDialog()
         {
             InitializeComponent();
             LoadContactsFromDatabase();
             ContactsGrid.ItemsSource = Contacts;
+
+            // Un contatto aggiunto in DATABASE o da un altro programma mentre il dialog è aperto compare
+            // subito; i contatti già spuntati restano spuntati.
+            _sottoscrizione = PersonalAutomationTool.Core.Eventi.EventBus.Predefinito
+                .Sottoscrivi<PersonalAutomationTool.Core.Eventi.DatabaseModificato>(evento =>
+                {
+                    if (evento.NomeFile.Equals(NomeDatabase, StringComparison.OrdinalIgnoreCase)) RiallineaContatti();
+                });
+            Closed += (_, _) => _sottoscrizione.Dispose();
+        }
+
+        private static List<RubricaContact> LeggiContatti()
+        {
+            string dbPath = PersonalAutomationTool.Core.AppPaths.DatabaseFile(NomeDatabase);
+            if (!File.Exists(dbPath)) return [];
+
+            using var dbManager = new DatabaseManager(dbPath);
+            return dbManager.Query("SELECT nome, email, categoria FROM indirizzi_email", static reader => new RubricaContact
+            {
+                Nome = reader.IsDBNull(0) ? "" : reader.GetValue(0)?.ToString() ?? "",
+                Email = reader.IsDBNull(1) ? "" : reader.GetValue(1)?.ToString() ?? "",
+                Categoria = reader.IsDBNull(2) ? "" : reader.GetValue(2)?.ToString() ?? ""
+            });
         }
 
         private void LoadContactsFromDatabase()
         {
             try
             {
-                string dbPath = PersonalAutomationTool.Core.AppPaths.DatabaseFile("emails.db");
-                if (File.Exists(dbPath))
+                foreach (var contact in LeggiContatti())
                 {
-                    using var dbManager = new DatabaseManager(dbPath);
-                    var contacts = dbManager.Query("SELECT nome, email, categoria FROM indirizzi_email", static reader => new RubricaContact
-                    {
-                        Nome = reader.IsDBNull(0) ? "" : reader.GetValue(0)?.ToString() ?? "",
-                        Email = reader.IsDBNull(1) ? "" : reader.GetValue(1)?.ToString() ?? "",
-                        Categoria = reader.IsDBNull(2) ? "" : reader.GetValue(2)?.ToString() ?? ""
-                    });
-                    foreach (var contact in contacts)
-                    {
-                        Contacts.Add(contact);
-                    }
+                    Contacts.Add(contact);
                 }
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"Errore caricamento rubrica: {ex.Message}", "Errore", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// Aggiornamento incrementale: un contatto invariato resta la stessa riga (con la sua spunta), uno
+        /// modificato è sostituito, uno nuovo compare al suo posto. Un errore qui non interrompe il lavoro con
+        /// un MessageBox: la rubrica resta quella già a video.
+        /// </summary>
+        private void RiallineaContatti()
+        {
+            try
+            {
+                PersonalAutomationTool.Core.Eventi.SincronizzazioneCollezione.Applica(
+                    Contacts, LeggiContatti(), c => (c.Nome, c.Email, c.Categoria));
+            }
+            catch (Exception ex)
+            {
+                PersonalAutomationTool.Core.CrashReporter.RegistraAnomalia("Rubrica: aggiornamento dopo una modifica di emails.db non riuscito", ex);
             }
         }
 

@@ -1,51 +1,159 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using ClosedXML.Excel;
+using Microsoft.Win32;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
 
 namespace PersonalAutomationTool.Modules.Verifiche
 {
+    /// <summary>
+    /// Stato del modulo VERIFICHE e sua sincronizzazione in tempo reale con i file Excel sorgente
+    /// (§6.1-quadragies-novies di PROJECT_MEMORY.md).
+    ///
+    /// <para>
+    /// <b>Un'istanza sola, viva dall'avvio dell'applicazione</b> (<see cref="Corrente"/>), non più creata
+    /// dalla vista: il monitoraggio deve funzionare anche se la scheda VERIFICHE non è mai stata aperta, o
+    /// mentre l'applicazione è nascosta nell'area di notifica — è proprio lì che una notifica serve.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Il percorso di un aggiornamento.</b>
+    /// <list type="number">
+    /// <item>Un <see cref="FileSystemWatcher"/> su ogni cartella letta segnala creazioni, modifiche,
+    /// rinomine e cancellazioni di file <c>*Verifiche*.xlsx</c> (i file di lock <c>~$</c> e i temporanei di
+    /// Excel sono scartati). Nessun controllo periodico (§6.1-quinquagies): gli eventi che un watcher può
+    /// perdere — buffer esaurito, standby, cartella comparsa dopo l'avvio, radice spostata — hanno ciascuno
+    /// il proprio segnale (errore del watcher, ripresa dallo standby, watcher sulla radice, modifica di
+    /// <c>paths_config.json</c>).</item>
+    /// <item>Un <see cref="Debouncer"/> raccoglie la raffica di eventi di un salvataggio in una sola
+    /// ricarica, 500 ms dopo l'ultimo.</item>
+    /// <item>La ricarica legge i file fuori dal thread UI, senza mai bloccarli per gli altri
+    /// (<see cref="LetturaFileCondivisa"/>: copia in memoria, handle chiuso subito, riprova con backoff).
+    /// Le ricariche sono serializzate: una sola alla volta.</item>
+    /// <item>Sul thread UI, <see cref="VerificheDiff"/> confronta la lettura con quanto è a video e la
+    /// applica senza svuotare le tabelle. Una lettura non attendibile non viene applicata.</item>
+    /// <item>Se ci sono variazioni reali: righe nuove in verde, rimosse come barra rossa
+    /// (<see cref="EvidenziazioniDisponibili"/>, gestito dalla vista). In ogni caso
+    /// <see cref="VerificheAggiornate"/> sul bus: <c>App</c> ne fa la notifica di sistema, PASSAGGIO
+    /// CONSEGNE segnala che ci sono verifiche nuove.</item>
+    /// </list>
+    /// </para>
+    /// </summary>
     public class VerificheViewModel : ViewModelBase
     {
-        private readonly List<FileSystemWatcher> _watchers = new();
-        private readonly DispatcherTimer _refreshTimer;
-        private readonly Dictionary<string, DateTime> _lastFileWriteTimes = new();
-        private static readonly object _timerLock = new();
-        private System.Threading.Timer? _debounceTimer;
-
-        /// <summary>0 = nessuna scansione in corso, 1 = scansione in corso (guardia anti-rientranza).</summary>
-        private int _isScanningFiles;
-
-        // Segmenti relativi a "Hitachi Group", non a %USERPROFILE%: il primo segmento è sempre
-        // "Hitachi Group" stesso, così RisolviPercorso può farlo seguire dalla radice trovata da
-        // HitachiPathResolver (Desktop, profilo utente o una variante OneDrive) invece di assumere
-        // sempre %USERPROFILE% (§6.1-quadragies-ter di PROJECT_MEMORY.md).
-        private static readonly string[] PollingRelativePaths = [
-            @"Hitachi Group\SSB_SST - Interventi ETR500",
-            @"Hitachi Group\SSB_SST - INTERVENTI ETR700 ELO BL3",
-            @"Hitachi Group\SSB_SST - Interventi ETR700",
-            @"Hitachi Group\SSB_SST - Interventi ETR1000",
-            @"Hitachi Group\SSB_SST - Interventi ETR1000FH"
+        /// <summary>
+        /// Cartelle lette per ogni flotta, relative a "Hitachi Group" (il primo segmento viene sostituito
+        /// dalla radice trovata da <see cref="HitachiPathResolver"/>, §6.1-quadragies-ter). Unica fonte per
+        /// lettura, watcher e controllo di sicurezza: fino alla 2.0.7 i watcher coprivano solo tre di
+        /// queste cartelle, e una modifica in ETR1000FH, ETR1000IF o "Interventi ETR700" arrivava solo con
+        /// il controllo periodico.
+        /// </summary>
+        private static readonly (string Flotta, string[] Cartelle)[] CartellePerFlotta =
+        [
+            ("500", [
+                @"Hitachi Group\SSB_SST - Interventi ETR500\Censimento ETR500\Verifiche ETR500",
+                @"Hitachi Group\SSB_SST - Interventi ETR500"]),
+            ("700", [
+                @"Hitachi Group\SSB_SST - INTERVENTI ETR700 ELO BL3",
+                @"Hitachi Group\SSB_SST - Interventi ETR700"]),
+            ("1000", [
+                @"Hitachi Group\SSB_SST - Interventi ETR1000",
+                @"Hitachi Group\SSB_SST - Interventi ETR1000FH",
+                @"Hitachi Group\SSB_SST - Interventi ETR1000 FH",
+                @"Hitachi Group\SSB_SST - Interventi ETR1000IF"]),
         ];
 
-        private static readonly string[] WatcherRelativePaths = [
-            @"Hitachi Group\SSB_SST - Interventi ETR500",
-            @"Hitachi Group\SSB_SST - INTERVENTI ETR700 ELO BL3",
-            @"Hitachi Group\SSB_SST - Interventi ETR1000"
-        ];
+        /// <summary>Silenzio richiesto dopo l'ultimo evento del file system prima di ricaricare.</summary>
+        private static readonly TimeSpan RitardoDebounce = TimeSpan.FromMilliseconds(500);
+
+        /// <summary>File di configurazione che può spostare la radice "Hitachi Group" (override manuale).</summary>
+        private const string ConfigurazioneRadice = "paths_config.json";
+
+        /// <summary>Attesa prima della lettura che conferma (o smentisce) la scomparsa di tutti i file di una flotta.</summary>
+        private static readonly TimeSpan RitardoConferma = TimeSpan.FromSeconds(3);
+
+        /// <summary>
+        /// Dopo una "Verifica Eseguita" la ricarica scatenata dal watcher sulla nostra stessa scrittura
+        /// arriva con il debounce: per questo intervallo non diventa una notifica. La riga archiviata
+        /// diventa comunque barra rossa a video.
+        /// </summary>
+        private static readonly TimeSpan SilenzioDopoArchiviazione = TimeSpan.FromSeconds(5);
+
+        /// <summary>Durata di un'evidenziazione (verde o barra rossa) una volta che l'utente la può vedere.</summary>
+        internal static readonly TimeSpan DurataEvidenziazione = TimeSpan.FromSeconds(6);
+
+        /// <summary>64 KB, il massimo di Windows: una raffica oltre il buffer viene persa (resta il controllo periodico).</summary>
+        private const int DimensioneBufferWatcher = 64 * 1024;
 
         public static VerificheViewModel? Instance { get; private set; }
-        public static event Action? OnVerificheDataUpdated;
+
+        /// <summary>
+        /// L'istanza del modulo, creata alla prima richiesta. Da chiamare sul thread UI: <c>App</c> lo fa
+        /// all'avvio, la vista quando viene costruita.
+        /// </summary>
+        public static VerificheViewModel Corrente => Instance ?? new VerificheViewModel();
+
+        /// <summary>Dove pubblicare <see cref="VerificheAggiornate"/> e da dove ricevere gli eventi degli altri moduli.</summary>
+        private readonly EventBus _bus = EventBus.Predefinito;
+
+        /// <summary>Sottoscrizioni al bus: per la vita dell'applicazione, rilasciate da <see cref="FermaMonitoraggio"/>.</summary>
+        private readonly List<IDisposable> _sottoscrizioni = [];
+
+        /// <summary>
+        /// Ci sono righe da evidenziare: la vista le prende con <see cref="PrendiEvidenziazioniInSospeso"/>
+        /// quando l'utente può vederle. Sollevato sul thread UI.
+        /// </summary>
+        public event EventHandler? EvidenziazioniDisponibili;
 
         public ObservableCollection<VerificheModel> VerificheList500 { get; } = [];
         public ObservableCollection<VerificheModel> VerificheList700 { get; } = [];
         public ObservableCollection<VerificheModel> VerificheList1000 { get; } = [];
+
+        /// <summary>Stato del confronto di una flotta. Solo thread UI.</summary>
+        private sealed class StatoFlotta
+        {
+            public bool BaseAcquisita;
+            public IReadOnlyList<string> FileSorgente = [];
+            public int LettureSenzaFile;
+        }
+
+        private readonly Dictionary<string, StatoFlotta> _statoFlotte;
+
+        /// <summary>
+        /// Ultimo elenco applicato per flotta, senza barre rosse: è ciò che vedono gli altri moduli
+        /// (<see cref="GetVerificheForFleetStatic"/>). Un array per flotta, sostituito per intero: leggibile
+        /// da qualunque thread senza toccare le collezioni legate alla UI.
+        /// </summary>
+        private readonly ConcurrentDictionary<string, VerificheModel[]> _istantanee = new();
+
+        /// <summary>Righe evidenziate che l'utente non ha ancora potuto vedere. Solo thread UI.</summary>
+        private readonly List<VerificheModel> _evidenziazioniInSospeso = [];
+
+        private readonly object _lockWatcher = new();
+        private readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Watcher non ricorsivo sulla radice "Hitachi Group", solo per i nomi di cartella: una cartella di
+        /// flotta comparsa dopo l'avvio (OneDrive che finisce di sincronizzare) viene presa in carico senza
+        /// alcuna scansione periodica.
+        /// </summary>
+        private FileSystemWatcher? _watcherRadice;
+
+        private readonly Debouncer _debouncer;
+        private readonly SemaphoreSlim _unaRicaricaAllaVolta = new(1, 1);
+
+        private int _archiviazioniInCorso;
+        private DateTime _notificheSilenziateFinoA = DateTime.MinValue;
+        private volatile bool _fermato;
 
         private bool _isBusy;
         /// <summary>Vero durante l'archiviazione di una verifica: la vista mostra l'overlay di attesa.</summary>
@@ -71,6 +179,8 @@ namespace PersonalAutomationTool.Modules.Verifiche
         public VerificheViewModel()
         {
             Instance = this;
+            _statoFlotte = CartellePerFlotta.ToDictionary(c => c.Flotta, _ => new StatoFlotta());
+
             VerificaEseguitaCommand = new RelayCommand(
                 async param =>
                 {
@@ -91,41 +201,110 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 },
                 _ => !IsBusy);
 
-            _ = ReloadAllDataAsync();
+            _debouncer = new Debouncer(RitardoDebounce, () => _ = RicaricaSenzaEccezioniAsync(),
+                ex => CrashReporter.RegistraAnomalia("VERIFICHE: ricarica dopo una modifica dei file non avviata", ex));
 
-            SetupWatchers();
+            _ = RicaricaSenzaEccezioniAsync();
 
-            _refreshTimer = new DispatcherTimer
+            // Directory.Exists e la risoluzione della radice Hitachi toccano cartelle OneDrive: mai sul
+            // thread UI, tanto meno all'avvio (§3, vincolo 1).
+            _ = Task.Run(AssicuraWatchers);
+
+            // Al posto del controllo periodico ogni 60 s (§6.1-quinquagies), un segnale per ciascuna delle
+            // situazioni in cui un watcher può non bastare.
+            _sottoscrizioni.Add(_bus.Sottoscrivi<FlotteAggiornate>(
+                // Il treno mostrato per ETR1000 viene dal database: va riletto. Il confronto non lo
+                // considera una variazione (la chiave usa il valore del foglio): nessuna notifica.
+                evento => { _ = RicaricaSenzaEccezioniAsync(); }, Consegna.Immediata));
+            _sottoscrizioni.Add(_bus.Sottoscrivi<ConfigurazioneModificata>(evento =>
             {
-                // Rete di sicurezza per gli eventi persi dai FileSystemWatcher già attivi
-                // (SetupWatchers), non il canale primario di aggiornamento: a 5s la scansione
-                // ricorsiva di 3 alberi OneDrive (ScanForFileUpdates) girava dodici volte al
-                // minuto anche a app inattiva. 60s mantiene la stessa funzione di backstop con
-                // un dodicesimo dell'I/O su disco.
-                Interval = TimeSpan.FromSeconds(60)
-            };
-            _refreshTimer.Tick += (s, e) => CheckForFileUpdates();
-            _refreshTimer.Start();
+                if (evento.NomeFile.Equals(ConfigurazioneRadice, StringComparison.OrdinalIgnoreCase)) Riconfigura();
+            }, Consegna.Immediata));
+            _sottoscrizioni.Add(_bus.Sottoscrivi<VisibilitaApplicazioneCambiata>(evento =>
+            {
+                // L'utente torna all'applicazione: verifica (senza scansioni) che non manchi un watcher.
+                if (evento.InVista) _ = Task.Run(AssicuraWatchers);
+            }));
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
         }
 
-        public static List<VerificheModel> GetVerificheForFleetStatic(string fleetIdentifier)
+        /// <summary>
+        /// Ripresa dallo standby o dall'ibernazione: gli eventi del file system durante il sonno della macchina
+        /// — e quelli che OneDrive ha prodotto sincronizzando al risveglio prima che i watcher fossero di nuovo
+        /// pronti — possono essere persi. Una rilettura completa costa poco e il confronto la rende innocua.
+        /// </summary>
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
-            if (Instance != null)
+            if (e.Mode != PowerModes.Resume || _fermato) return;
+
+            _ = Task.Run(() =>
             {
-                if (fleetIdentifier == "500") return Instance.VerificheList500.ToList();
-                if (fleetIdentifier == "700") return Instance.VerificheList700.ToList();
-                if (fleetIdentifier == "1000") return Instance.VerificheList1000.ToList();
+                AssicuraWatchers();
+                return RicaricaSenzaEccezioniAsync();
+            });
+        }
+
+        /// <summary>
+        /// La radice "Hitachi Group" può essere cambiata (<c>paths_config.json</c>): i watcher sulle cartelle
+        /// che non sono più quelle giuste vengono chiusi, quelli nuovi creati, e le tabelle rilette.
+        /// </summary>
+        private void Riconfigura()
+        {
+            if (_fermato) return;
+
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var desiderate = new HashSet<string>(CartelleDaSorvegliare(userProfile), StringComparer.OrdinalIgnoreCase);
+
+            var daChiudere = new List<FileSystemWatcher>();
+            lock (_lockWatcher)
+            {
+                foreach (var cartella in _watchers.Keys.Where(k => !desiderate.Contains(k)).ToList())
+                {
+                    daChiudere.Add(_watchers[cartella]);
+                    _watchers.Remove(cartella);
+                }
+
+                if (_watcherRadice != null && !string.Equals(_watcherRadice.Path, HitachiPathResolver.ResolveRoot(), StringComparison.OrdinalIgnoreCase))
+                {
+                    daChiudere.Add(_watcherRadice);
+                    _watcherRadice = null;
+                }
             }
 
-            var list = new List<VerificheModel>();
-            if (fleetIdentifier == "500")
-                LoadDataForFleet(@"Hitachi Group\SSB_SST - Interventi ETR500\Censimento ETR500\Verifiche ETR500", "500", list);
-            else if (fleetIdentifier == "700")
-                LoadDataForFleet(@"Hitachi Group\SSB_SST - INTERVENTI ETR700 ELO BL3", "700", list);
-            else if (fleetIdentifier == "1000")
-                LoadDataForFleet(@"Hitachi Group\SSB_SST - Interventi ETR1000", "1000", list);
+            foreach (var watcher in daChiudere) ChiudiWatcher(watcher);
 
-            return list;
+            AssicuraWatchers();
+            _ = RicaricaSenzaEccezioniAsync();
+        }
+
+        private static void ChiudiWatcher(FileSystemWatcher watcher)
+        {
+            try
+            {
+                watcher.EnableRaisingEvents = false;
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or IOException)
+            {
+                // Già chiuso o cartella sparita: non c'è più nulla da fermare.
+            }
+            watcher.Dispose();
+        }
+
+        /// <summary>
+        /// Verifiche di una flotta per gli altri moduli (PASSAGGIO CONSEGNE). Senza barre rosse. Prima che la
+        /// prima lettura sia completata — o se il modulo non è attivo — legge direttamente dal disco, come
+        /// faceva prima che il monitoraggio partisse all'avvio.
+        /// </summary>
+        public static List<VerificheModel> GetVerificheForFleetStatic(string fleetIdentifier)
+        {
+            if (Instance != null && Instance._istantanee.TryGetValue(fleetIdentifier, out var istantanea))
+            {
+                return istantanea.ToList();
+            }
+
+            if (!CartellePerFlotta.Any(c => c.Flotta == fleetIdentifier)) return [];
+
+            return LeggiFlotta(fleetIdentifier).Righe;
         }
 
         /// <summary>
@@ -136,6 +315,11 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// <b>Il dialog è aperto qui e non nel servizio</b>, così tutta la parte che tocca il disco
         /// resta senza dipendenze dalla UI e verificabile. L'annullamento o un campo vuoto
         /// interrompono prima di qualunque accesso al file: non viene creato nemmeno il backup.
+        /// </para>
+        ///
+        /// <para>
+        /// Per tutta l'archiviazione, e per qualche secondo dopo, le variazioni non diventano notifiche:
+        /// la rimozione della riga è opera dell'utente stesso, che la vede comunque come barra rossa.
         /// </para>
         /// </summary>
         private async Task EseguiVerificaEseguitaAsync(VerificheModel? riga)
@@ -172,207 +356,428 @@ namespace PersonalAutomationTool.Modules.Verifiche
             string cognome = dialog.Cognome;
             var momento = DateTime.Now;
 
-            ArchiviazioneEsito esito;
+            _archiviazioniInCorso++;
             try
             {
-                IsBusy = true;
-                StatoOperazione = "Archiviazione della verifica in corso...";
-
-                // Copia backup, riscrittura del pacchetto OpenXML e rinomina: tutta roba che tocca
-                // cartelle OneDrive, quindi mai sul dispatcher (§3, vincolo 1).
-                esito = await Task.Run(() =>
-                    VerificheArchivioService.Archivia(riga, percorsi, cognome, momento))
-                    .ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                esito = new ArchiviazioneEsito(false, $"Errore imprevisto:\n{ex.Message}");
-            }
-            finally
-            {
-                IsBusy = false;
-                StatoOperazione = string.Empty;
-            }
-
-            if (esito.Riuscita)
-            {
-                // Ricarica: la riga archiviata sparisce dall'elenco a video.
-                await ReloadAllDataAsync().ConfigureAwait(true);
-                MessageBox.Show(esito.Messaggio, "Verifica Eseguita", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            else
-            {
-                MessageBox.Show(esito.Messaggio, "Verifica Eseguita", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        public async Task ReloadAllDataAsync()
-        {
-            await Task.Run(() =>
-            {
-                var list500 = new List<VerificheModel>();
-                var list700 = new List<VerificheModel>();
-                var list1000 = new List<VerificheModel>();
-
-                LoadDataForFleet(@"Hitachi Group\SSB_SST - Interventi ETR500\Censimento ETR500\Verifiche ETR500", "500", list500);
-                LoadDataForFleet(@"Hitachi Group\SSB_SST - INTERVENTI ETR700 ELO BL3", "700", list700);
-                LoadDataForFleet(@"Hitachi Group\SSB_SST - Interventi ETR1000", "1000", list1000);
-
-                Application.Current?.Dispatcher.InvokeAsync(() =>
-                {
-                    UpdateCollection(VerificheList500, list500);
-                    UpdateCollection(VerificheList700, list700);
-                    UpdateCollection(VerificheList1000, list1000);
-                    OnVerificheDataUpdated?.Invoke();
-                });
-            });
-        }
-
-        private static void UpdateCollection(ObservableCollection<VerificheModel> target, List<VerificheModel> source)
-        {
-            target.Clear();
-            foreach (var item in source)
-            {
-                target.Add(item);
-            }
-        }
-
-        private void SetupWatchers()
-        {
-            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-            foreach (var rel in WatcherRelativePaths)
-            {
-                string path = RisolviPercorso(userProfile, rel);
-                if (Directory.Exists(path))
-                {
-                    try
-                    {
-                        var watcher = new FileSystemWatcher(path)
-                        {
-                            IncludeSubdirectories = true,
-                            Filter = "*.xlsx",
-                            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime
-                        };
-
-                        watcher.Changed += OnFileChanged;
-                        watcher.Created += OnFileChanged;
-                        watcher.Deleted += OnFileChanged;
-                        watcher.Renamed += OnFileChanged;
-                        watcher.EnableRaisingEvents = true;
-
-                        _watchers.Add(watcher);
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"Watcher error: {ex.Message}");
-                    }
-                }
-            }
-        }
-
-        private void OnFileChanged(object sender, FileSystemEventArgs e)
-        {
-            if (Path.GetFileName(e.FullPath).StartsWith("~$")) return;
-
-            lock (_timerLock)
-            {
-                _debounceTimer?.Dispose();
-                _debounceTimer = new System.Threading.Timer(_ =>
-                {
-                    _ = ReloadAllDataAsync();
-                }, null, 500, System.Threading.Timeout.Infinite);
-            }
-        }
-
-        /// <summary>
-        /// Tick del timer di refresh. La scansione tocca alberi di cartelle OneDrive/di rete in modo
-        /// ricorsivo: eseguirla in linea sul thread UI (come avveniva prima) bloccava l'interfaccia
-        /// a ogni tick. Viene quindi delegata al thread pool, con guardia anti-rientranza per evitare
-        /// che scansioni lente si accavallino quando il disco è occupato.
-        /// </summary>
-        private void CheckForFileUpdates()
-        {
-            if (System.Threading.Interlocked.Exchange(ref _isScanningFiles, 1) == 1)
-                return;
-
-            _ = Task.Run(() =>
-            {
-                bool hasChanges;
+                ArchiviazioneEsito esito;
                 try
                 {
-                    hasChanges = ScanForFileUpdates();
+                    IsBusy = true;
+                    StatoOperazione = "Archiviazione della verifica in corso...";
+
+                    // Copia backup, riscrittura del pacchetto OpenXML e rinomina: tutta roba che tocca
+                    // cartelle OneDrive, quindi mai sul dispatcher (§3, vincolo 1).
+                    esito = await Task.Run(() =>
+                        VerificheArchivioService.Archivia(riga, percorsi, cognome, momento))
+                        .ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    esito = new ArchiviazioneEsito(false, $"Errore imprevisto:\n{ex.Message}");
                 }
                 finally
                 {
-                    System.Threading.Interlocked.Exchange(ref _isScanningFiles, 0);
+                    IsBusy = false;
+                    StatoOperazione = string.Empty;
                 }
 
-                if (hasChanges)
+                if (esito.Riuscita)
                 {
-                    _ = ReloadAllDataAsync();
+                    // Ricarica: la riga archiviata diventa barra rossa e sparisce dall'elenco a video.
+                    await ReloadAllDataAsync().ConfigureAwait(true);
+                    MessageBox.Show(esito.Messaggio, "Verifica Eseguita", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
-            });
+                else
+                {
+                    MessageBox.Show(esito.Messaggio, "Verifica Eseguita", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+            finally
+            {
+                _archiviazioniInCorso--;
+                _notificheSilenziateFinoA = DateTime.UtcNow + SilenzioDopoArchiviazione;
+            }
+        }
+
+        private bool NotificheSilenziate => _archiviazioniInCorso > 0 || DateTime.UtcNow < _notificheSilenziateFinoA;
+
+        /// <summary>
+        /// Rilegge i file di tutte le flotte e applica le variazioni. Una ricarica alla volta: una
+        /// richiesta che arriva durante un'altra aspetta il proprio turno e rilegge da capo, così l'ultima
+        /// applicata è sempre la più recente. Il completamento include l'aggiornamento della UI.
+        /// </summary>
+        public async Task ReloadAllDataAsync()
+        {
+            if (_fermato) return;
+
+            await _unaRicaricaAllaVolta.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_fermato) return;
+
+                List<LetturaFlotta> letture = await Task.Run(
+                    () => CartellePerFlotta.Select(c => LeggiFlotta(c.Flotta)).ToList()).ConfigureAwait(false);
+
+                Dispatcher? dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.HasShutdownStarted || _fermato) return;
+
+                await dispatcher.InvokeAsync(() => ApplicaLetture(letture));
+            }
+            finally
+            {
+                _unaRicaricaAllaVolta.Release();
+            }
+        }
+
+        /// <summary>Per le ricariche avviate da timer ed eventi, che nessuno attende: un errore va nel log, non perso.</summary>
+        private async Task RicaricaSenzaEccezioniAsync()
+        {
+            try
+            {
+                await ReloadAllDataAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("VERIFICHE: ricarica dei file non riuscita", ex);
+            }
         }
 
         /// <summary>
-        /// Confronta le date di ultima modifica dei file "Verifiche" con quelle memorizzate.
-        /// Eseguita solo dal thread pool e serializzata da <see cref="_isScanningFiles"/>,
-        /// quindi l'accesso a <see cref="_lastFileWriteTimes"/> resta a thread singolo.
+        /// Applica le letture alle tabelle. Thread UI. Per ogni flotta: decide se la lettura è
+        /// attendibile, la confronta con quanto è a video, aggiorna la tabella senza svuotarla, marca le
+        /// righe da evidenziare. Alla prima lettura attendibile (lo stato di partenza) nulla viene
+        /// evidenziato né notificato.
         /// </summary>
-        private bool ScanForFileUpdates()
+        private void ApplicaLetture(IReadOnlyList<LetturaFlotta> letture)
         {
-            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var variazioni = new List<VariazioneFlotta>();
+            bool applicata = false;
+            bool serveConferma = false;
 
-            bool hasChanges = false;
-            foreach (var rel in PollingRelativePaths)
+            foreach (var lettura in letture)
             {
-                string folderPath = RisolviPercorso(userProfile, rel);
-                if (Directory.Exists(folderPath))
-                {
-                    try
-                    {
-                        // EnumerateFiles evita di materializzare l'intero array di percorsi
-                        // prima di iniziare a filtrare (rilevante su alberi OneDrive profondi).
-                        foreach (var file in Directory.EnumerateFiles(folderPath, "*Verifiche*.xlsx", SearchOption.AllDirectories))
-                        {
-                            if (Path.GetFileName(file).StartsWith("~$") ||
-                                file.Contains("OLD", StringComparison.OrdinalIgnoreCase) ||
-                                file.Contains("VECCH", StringComparison.OrdinalIgnoreCase) ||
-                                file.Contains("ARCHIV", StringComparison.OrdinalIgnoreCase))
-                            {
-                                continue;
-                            }
+                var stato = _statoFlotte[lettura.Flotta];
+                var decisione = VerificheDiff.ValutaLettura(
+                    stato.BaseAcquisita, stato.FileSorgente.Count, stato.LettureSenzaFile,
+                    lettura.Affidabile, lettura.FileSorgente.Count);
 
-                            var lastWrite = File.GetLastWriteTime(file);
-                            if (_lastFileWriteTimes.TryGetValue(file, out var prevWrite))
-                            {
-                                if (lastWrite != prevWrite)
-                                {
-                                    _lastFileWriteTimes[file] = lastWrite;
-                                    hasChanges = true;
-                                }
-                            }
-                            else
-                            {
-                                _lastFileWriteTimes[file] = lastWrite;
-                            }
-                        }
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                if (decisione == VerificheDiff.Decisione.Scarta) continue;
+                if (decisione == VerificheDiff.Decisione.AttendiConferma)
+                {
+                    stato.LettureSenzaFile++;
+                    serveConferma = true;
+                    continue;
+                }
+
+                stato.LettureSenzaFile = 0;
+
+                var collezione = CollezioneDi(lettura.Flotta);
+                var precedenti = collezione.Where(r => !r.IsRimossa).ToList();
+                var esito = VerificheDiff.Confronta(precedenti, lettura.Righe);
+                bool primaLettura = !stato.BaseAcquisita;
+
+                // Comparsa e scomparsa mentre l'utente non guardava: nessuna barra rossa per una riga che
+                // non ha mai visto in verde.
+                var maiViste = esito.Rimosse
+                    .Where(r => r.StatoVisivo == StatoVisivoVerifica.Aggiunta && _evidenziazioniInSospeso.Contains(r))
+                    .ToHashSet(ReferenceEqualityComparer.Instance);
+
+                VerificheDiff.Applica(collezione, esito, conBarreRosse: !primaLettura);
+
+                stato.BaseAcquisita = true;
+                stato.FileSorgente = lettura.FileSorgente;
+                _istantanee[lettura.Flotta] = [.. esito.Righe];
+                applicata = true;
+
+                if (primaLettura || !esito.HaVariazioni) continue;
+
+                foreach (var riga in esito.Aggiunte) MettiInEvidenza(riga, StatoVisivoVerifica.Aggiunta);
+                foreach (var riga in esito.Rimosse)
+                {
+                    if (maiViste.Contains(riga))
                     {
-                        // Non interrompe le altre radici: una cartella OneDrive momentaneamente non
-                        // raggiungibile non deve bloccare il polling delle altre due flotte. Registrato
-                        // (invece del `catch { }` silenzioso di prima) perché un errore ricorrente qui
-                        // è indistinguibile, per l'operatore, da "nessuna verifica da fare".
-                        CrashReporter.RegistraAnomalia(
-                            $"VERIFICHE: scansione di '{folderPath}' non riuscita durante il polling di backstop", ex);
+                        collezione.Remove(riga);
+                        _evidenziazioniInSospeso.Remove(riga);
+                    }
+                    else
+                    {
+                        MettiInEvidenza(riga, StatoVisivoVerifica.Rimossa);
                     }
                 }
+
+                variazioni.Add(new VariazioneFlotta(lettura.Flotta, esito.Aggiunte.Count, esito.Rimosse.Count, lettura.FileSorgente));
             }
 
-            return hasChanges;
+            if (serveConferma) _ = RicaricaDopoAsync(RitardoConferma);
+            if (!applicata || variazioni.Count == 0) return;
+
+            EvidenziazioniDisponibili?.Invoke(this, EventArgs.Empty);
+            _bus.Pubblica(new VerificheAggiornate(new VerificheVariazioni(variazioni), Notificabile: !NotificheSilenziate));
         }
+
+        private async Task RicaricaDopoAsync(TimeSpan ritardo)
+        {
+            await Task.Delay(ritardo).ConfigureAwait(false);
+            await RicaricaSenzaEccezioniAsync().ConfigureAwait(false);
+        }
+
+        private void MettiInEvidenza(VerificheModel riga, StatoVisivoVerifica stato)
+        {
+            riga.StatoVisivo = stato;
+            riga.GenerazioneEvidenziazione++;
+            if (!_evidenziazioniInSospeso.Contains(riga)) _evidenziazioniInSospeso.Add(riga);
+        }
+
+        /// <summary>
+        /// Consegna alla vista le righe da evidenziare, nell'ordine in cui sono state marcate, e le toglie
+        /// dall'attesa. Thread UI. La vista le chiede solo quando l'utente le può vedere (scheda VERIFICHE
+        /// visibile, finestra attiva): un'evidenziazione che si esaurisce mentre la finestra è nascosta
+        /// sarebbe persa.
+        /// </summary>
+        internal IReadOnlyList<VerificheModel> PrendiEvidenziazioniInSospeso()
+        {
+            var righe = _evidenziazioniInSospeso.ToList();
+            _evidenziazioniInSospeso.Clear();
+            return righe;
+        }
+
+        /// <summary>
+        /// Fine di un'evidenziazione avviata dalla vista con la generazione <paramref name="generazione"/>.
+        /// La riga verde torna normale, la barra rossa esce dall'elenco. Ignorata se nel frattempo la riga è
+        /// stata evidenziata di nuovo (vedi <see cref="VerificheModel.GenerazioneEvidenziazione"/>). Thread UI.
+        /// </summary>
+        internal void ConcludiEvidenziazione(VerificheModel riga, int generazione)
+        {
+            if (riga.GenerazioneEvidenziazione != generazione) return;
+
+            if (riga.StatoVisivo == StatoVisivoVerifica.Aggiunta)
+            {
+                riga.StatoVisivo = StatoVisivoVerifica.Normale;
+            }
+            else if (riga.StatoVisivo == StatoVisivoVerifica.Rimossa)
+            {
+                _ = VerificheList500.Remove(riga) || VerificheList700.Remove(riga) || VerificheList1000.Remove(riga);
+            }
+        }
+
+        private ObservableCollection<VerificheModel> CollezioneDi(string flotta) => flotta switch
+        {
+            "500" => VerificheList500,
+            "700" => VerificheList700,
+            "1000" => VerificheList1000,
+            _ => throw new ArgumentOutOfRangeException(nameof(flotta), flotta, "Flotta non gestita"),
+        };
+
+        // ------------------------------------------------------------------------------------------
+        // Sorveglianza dei file: watcher e debounce, nessun controllo periodico
+        // ------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Crea un watcher per ogni cartella sorvegliata che esiste e non ne ha ancora uno, più quello sulla
+        /// radice "Hitachi Group". Richiamata quando una cartella può essere comparsa (nuova sottocartella della
+        /// radice, ripresa dallo standby, ritorno dell'utente all'applicazione): costa qualche
+        /// <c>Directory.Exists</c>, nessuna scansione. Qualunque thread, mai il thread UI.
+        /// </summary>
+        private void AssicuraWatchers()
+        {
+            if (_fermato) return;
+
+            AssicuraWatcherRadice();
+
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (string cartella in CartelleDaSorvegliare(userProfile))
+            {
+                lock (_lockWatcher)
+                {
+                    if (_fermato || _watchers.ContainsKey(cartella)) continue;
+                }
+
+                if (!Directory.Exists(cartella)) continue;
+
+                try
+                {
+                    var watcher = new FileSystemWatcher(cartella)
+                    {
+                        IncludeSubdirectories = true,
+                        // Per le rinomine il filtro vale se combacia il nome nuovo O quello vecchio: copre
+                        // il salvataggio di Excel (originale → .tmp, temporaneo senza estensione → .xlsx).
+                        Filter = "*.xlsx",
+                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                        InternalBufferSize = DimensioneBufferWatcher
+                    };
+
+                    watcher.Changed += OnFileChanged;
+                    watcher.Created += OnFileChanged;
+                    watcher.Deleted += OnFileChanged;
+                    watcher.Renamed += OnFileRenamed;
+                    watcher.Error += OnWatcherError;
+                    watcher.EnableRaisingEvents = true;
+
+                    lock (_lockWatcher)
+                    {
+                        if (_fermato || !_watchers.TryAdd(cartella, watcher))
+                        {
+                            watcher.Dispose();
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException)
+                {
+                    CrashReporter.RegistraAnomalia($"VERIFICHE: sorveglianza di '{cartella}' non avviata (riprovata al prossimo ritorno all'app)", ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Watcher non ricorsivo sulla radice "Hitachi Group", sui soli nomi di cartella: una cartella di flotta
+        /// che compare o viene rinominata lì sotto fa creare il suo watcher e rileggere le tabelle.
+        /// </summary>
+        private void AssicuraWatcherRadice()
+        {
+            string? radice = HitachiPathResolver.ResolveRoot();
+            if (radice == null || !Directory.Exists(radice)) return;
+
+            lock (_lockWatcher)
+            {
+                if (_fermato || _watcherRadice != null) return;
+            }
+
+            try
+            {
+                var watcher = new FileSystemWatcher(radice)
+                {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.DirectoryName,
+                };
+                FileSystemEventHandler cartellaCambiata = (_, _) => _ = Task.Run(() =>
+                {
+                    AssicuraWatchers();
+                    _debouncer.Segnala();
+                });
+                watcher.Created += cartellaCambiata;
+                watcher.Renamed += (s, e) => cartellaCambiata(s, e);
+                watcher.Error += OnWatcherError;
+                watcher.EnableRaisingEvents = true;
+
+                lock (_lockWatcher)
+                {
+                    if (_fermato || _watcherRadice != null)
+                    {
+                        watcher.Dispose();
+                        return;
+                    }
+                    _watcherRadice = watcher;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException)
+            {
+                CrashReporter.RegistraAnomalia($"VERIFICHE: sorveglianza della radice '{radice}' non avviata", ex);
+            }
+        }
+
+        /// <summary>Tutte le cartelle lette, senza quelle già contenute in un'altra (la sorveglianza è ricorsiva).</summary>
+        private static List<string> CartelleDaSorvegliare(string userProfile) =>
+            RemoveNestedRoots(CartellePerFlotta
+                .SelectMany(c => c.Cartelle)
+                .Select(rel => RisolviPercorso(userProfile, rel))
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+
+        private void OnFileChanged(object sender, FileSystemEventArgs e)
+        {
+            if (EFileSorgente(e.FullPath)) _debouncer.Segnala();
+        }
+
+        private void OnFileRenamed(object sender, RenamedEventArgs e)
+        {
+            // Da sorgente a non sorgente (spostato in "OLD", rinominato in .tmp) conta quanto il contrario.
+            if (EFileSorgente(e.FullPath) || EFileSorgente(e.OldFullPath)) _debouncer.Segnala();
+        }
+
+        private void OnWatcherError(object sender, ErrorEventArgs e)
+        {
+            // Tipicamente il buffer esaurito da una raffica di eventi: quegli eventi sono persi, quindi si
+            // rilegge comunque. Il watcher viene riarmato; se non riparte viene tolto, e lo ricrea
+            // AssicuraWatchers al prossimo segnale (ritorno all'app, ripresa dallo standby, cartella nuova).
+            CrashReporter.RegistraAnomalia("VERIFICHE: errore di un watcher dei file (eventi persi, ricarico)", e.GetException());
+            _debouncer.Segnala();
+
+            if (sender is FileSystemWatcher watcher)
+            {
+                try
+                {
+                    watcher.EnableRaisingEvents = false;
+                    watcher.EnableRaisingEvents = !_fermato;
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or UnauthorizedAccessException or ArgumentException)
+                {
+                    lock (_lockWatcher)
+                    {
+                        string? chiave = _watchers.FirstOrDefault(kv => ReferenceEquals(kv.Value, watcher)).Key;
+                        if (chiave != null) _watchers.Remove(chiave);
+                        if (ReferenceEquals(_watcherRadice, watcher)) _watcherRadice = null;
+                    }
+                    watcher.Dispose();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Vero per un file che il modulo legge davvero: <c>.xlsx</c>, con "Verifiche" nel nome, fuori dalle
+        /// cartelle di archivio (OLD, VECCH…, ARCHIV…) e che non sia un file di lock di Excel (<c>~$…</c>).
+        /// Unica definizione per lettura e watcher.
+        /// </summary>
+        internal static bool EFileSorgente(string? percorso)
+        {
+            if (string.IsNullOrEmpty(percorso)) return false;
+
+            string nome = Path.GetFileName(percorso);
+            return nome.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
+                   !nome.StartsWith("~$", StringComparison.Ordinal) &&
+                   nome.Contains("Verifiche", StringComparison.OrdinalIgnoreCase) &&
+                   !percorso.Contains("OLD", StringComparison.OrdinalIgnoreCase) &&
+                   !percorso.Contains("VECCH", StringComparison.OrdinalIgnoreCase) &&
+                   !percorso.Contains("ARCHIV", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Ferma watcher, debounce e sottoscrizioni. Chiamata da <c>App.OnExit</c>; dopo, nessuna ricarica
+        /// parte più e nessun evento di sistema tiene in vita questa istanza. Idempotente.
+        /// </summary>
+        public void FermaMonitoraggio()
+        {
+            if (_fermato) return;
+            _fermato = true;
+
+            // Evento statico di sistema: senza il -= terrebbe in vita il ViewModel e lo chiamerebbe a ogni
+            // ripresa dallo standby anche dopo l'arresto.
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            foreach (var sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
+            _sottoscrizioni.Clear();
+            _debouncer.Dispose();
+
+            List<FileSystemWatcher> daChiudere;
+            lock (_lockWatcher)
+            {
+                daChiudere = [.. _watchers.Values];
+                _watchers.Clear();
+                if (_watcherRadice != null) daChiudere.Add(_watcherRadice);
+                _watcherRadice = null;
+            }
+
+            foreach (var watcher in daChiudere) ChiudiWatcher(watcher);
+        }
+
+        // ------------------------------------------------------------------------------------------
+        // Lettura dei file
+        // ------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Una lettura dei file di una flotta. <see cref="Affidabile"/> è falso se una cartella non si è
+        /// lasciata enumerare o un file non si è lasciato interpretare nemmeno dopo le riprove: in quel
+        /// caso <see cref="Righe"/> è incompleto e la lettura non va applicata — altrimenti un file a
+        /// metà salvataggio diventerebbe "tutte le verifiche rimosse".
+        /// </summary>
+        internal sealed record LetturaFlotta(string Flotta, List<VerificheModel> Righe, IReadOnlyList<string> FileSorgente, bool Affidabile);
 
         /// <summary>
         /// Combina il profilo utente con un percorso relativo che inizia per <c>"Hitachi Group"</c>,
@@ -385,10 +790,9 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// <c>VerifichePathsManager</c> — le sole due usate da "Verifica Percorsi Hitachi" e da
         /// "Verifica Eseguita". Funzionava solo quando "Hitachi Group" sincronizzava direttamente
         /// sotto il profilo utente: se finiva sotto Desktop (o sotto una cartella OneDrive), l'health
-        /// check e l'archiviazione lo trovavano correttamente, ma <see cref="LoadDataForFleet"/>,
-        /// <see cref="SetupWatchers"/> e <see cref="ScanForFileUpdates"/> cercavano ancora nel posto
-        /// sbagliato — cartella inesistente, <c>Directory.Exists</c> falso, tabelle vuote, nessun
-        /// errore visibile.
+        /// check e l'archiviazione lo trovavano correttamente, ma la lettura, i watcher e il controllo
+        /// periodico cercavano ancora nel posto sbagliato — cartella inesistente, <c>Directory.Exists</c>
+        /// falso, tabelle vuote, nessun errore visibile.
         /// </para>
         /// </summary>
         private static string RisolviPercorso(string userProfile, string relativePath) =>
@@ -400,49 +804,35 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// legge il Desktop e il profilo <b>reali</b> della macchina, quindi non è controllabile in
         /// modo deterministico dai test (stesso motivo per cui <c>HitachiPathResolverTests</c> non
         /// testa <c>ResolveRoot()</c> direttamente). Separata per poter verificare con una radice
-        /// sintetica che i tre percorsi di VERIFICHE seguano davvero la radice risolta.
+        /// sintetica che i percorsi di VERIFICHE seguano davvero la radice risolta.
         /// </summary>
         internal static string CombinaConRadice(string userProfile, string? radiceRisolta, string relativePath) =>
             HitachiPathResolver.CombinaSottoPercorso(userProfile, radiceRisolta, relativePath.Split(Path.DirectorySeparatorChar));
 
-        private static void LoadDataForFleet(string relativePath, string fleetIdentifier, List<VerificheModel> collection)
+        /// <summary>
+        /// Legge le verifiche di una flotta: in ciascuna cartella (senza quelle annidate in un'altra), il
+        /// file sorgente più recente. Qualunque thread; tocca il disco.
+        /// </summary>
+        internal static LetturaFlotta LeggiFlotta(string fleetIdentifier)
         {
+            var righe = new List<VerificheModel>();
+            var fileSorgente = new List<string>();
+            bool affidabile = true;
+
             try
             {
                 string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                var folderPaths = new List<string> { RisolviPercorso(userProfile, relativePath) };
+                var cartelle = CartellePerFlotta.First(c => c.Flotta == fleetIdentifier).Cartelle
+                    .Select(rel => RisolviPercorso(userProfile, rel))
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
 
-                if (fleetIdentifier == "1000")
-                {
-                    folderPaths.Add(RisolviPercorso(userProfile, @"Hitachi Group\SSB_SST - Interventi ETR1000FH"));
-                    folderPaths.Add(RisolviPercorso(userProfile, @"Hitachi Group\SSB_SST - Interventi ETR1000 FH"));
-                    folderPaths.Add(RisolviPercorso(userProfile, @"Hitachi Group\SSB_SST - Interventi ETR1000IF"));
-                }
-                else if (fleetIdentifier == "700")
-                {
-                    folderPaths.Add(RisolviPercorso(userProfile, @"Hitachi Group\SSB_SST - INTERVENTI ETR700 ELO BL3"));
-                    folderPaths.Add(RisolviPercorso(userProfile, @"Hitachi Group\SSB_SST - Interventi ETR700"));
-                }
-                else if (fleetIdentifier == "500")
-                {
-                    folderPaths.Add(RisolviPercorso(userProfile, @"Hitachi Group\SSB_SST - Interventi ETR500"));
-                }
-
-                foreach (var folder in RemoveNestedRoots(folderPaths.Distinct()))
+                foreach (var folder in RemoveNestedRoots(cartelle))
                 {
                     if (!Directory.Exists(folder)) continue;
 
                     // UNA sola enumerazione ricorsiva dei file, invece di una enumerazione ricorsiva
                     // di tutte le sottocartelle seguita da una enumerazione di file per ciascuna.
-                    // Su OneDrive/SharePoint ogni enumerazione è una chiamata potenzialmente lenta:
-                    // la versione precedente ne faceva 1 + N (N = numero di sottocartelle dell'albero),
-                    // questa ne fa una sola.
-                    //
-                    // Il risultato è identico. Il filtro che la versione precedente applicava alle
-                    // *cartelle* (escludendo quelle con OLD/VECCH/ARCHIV nel percorso) era
-                    // ridondante: il percorso completo di un file include quello della sua cartella,
-                    // quindi un file dentro una cartella esclusa viene comunque scartato dal filtro
-                    // sul percorso del file, che è rimasto invariato qui sotto.
+                    // Su OneDrive/SharePoint ogni enumerazione è una chiamata potenzialmente lenta.
                     //
                     // Selezione del file più recente in un'unica passata: la versione ancora
                     // precedente ordinava l'intera lista chiamando File.GetLastWriteTime O(n log n)
@@ -454,13 +844,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
                     {
                         foreach (var f in Directory.EnumerateFiles(folder, "*Verifiche*.xlsx", SearchOption.AllDirectories))
                         {
-                            if (Path.GetFileName(f).StartsWith("~$") ||
-                                f.Contains("OLD", StringComparison.OrdinalIgnoreCase) ||
-                                f.Contains("VECCH", StringComparison.OrdinalIgnoreCase) ||
-                                f.Contains("ARCHIV", StringComparison.OrdinalIgnoreCase))
-                            {
-                                continue;
-                            }
+                            if (!EFileSorgente(f)) continue;
 
                             var write = File.GetLastWriteTime(f);
                             // ">" (non ">=") preserva l'ordinamento stabile dell'implementazione
@@ -474,24 +858,27 @@ namespace PersonalAutomationTool.Modules.Verifiche
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        // Non interrompe le altre radici della stessa flotta (RemoveNestedRoots può
-                        // lasciarne più di una): registrato invece di ignorato silenziosamente, perché
-                        // altrimenti una cartella diventata irraggiungibile è indistinguibile, per
-                        // l'operatore, da "nessuna verifica per questa flotta".
+                        // Non interrompe le altre radici della stessa flotta, ma rende la lettura non
+                        // attendibile: il file "più recente" trovato fin qui potrebbe non esserlo.
+                        affidabile = false;
                         CrashReporter.RegistraAnomalia(
                             $"VERIFICHE {fleetIdentifier}: scansione di '{folder}' non riuscita", ex);
                     }
 
                     if (mostRecentFile != null)
                     {
-                        ParseExcelFile(mostRecentFile, fleetIdentifier, collection);
+                        fileSorgente.Add(mostRecentFile);
+                        if (!ParseExcelFile(mostRecentFile, fleetIdentifier, righe)) affidabile = false;
                     }
                 }
             }
             catch (Exception ex)
             {
+                affidabile = false;
                 CrashReporter.RegistraAnomalia($"VERIFICHE {fleetIdentifier}: caricamento fallito", ex);
             }
+
+            return new LetturaFlotta(fleetIdentifier, righe, fileSorgente, affidabile);
         }
 
         /// <summary>
@@ -500,7 +887,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
         ///
         /// <para>
         /// <b>Il bug che questo corregge (segnalato dal committente: le verifiche ETR500 comparivano
-        /// duplicate).</b> Per la flotta "500", <c>LoadDataForFleet</c> cerca in due radici:
+        /// duplicate).</b> Per la flotta "500" la lettura cerca in due radici:
         /// <c>Interventi ETR500\Censimento ETR500\Verifiche ETR500</c> (il percorso base) e
         /// <c>Interventi ETR500</c> (aggiunta subito dopo) — ma la seconda è la cartella
         /// <b>madre</b> della prima. La ricerca del file più recente scansiona ricorsivamente
@@ -509,8 +896,8 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// <c>.xlsx</c> già trovato scansionando la radice "figlia", e — se è il file più recente
         /// dell'intero sottoalbero, che è il caso normale, dato che è l'unico report della
         /// cartella — lo seleziona di nuovo come "file più recente" anche per questa seconda radice.
-        /// Risultato: <see cref="ParseExcelFile"/> viene chiamato due volte sullo stesso file, e
-        /// ogni riga del foglio finisce due volte in <paramref name="collection"/> (dal chiamante).
+        /// Risultato: <see cref="ParseExcelFile"/> veniva chiamato due volte sullo stesso file, e
+        /// ogni riga del foglio finiva due volte nell'elenco.
         /// </para>
         ///
         /// <para>
@@ -524,7 +911,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
         ///
         /// <para>
         /// Non richiede che le cartelle esistano sul disco (la lista può contenere percorsi non
-        /// presenti sulla macchina corrente: <c>LoadDataForFleet</c> li scarta comunque dopo, con
+        /// presenti sulla macchina corrente: la lettura li scarta comunque dopo, con
         /// <c>Directory.Exists</c>): il confronto è puramente testuale sui percorsi normalizzati,
         /// il che la rende testabile senza un vero albero di cartelle.
         /// </para>
@@ -553,18 +940,53 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 .Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
 
         /// <summary>
-        /// Estrae le verifiche da un file Excel. Percorso primario: lettura SAX in streaming
-        /// (<see cref="VerificheExcelReader"/>, intervento 3.4), che non costruisce alcun DOM.
-        /// Se fallisce per un motivo qualsiasi — formato inatteso, pacchetto OpenXML malformato,
-        /// file <c>.xls</c> legacy — si ricade sul percorso ClosedXML originale, invariato: la
-        /// lettura è più lenta e più costosa in memoria, ma nessuna verifica viene persa.
+        /// Il contenuto del file non si lascia interpretare né in SAX né con ClosedXML. Trattato come
+        /// transitorio da <see cref="ParseExcelFile"/>: il caso tipico è un file ancora in scrittura.
         /// </summary>
-        private static void ParseExcelFile(string filePath, string fleetIdentifier, List<VerificheModel> collection)
+        private sealed class ContenutoNonInterpretabileException(string percorso, Exception causa)
+            : Exception($"Contenuto di '{percorso}' non interpretabile come file Verifiche", causa);
+
+        /// <summary>
+        /// Estrae le verifiche da un file Excel e le aggiunge a <paramref name="collection"/>. Restituisce
+        /// falso se non ci è riuscito: allora <paramref name="collection"/> non è stata toccata.
+        ///
+        /// <para>
+        /// Il file viene copiato in memoria con l'handle chiuso subito (<see cref="LetturaFileCondivisa"/>,
+        /// nessun lock per i colleghi che lo hanno aperto in Excel), poi interpretato da quella copia:
+        /// lettura SAX in streaming (<see cref="VerificheExcelReader"/>, intervento 3.4), e se fallisce per
+        /// un motivo qualsiasi — formato inatteso, pacchetto OpenXML malformato — il percorso ClosedXML
+        /// originale, invariato, sulla stessa copia. Se falliscono entrambi, o il file è momentaneamente
+        /// agganciato o assente, si riprova con backoff.
+        /// </para>
+        /// </summary>
+        private static bool ParseExcelFile(string filePath, string fleetIdentifier, List<VerificheModel> collection)
         {
             try
             {
-                var rows = VerificheExcelReader.Read(filePath);
-                foreach (var row in rows)
+                var righe = LetturaFileCondivisa.LeggiEInterpreta(
+                    filePath,
+                    copia => InterpretaCopia(copia.ToArray(), filePath, fleetIdentifier),
+                    ancheTransitorio: ex => ex is ContenutoNonInterpretabileException);
+
+                collection.AddRange(righe);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia(
+                    $"VERIFICHE {fleetIdentifier}: '{filePath}' non leggibile dopo {LetturaFileCondivisa.TentativiPredefiniti} tentativi " +
+                    "(la tabella resta quella dell'ultima lettura riuscita)", ex);
+                return false;
+            }
+        }
+
+        private static List<VerificheModel> InterpretaCopia(byte[] contenuto, string filePath, string fleetIdentifier)
+        {
+            try
+            {
+                using var flusso = new MemoryStream(contenuto, writable: false);
+                var risultato = new List<VerificheModel>();
+                foreach (var row in VerificheExcelReader.Read(flusso))
                 {
                     var model = BuildModel(row.Treno, row.Loco, row.Avaria, fleetIdentifier);
                     // Provenienza della riga: senza file e numero di riga "Verifica Eseguita" non
@@ -577,16 +999,24 @@ namespace PersonalAutomationTool.Modules.Verifiche
                     // tramite il database (vedi VerificheModel.SourceTreno).
                     model.SourceTreno = row.Treno;
                     model.SourceLoco = row.Loco;
-                    collection.Add(model);
+                    risultato.Add(model);
                 }
-                return;
+                return risultato;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Lettura SAX non riuscita su {filePath} ({ex.Message}); ripiego su ClosedXML.");
             }
 
-            ParseExcelFileWithClosedXml(filePath, fleetIdentifier, collection);
+            try
+            {
+                using var flusso = new MemoryStream(contenuto, writable: false);
+                return ParseExcelFileWithClosedXml(flusso, fleetIdentifier);
+            }
+            catch (Exception ex)
+            {
+                throw new ContenutoNonInterpretabileException(filePath, ex);
+            }
         }
 
         /// <summary>
@@ -619,83 +1049,82 @@ namespace PersonalAutomationTool.Modules.Verifiche
             return model;
         }
 
-        private static void ParseExcelFileWithClosedXml(string filePath, string fleetIdentifier, List<VerificheModel> collection)
+        /// <summary>
+        /// Percorso di ripiego ClosedXML, sulla copia in memoria. Lancia se il contenuto non si apre:
+        /// prima l'errore veniva inghiottito e la tabella restava vuota, che ora sarebbe un falso
+        /// "tutte le verifiche rimosse".
+        /// </summary>
+        private static List<VerificheModel> ParseExcelFileWithClosedXml(Stream contenuto, string fleetIdentifier)
         {
-            try
-            {
-                using var workbook = new XLWorkbook(filePath);
-                var worksheet = workbook.Worksheet(1);
-                var rowsUsed = worksheet.RowsUsed().ToList();
-                if (rowsUsed.Count < 2) return;
-                
-                IXLRow? actualHeaderRow = null;
-                int headerRowIndexInList = -1;
+            var collection = new List<VerificheModel>();
 
-                for (int i = 0; i < rowsUsed.Count; i++)
+            using var workbook = new XLWorkbook(contenuto);
+            var worksheet = workbook.Worksheet(1);
+            var rowsUsed = worksheet.RowsUsed().ToList();
+            if (rowsUsed.Count < 2) return collection;
+
+            IXLRow? actualHeaderRow = null;
+            int headerRowIndexInList = -1;
+
+            for (int i = 0; i < rowsUsed.Count; i++)
+            {
+                var r = rowsUsed[i];
+                bool hasTreno = false;
+                foreach (var cell in r.CellsUsed())
                 {
-                    var r = rowsUsed[i];
-                    bool hasTreno = false;
-                    foreach (var cell in r.CellsUsed())
+                    if (cell.GetString().Trim().Contains("TRENO", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (cell.GetString().Trim().Contains("TRENO", StringComparison.OrdinalIgnoreCase))
-                        {
-                            hasTreno = true;
-                            break;
-                        }
-                    }
-                    
-                    if (hasTreno)
-                    {
-                        actualHeaderRow = r;
-                        headerRowIndexInList = i;
+                        hasTreno = true;
                         break;
                     }
                 }
 
-                if (actualHeaderRow == null)
+                if (hasTreno)
                 {
-                    actualHeaderRow = rowsUsed[0];
-                    headerRowIndexInList = 0;
-                }
-
-                var dataRows = rowsUsed.Skip(headerRowIndexInList + 1);
-
-                int trenoIdx = -1, locoIdx = -1, avariaIdx = -1;
-
-                foreach (var cell in actualHeaderRow.CellsUsed())
-                {
-                    string headerText = cell.GetString().Trim();
-                    if (headerText.Contains("TRENO", StringComparison.OrdinalIgnoreCase)) trenoIdx = cell.Address.ColumnNumber;
-                    else if (headerText.Contains("LOCO", StringComparison.OrdinalIgnoreCase)) locoIdx = cell.Address.ColumnNumber;
-                    else if (headerText.Contains("AVARIA", StringComparison.OrdinalIgnoreCase) || headerText.Contains("ING/SVI", StringComparison.OrdinalIgnoreCase)) avariaIdx = cell.Address.ColumnNumber;
-                }
-
-                if (trenoIdx == -1) trenoIdx = 1;
-                if (locoIdx == -1) locoIdx = 2;
-                if (avariaIdx == -1) avariaIdx = 3;
-
-                // FlotteCache (core/FlotteCache.cs) tiene l'intera tabella flotte in memoria, quindi
-                // qui non serve più né aprire una connessione SQLite né una cache locale per evitare
-                // ricerche ripetute: ogni ricerca è già una scansione in memoria.
-                foreach (var row in dataRows)
-                {
-                    string treno = row.Cell(trenoIdx).GetString()?.Trim() ?? string.Empty;
-                    string loco = row.Cell(locoIdx).GetString()?.Trim() ?? string.Empty;
-                    string avaria = row.Cell(avariaIdx).GetString()?.Trim() ?? string.Empty;
-
-                    if (!string.IsNullOrWhiteSpace(treno) || !string.IsNullOrWhiteSpace(loco) || !string.IsNullOrWhiteSpace(avaria))
-                    {
-                        collection.Add(BuildModel(treno, loco, avaria, fleetIdentifier));
-                    }
+                    actualHeaderRow = r;
+                    headerRowIndexInList = i;
+                    break;
                 }
             }
-            catch (Exception ex)
+
+            if (actualHeaderRow == null)
             {
-                System.Diagnostics.Debug.WriteLine($"Errore parse file Excel {filePath}: {ex.Message}");
+                actualHeaderRow = rowsUsed[0];
+                headerRowIndexInList = 0;
             }
-        }
 
-        // OpenTrainSoftwareDatabase/GetTrenoFromDatabase rimossi: sostituiti da FlotteCache.FindTrenoByLoco
-        // (core/FlotteCache.cs), che replica esattamente la stessa query con fallback numerico su loco.
+            var dataRows = rowsUsed.Skip(headerRowIndexInList + 1);
+
+            int trenoIdx = -1, locoIdx = -1, avariaIdx = -1;
+
+            foreach (var cell in actualHeaderRow.CellsUsed())
+            {
+                string headerText = cell.GetString().Trim();
+                if (headerText.Contains("TRENO", StringComparison.OrdinalIgnoreCase)) trenoIdx = cell.Address.ColumnNumber;
+                else if (headerText.Contains("LOCO", StringComparison.OrdinalIgnoreCase)) locoIdx = cell.Address.ColumnNumber;
+                else if (headerText.Contains("AVARIA", StringComparison.OrdinalIgnoreCase) || headerText.Contains("ING/SVI", StringComparison.OrdinalIgnoreCase)) avariaIdx = cell.Address.ColumnNumber;
+            }
+
+            if (trenoIdx == -1) trenoIdx = 1;
+            if (locoIdx == -1) locoIdx = 2;
+            if (avariaIdx == -1) avariaIdx = 3;
+
+            // FlotteCache (core/FlotteCache.cs) tiene l'intera tabella flotte in memoria, quindi
+            // qui non serve più né aprire una connessione SQLite né una cache locale per evitare
+            // ricerche ripetute: ogni ricerca è già una scansione in memoria.
+            foreach (var row in dataRows)
+            {
+                string treno = row.Cell(trenoIdx).GetString()?.Trim() ?? string.Empty;
+                string loco = row.Cell(locoIdx).GetString()?.Trim() ?? string.Empty;
+                string avaria = row.Cell(avariaIdx).GetString()?.Trim() ?? string.Empty;
+
+                if (!string.IsNullOrWhiteSpace(treno) || !string.IsNullOrWhiteSpace(loco) || !string.IsNullOrWhiteSpace(avaria))
+                {
+                    collection.Add(BuildModel(treno, loco, avaria, fleetIdentifier));
+                }
+            }
+
+            return collection;
+        }
     }
 }

@@ -15,11 +15,14 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
     /// alcun ruolo nella sua generazione.
     /// </para>
     /// </summary>
-    public partial class PassaggioConsegneView : UserControl
+    public partial class PassaggioConsegneView : UserControl, System.IDisposable
     {
         public PassaggioConsegneView()
         {
             InitializeComponent();
         }
+
+        /// <summary>Alla chiusura vera dell'applicazione: rilascia la sottoscrizione del ViewModel al bus.</summary>
+        public void Dispose() => (DataContext as System.IDisposable)?.Dispose();
     }
 }

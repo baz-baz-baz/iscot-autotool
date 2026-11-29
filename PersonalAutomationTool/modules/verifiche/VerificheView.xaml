@@ -7,16 +7,29 @@
              xmlns:controls="clr-namespace:PersonalAutomationTool.Core.Controls"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800">
-    <UserControl.DataContext>
-        <local:VerificheViewModel />
-    </UserControl.DataContext>
+    <!-- Nessun DataContext qui: è l'istanza unica VerificheViewModel.Corrente, assegnata nel
+         code-behind. Quella creata dallo XAML sarebbe una seconda istanza, diversa da quella che App avvia
+         all'avvio per il monitoraggio in tempo reale (§6.1-quadragies-novies di PROJECT_MEMORY.md). -->
 
     <UserControl.Resources>
+        <!-- Colori delle variazioni (§6.1-quadragies-novies). Le righe nuove: verde, che il code-behind fa
+             sfumare verso il colore normale della riga. Le rimosse: barra rossa sul bordo sinistro, sfondo
+             rosato e testo barrato, finché non spariscono in dissolvenza. -->
+        <SolidColorBrush x:Key="VerdeAggiuntaSfondo" Color="#C8E6C9"/>
+        <SolidColorBrush x:Key="RossoRimossa" Color="#D32F2F"/>
+        <SolidColorBrush x:Key="RossoRimossaSfondo" Color="#FFEBEE"/>
+
         <Style x:Key="CenteredBoldTextStyle" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="5"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Rimossa">
+                    <Setter Property="TextDecorations" Value="Strikethrough"/>
+                    <Setter Property="Foreground" Value="{StaticResource RossoRimossa}"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="CenteredBoldTextWrapStyle" TargetType="TextBlock" BasedOn="{StaticResource CenteredBoldTextStyle}">
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -29,6 +42,34 @@
             <Setter Property="BorderBrush" Value="LightGray"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Basato sullo stile implicito delle righe (MaterialDesign), per non cambiarne l'aspetto normale.
+             Questi sono gli stati statici; la dissolvenza la avvia il code-behind quando l'utente può
+             vederla. -->
+        <Style x:Key="VerificheRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Aggiunta">
+                    <Setter Property="Background" Value="{StaticResource VerdeAggiuntaSfondo}"/>
+                    <Setter Property="ToolTip" Value="Verifica appena aggiunta al file Excel"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Rimossa">
+                    <Setter Property="Background" Value="{StaticResource RossoRimossaSfondo}"/>
+                    <Setter Property="ToolTip" Value="Verifica rimossa dal file Excel"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- La barra rossa sta nella prima cella, non sulla riga: un bordo sulla riga la allarga di
+             altrettanto, fa comparire la barra di scorrimento orizzontale e sposta di lato le celle della
+             sola riga rimossa. Dentro una colonna a larghezza fissa non sposta nulla. -->
+        <Style x:Key="VerificheCellaTrenoStyle" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Rimossa">
+                    <Setter Property="BorderBrush" Value="{StaticResource RossoRimossa}"/>
+                    <Setter Property="BorderThickness" Value="8,0,0,0"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Stile condiviso delle tre griglie di flotta.
@@ -53,13 +94,26 @@
             <Setter Property="RowBackground" Value="White"/>
             <Setter Property="AlternatingRowBackground" Value="#F9F9F9"/>
             <Setter Property="ColumnHeaderStyle" Value="{StaticResource VerificheHeaderStyle}"/>
+            <Setter Property="RowStyle" Value="{StaticResource VerificheRowStyle}"/>
             <Setter Property="Margin" Value="0,0,0,20"/>
         </Style>
 
         <DataTemplate x:Key="RiassuntoTrenoTemplate">
-            <Border BorderBrush="#EEEEEE" BorderThickness="0,0,0,1" Padding="6">
-                <TextBlock Text="{Binding Treno}" HorizontalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
+            <Border x:Name="Riquadro" BorderBrush="#EEEEEE" BorderThickness="0,0,0,1" Padding="6">
+                <TextBlock x:Name="Testo" Text="{Binding Treno}" HorizontalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
             </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Aggiunta">
+                    <Setter TargetName="Riquadro" Property="Background" Value="{StaticResource VerdeAggiuntaSfondo}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Rimossa">
+                    <Setter TargetName="Riquadro" Property="Background" Value="{StaticResource RossoRimossaSfondo}"/>
+                    <Setter TargetName="Riquadro" Property="BorderBrush" Value="{StaticResource RossoRimossa}"/>
+                    <Setter TargetName="Riquadro" Property="BorderThickness" Value="6,0,0,1"/>
+                    <Setter TargetName="Testo" Property="TextDecorations" Value="Strikethrough"/>
+                    <Setter TargetName="Testo" Property="Foreground" Value="{StaticResource RossoRimossa}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
 
         <!-- Colonna "Verifica Eseguita", identica nelle tre tabelle di flotta.
@@ -69,14 +123,29 @@
              (SourceFilePath + SourceRowNumber): meglio un pulsante spento che un'archiviazione
              applicata alla riga sbagliata. -->
         <DataTemplate x:Key="VerificaEseguitaCellTemplate">
-            <Button Content="Verifica Eseguita"
-                    Margin="4" Padding="10,5"
-                    Background="#E8F5E9" BorderBrush="#A5D6A7" Foreground="#1B5E20"
-                    FontWeight="SemiBold" FontSize="12" Cursor="Hand"
-                    IsEnabled="{Binding PuoEssereArchiviata}"
-                    Command="{Binding DataContext.VerificaEseguitaCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                    CommandParameter="{Binding}"
-                    ToolTip="Archivia la riga nel foglio storico, la rimuove dall'elenco e rinomina il file."/>
+            <Grid>
+                <Button x:Name="PulsanteVerificaEseguita"
+                        Content="Verifica Eseguita"
+                        Margin="4" Padding="10,5"
+                        Background="#E8F5E9" BorderBrush="#A5D6A7" Foreground="#1B5E20"
+                        FontWeight="SemiBold" FontSize="12" Cursor="Hand"
+                        IsEnabled="{Binding PuoEssereArchiviata}"
+                        Command="{Binding DataContext.VerificaEseguitaCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        ToolTip="Archivia la riga nel foglio storico, la rimuove dall'elenco e rinomina il file."/>
+                <!-- Al posto del pulsante, per una riga che non è più nel file: non c'è niente da archiviare. -->
+                <Border x:Name="EtichettaRimossa" Visibility="Collapsed"
+                        Background="{StaticResource RossoRimossa}" CornerRadius="3"
+                        Margin="4" Padding="10,5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="RIMOSSA" Foreground="White" FontWeight="Bold" FontSize="12"/>
+                </Border>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Rimossa">
+                    <Setter TargetName="PulsanteVerificaEseguita" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="EtichettaRimossa" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
 
@@ -85,7 +154,7 @@
          viewport vincolata — ogni tabella si dimensiona sul proprio contenuto per intero, senza
          una barra di scorrimento propria, e a scorrere è la pagina nel suo complesso. -->
     <Grid>
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="Scorrimento" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20">
 
             <!-- Tabella Riassuntiva (Solo Treni) -->
@@ -131,9 +200,9 @@
             <Border Background="#9ACD32" Padding="10" CornerRadius="0">
                 <TextBlock Text="VERIFICHE ETR500" FontWeight="Bold" FontSize="16" Foreground="Black" HorizontalAlignment="Center"/>
             </Border>
-            <DataGrid ItemsSource="{Binding VerificheList500}" Style="{StaticResource VerificheGridStyle}">
+            <DataGrid x:Name="Griglia500" ItemsSource="{Binding VerificheList500}" Style="{StaticResource VerificheGridStyle}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
+                    <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}" CellStyle="{StaticResource VerificheCellaTrenoStyle}"/>
                     <DataGridTextColumn Header="LOCO" Binding="{Binding Loco}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
                     <DataGridTextColumn Header="Avaria segnalata da ING/SVI" Binding="{Binding Avaria}" Width="*" ElementStyle="{StaticResource CenteredBoldTextWrapStyle}"/>
                     <DataGridTemplateColumn Header="AZIONE" Width="170" CellTemplate="{StaticResource VerificaEseguitaCellTemplate}"/>
@@ -144,9 +213,9 @@
             <Border Background="#9ACD32" Padding="10" CornerRadius="0">
                 <TextBlock Text="VERIFICHE ETR700" FontWeight="Bold" FontSize="16" Foreground="Black" HorizontalAlignment="Center"/>
             </Border>
-            <DataGrid ItemsSource="{Binding VerificheList700}" Style="{StaticResource VerificheGridStyle}">
+            <DataGrid x:Name="Griglia700" ItemsSource="{Binding VerificheList700}" Style="{StaticResource VerificheGridStyle}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
+                    <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}" CellStyle="{StaticResource VerificheCellaTrenoStyle}"/>
                     <DataGridTextColumn Header="LOCO" Binding="{Binding Loco}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
                     <DataGridTextColumn Header="Avaria segnalata da ING/SVI" Binding="{Binding Avaria}" Width="*" ElementStyle="{StaticResource CenteredBoldTextWrapStyle}"/>
                     <DataGridTemplateColumn Header="AZIONE" Width="170" CellTemplate="{StaticResource VerificaEseguitaCellTemplate}"/>
@@ -157,9 +226,9 @@
             <Border Background="#9ACD32" Padding="10" CornerRadius="0">
                 <TextBlock Text="VERIFICHE ETR1000" FontWeight="Bold" FontSize="16" Foreground="Black" HorizontalAlignment="Center"/>
             </Border>
-            <DataGrid ItemsSource="{Binding VerificheList1000}" Style="{StaticResource VerificheGridStyle}">
+            <DataGrid x:Name="Griglia1000" ItemsSource="{Binding VerificheList1000}" Style="{StaticResource VerificheGridStyle}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
+                    <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}" CellStyle="{StaticResource VerificheCellaTrenoStyle}"/>
                     <DataGridTextColumn Header="LOCO" Binding="{Binding Loco}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
                     <DataGridTextColumn Header="Avaria segnalata da ING/SVI" Binding="{Binding Avaria}" Width="*" ElementStyle="{StaticResource CenteredBoldTextWrapStyle}"/>
                     <DataGridTemplateColumn Header="AZIONE" Width="170" CellTemplate="{StaticResource VerificaEseguitaCellTemplate}"/>

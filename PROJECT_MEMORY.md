@@ -316,26 +316,28 @@ CARTELLE (crea)  →  [tecnico copia i log dal treno]  →  PDF (rinomina)
 
 ### 2.5 Propagazione degli aggiornamenti
 
-**`Core.AppWatcher`** — singolo `FileSystemWatcher` statico su `LOG & DUMP`, `IncludeSubdirectories = true`,
-`NotifyFilter = FileName | DirectoryName`, buffer interno 64 KB, eventi raggruppati da `Core.Debouncer`
-(500 ms, un solo timer riarmato), poi `Dispatcher.InvokeAsync` dell'evento statico `OnLogDumpFolderChanged`
-con **ogni sottoscrittore isolato** nel proprio try/catch (l'errore va in `crash.log`, gli altri si
-aggiornano comunque). Avviato da `App.AvviaAsync` **dopo** `AppConfig.Initialize()` — non più dal
-costruttore di `MainWindow` — e ricreato da solo se va in errore. ⚠️ Nella 2.0.0 distribuita **non partiva
-mai**: vedi §6.1-tricies-semel.
+> Riscritta nello Sprint 45 (§6.1-quinquagies): **un solo bus di eventi tipizzati**
+> (`Core.Eventi.EventBus.Predefinito`) al posto degli eventi statici `event Action` di ogni modulo, e
+> **nessun polling**. Ogni fonte di dati ha una sorgente guidata da eventi del sistema operativo, che
+> accorpa le raffiche e pubblica solo variazioni reali.
 
-Sottoscrittori: `HomeViewModel`, `ExcelViewModel`, `CartelleView` (Loaded/Unloaded), `PdfView` (Loaded/Unloaded).
+| Fonte | Sorgente | Evento | Chi ascolta |
+|---|---|---|---|
+| Cartella `LOG & DUMP` | `Core.AppWatcher` (un `FileSystemWatcher` ricorsivo, debounce 500 ms) | `LogDumpModificato` | HOME, CARTELLE, PDF, EXCEL |
+| Database SQLite (`train_software.db`, `emails.db`) | `Core.Sorgenti.MonitorDatabase` (watcher sulla cartella, debounce 300 ms, impronta del contenuto) | `DatabaseModificato` | `FlotteCache`, DATABASE, rubrica |
+| Tabella `flotte` | `Core.FlotteCache` (rilegge al `DatabaseModificato`, annuncia solo se le flotte cambiano) | `FlotteAggiornate` | HOME, CARTELLE, VERIFICHE |
+| JSON di configurazione | `Core.Sorgenti.MonitorConfigurazione` (watcher, debounce 300 ms, SHA-256 del contenuto) | `ConfigurazioneModificata` | DESTINATARI MAIL, VERIFICHE (`paths_config.json`) |
+| File `*Verifiche*.xlsx` | `VerificheViewModel` (watcher per cartella + watcher sulla radice "Hitachi Group") | `VerificheAggiornate` | `App` (notifica), PASSAGGIO CONSEGNE (avviso) |
+| Finestra principale | `MainWindow` (visibile e non ridotta a icona) | `VisibilitaApplicazioneCambiata` | HOME (orologio), VERIFICHE |
 
-**`VerificheViewModel`** — canale separato e indipendente:
-- 3 `FileSystemWatcher` sulle cartelle Hitachi (`%USERPROFILE%\Hitachi Group\…`), debounce 500 ms;
-- **più** un `DispatcherTimer` di backstop (60 s dal §6.1 di questa sessione, prima 5 s — vedi §4.1
-  per il motivo per cui questa scansione è comunque su thread pool) che riscandaglia 5 alberi di
-  cartelle confrontando le date di modifica, come rete di sicurezza per eventi persi dai watcher;
-- espone `static VerificheViewModel? Instance` e l'evento statico `OnVerificheDataUpdated`.
-  ⚠️ Il modulo PASSAGGIO CONSEGNE **non si sottoscrive** a questo evento, a differenza della sua prima
-  versione: legge le verifiche una volta all'apertura e poi solo su richiesta esplicita del tecnico.
-  Il motivo è in §6.1-quaterdecies (un aggiornamento automatico sovrascriverebbe gli orari di
-  ingresso/uscita annotati a mano durante il turno) e chiude anche la criticità **D** di §6.4.
+`AppWatcher` è avviato da `App.AvviaAsync` **dopo** `AppConfig.Initialize()` — non dal costruttore di
+`MainWindow` (⚠️ nella 2.0.0 distribuita **non partiva mai**: §6.1-tricies-semel) — e ricreato da solo se va
+in errore. Il bus isola ogni gestore (un errore va in `crash.log`, gli altri si aggiornano comunque).
+
+⚠️ PASSAGGIO CONSEGNE **non ricarica da solo** le tabelle dalle verifiche: un aggiornamento automatico
+sovrascriverebbe gli orari di ingresso/uscita annotati a mano durante il turno (§6.1-quaterdecies, criticità
+**D** di §6.4). Da §6.1-quinquagies ascolta `VerificheAggiornate` **solo** per mostrare un avviso accanto al
+pulsante "Aggiorna da VERIFICHE".
 
 ### 2.6 Persistenza
 
@@ -726,6 +728,27 @@ calcolate non contengano duplicati. **Non semplificare in una passata sola.**
   `OnStartup` asincrono WPF apre quella finestra quando `OnStartup` *ritorna*, cioè al primo `await`,
   prima dell'inizializzazione. È il difetto che ha rotto la 2.0.0 distribuita (§6.1-tricies-semel).
   `MainWindow` si crea a mano, in fondo a `App.AvviaAsync`.
+- **La X non chiude l'applicazione** (§6.1-quadragies-octies): nasconde `MainWindow` nell'area di
+  notifica. L'uscita vera è "Esci definitivamente" dal menu dell'icona. Tre regole da non rompere:
+  la chiusura dell'utente si intercetta su `WM_SYSCOMMAND`/`SC_CLOSE`, **mai** con `Closing` +
+  `e.Cancel` (bloccherebbe auto-update, reset a fabbrica e logoff); `ShutdownMode` resta
+  `OnMainWindowClose`; ogni rilascio di risorse all'uscita va in `App.OnExit`, non nel gestore del
+  menu, perché è l'unico punto attraversato da **tutti** i percorsi di uscita.
+- **VERIFICHE ha un ViewModel solo, vivo dall'avvio** (`VerificheViewModel.Corrente`,
+  §6.1-quadragies-novies): la vista **non** deve tornare a crearlo nello XAML
+  (`<UserControl.DataContext>`), o il monitoraggio in tempo reale girerebbe su un'istanza diversa da
+  quella a video. Le collezioni `VerificheList*` **non** si svuotano mai (`Clear()`): le aggiorna
+  `VerificheDiff.Applica`, e possono contenere righe `StatoVisivo = Rimossa` (le barre rosse, per
+  qualche secondo). Chi legge le verifiche da fuori passa da `GetVerificheForFleetStatic`, che le
+  esclude. Un file Excel sorgente non si apre mai per il parsing: si copia in memoria con
+  `Core.LetturaFileCondivisa`.
+- **Le variazioni viaggiano sul bus** (`Core.Eventi.EventBus.Predefinito`, §6.1-quinquagies): niente nuovi
+  `static event`, niente timer che interrogano disco o database. Chi si sottoscrive per un tempo limitato
+  conserva l'`IDisposable` e lo rilascia (vista: `Unloaded`/`Dispose`; dialog: `Closed`); una vista in cache
+  che tiene sottoscrizioni implementa `IDisposable`, e `MainWindow.OnClosed` la rilascia. Una nuova fonte di
+  dati esterna va sorvegliata con un watcher e una firma (`Core.Sorgenti.SorveglianzaConFirma`), non con un
+  controllo periodico. Una lista legata alla UI si aggiorna con `SincronizzazioneCollezione`, non con
+  `Clear()`.
 
 ### 5.9 Regole di lavoro sul codice
 - Il codice, i commenti e i messaggi utente sono **in italiano**. Mantenere la lingua.
@@ -2898,6 +2921,12 @@ minuti conservati, input non validi, ed entrambi i comandi verificati isolati su
 > pulsanti sopra i campi.
 
 ### 6.1-vicies-bis Sprint 20 — pattern istanza singola ⭐
+
+> ⚠️ **Superato in parte dallo Sprint 43 (§6.1-quadragies-octies).** Il mutex descritto qui è
+> invariato; l'**attivazione** della finestra esistente invece non passa più dalla ricerca del
+> processo gemello per `MainWindowHandle` (che vale zero quando la finestra è nascosta nell'area di
+> notifica), ma da un evento con nome ascoltato dalla prima istanza. `ShowWindowAsync` e
+> `BringWindowToTop` non esistono più in `NativeMethods`.
 
 **Richiesta.** Se l'utente riavvia l'eseguibile mentre l'app è già aperta, non deve comparire una
 seconda finestra: la seconda istanza deve riportare in primo piano quella già in esecuzione
@@ -5118,6 +5147,389 @@ tag `v2.0.7`, `gh release create` — riuscito al primo tentativo, diversamente 
 (§6.1-quadragies-sexies). Verificato dall'API pubblica: asset identico al file locale,
 `draft: false`, `prerelease: false`.
 
+### 6.1-quadragies-octies Sprint 43 — esecuzione in background nell'area di notifica e istanza singola con canale IPC ⭐⭐
+
+**Richiesta.** (1) La X della finestra principale (e Alt+F4) non deve più terminare l'applicazione:
+la finestra sparisce dalla barra delle applicazioni e tutto continua a girare. (2) Icona persistente
+nell'area di notifica di Windows, con il nome del programma come tooltip; clic o doppio clic la
+riaprono in primo piano; menu del tasto destro con "Apri" e "Esci definitivamente" — l'unica uscita
+vera, con spegnimento ordinato delle risorse e rimozione dell'icona. (3) Istanza singola anche con la
+finestra nascosta: rilanciare l'eseguibile (Desktop, Start, doppio clic sull'`.exe`) deve far riapparire
+la finestra dell'istanza in background, e la nuova istanza deve chiudersi in silenzio.
+
+#### Perché il pattern dello Sprint 20 non bastava più
+
+§6.1-vicies-bis cercava la finestra della prima istanza con `Process.MainWindowHandle`. Windows
+considera "finestra principale" solo una finestra **visibile**: con la finestra nascosta nell'area di
+notifica quel valore è `0` — **verificato** sull'app in esecuzione, subito dopo la X — e la seconda
+istanza non avrebbe trovato nulla da riattivare proprio nel caso diventato più comune. Il mutex resta
+il giudice di "chi è la prima"; la riattivazione passa ora da un canale che la prima istanza ascolta
+per tutta la sua vita, qualunque sia lo stato della finestra.
+
+#### File
+
+| File | Cosa cambia |
+|---|---|
+| `core/TrayIcon.cs` *(nuovo)* | Icona nell'area di notifica via `Shell_NotifyIcon` (`NOTIFYICON_VERSION_4`), menu contestuale Win32, ripristino dopo un riavvio di Explorer, notifica a fumetto. Solo meccanica: segnala `AperturaRichiesta`/`UscitaRichiesta`, decide `App`. |
+| `core/SingleInstanceGuard.cs` | Mutex invariato + `EventWaitHandle` con nome (`<nome del mutex>_Attivazione`). `ActivateExistingInstance` diventa d'istanza (cede il primo piano e segnala); nuovo `ListenForActivationRequests`. Rimossa la ricerca del processo gemello. |
+| `core/NativeMethods.cs` | Aggiunte le dichiarazioni di `shell32`/`user32` per area di notifica, menu, icone, `AllowSetForegroundWindow`, `IsWindowEnabled`, `ShowWindow`. Rimosse `ShowWindowAsync` e `BringWindowToTop`, non più usate. |
+| `main/MainWindow.xaml.cs` | Hook su `WM_SYSCOMMAND`/`SC_CLOSE` → `Hide()`; `MostraInPrimoPiano()`; alla chiusura vera rilascia le viste in cache che sono `IDisposable`. |
+| `main/App.xaml.cs` | `ShutdownMode.OnMainWindowClose`, creazione dell'icona, ascolto delle richieste di attivazione, avviso "ancora attivo" (una volta per sessione), `OnExit` ordinato. |
+| `modules/database/DatabaseView.xaml.cs` | `IDisposable`: chiude la connessione SQLite che la vista tiene aperta per tutta la sessione. |
+
+#### Le scelte, con il loro perché
+
+- **`SC_CLOSE`, non `Closing` + `e.Cancel = true`.** `Closing` scatta per *qualunque* chiusura,
+  comprese quelle che devono davvero terminare il processo: l'auto-update (§6.1-vicies-septies) e il
+  reset a fabbrica (§6.1-tricies-nonies) chiamano `Application.Shutdown()` e affidano il riavvio a uno
+  script che **aspetta l'uscita di questo PID** — una chiusura annullata lì li avrebbe rotti entrambi
+  in silenzio, così come la chiusura della sessione di Windows e "Termina attività". `SC_CLOSE` arriva
+  solo dai gesti dell'utente (X, Alt+F4, "Chiudi" del menu di sistema e della barra delle
+  applicazioni): tutti gli altri percorsi restano identici a prima senza saperne nulla, e senza flag da
+  ricordarsi di impostare in ogni punto che chiude l'app.
+- **`ShutdownMode.OnMainWindowClose`** (era `OnLastWindowClose`). L'app termina quando, e solo quando,
+  `MainWindow` viene chiusa davvero. Con il vecchio valore una qualunque altra finestra rimasta aperta
+  avrebbe tenuto in vita un processo senza finestra principale, con un'icona che non sa cosa riaprire.
+- **Un evento con nome, non una named pipe.** Il messaggio è uno solo e senza contenuto ("fatti
+  vedere"): un evento auto-reset è esattamente questo, senza protocollo, thread server o timeout. In più
+  un segnale arrivato **prima** che la prima istanza inizi ad ascoltare (doppio clic ripetuto durante lo
+  splash dell'auto-update) resta memorizzato e viene consegnato appena l'ascolto parte. L'evento è
+  creato **prima** del mutex da entrambe le istanze: chi trova il mutex occupato ha la garanzia che
+  l'evento esista già. Ascolto con `ThreadPool.RegisterWaitForSingleObject` (nessun thread dedicato),
+  avviato dopo `MainWindow.Show()`, richiesta riportata sul dispatcher.
+- **Il primo piano si cede, non si forza.** Windows impedisce a un processo in background di portare
+  una propria finestra sopra quella in uso. La seconda istanza, appena avviata dall'utente, quel
+  diritto lo ha: lo passa con `AllowSetForegroundWindow(ASFW_ANY)` **prima** di segnalare — il
+  meccanismo documentato, niente `AttachThreadInput` o simulazioni di tasti. Per il clic sull'icona lo
+  cede la shell. `MostraInPrimoPiano` fa poi `Show` → `SW_RESTORE` (torna **massimizzata** se lo era,
+  a differenza di `WindowState = Normal`) → `Activate` → `Topmost` acceso/spento → `SetForegroundWindow`;
+  se Windows rifiutasse comunque, `FlashWindowEx` come nello Sprint 20.
+- **Niente `System.Windows.Forms.NotifyIcon`.** Abilitare WinForms accanto a WPF aggiungerebbe al
+  pacchetto single-file un secondo framework UI per quattro chiamate di sistema, sulle macchine dove
+  conta l'avvio a freddo (§3). Tutto è in `user32`/`shell32`, come il resto di `NativeMethods`.
+- **Finestra di notifica nascosta ma di primo livello, non `HWND_MESSAGE`.** Le finestre
+  "message-only" non ricevono i messaggi inviati a tutte le finestre, e "TaskbarCreated" — con cui
+  Explorer annuncia di essere ripartito — è uno di questi: senza, dopo un crash di Explorer l'icona
+  sparirebbe per sempre. Gestito anche il filtro UIPI (`ChangeWindowMessageFilterEx`) per il caso di
+  esecuzione con privilegi elevati.
+- **Icona dalla risorsa WPF incorporata**, alla dimensione esatta di `SM_CXSMICON` per i DPI correnti
+  (16/24/32 px), scegliendo l'immagine migliore del `.ico` (`TrayIcon.TrovaImmagineMigliore`, testata).
+  Se qualcosa va storto, icona generica di sistema: un'icona sbagliata è estetica, nessuna icona
+  renderebbe l'app irraggiungibile.
+- **Ripieghi che non bloccano mai l'avvio.** Se l'icona non si crea, `NascondiAllaChiusura` resta
+  falso e la X chiude come prima (con voce in `crash.log`). Se l'evento di attivazione non si crea, il
+  mutex continua a impedire le istanze multiple. Un errore nel gestore dell'attivazione (thread del
+  pool) finisce nel log invece di terminare il processo.
+- **Dialog modale aperto → `SC_CLOSE` ignorato** (`IsWindowEnabled` falso): nascondere la finestra
+  lascerebbe a video un dialog orfano.
+- **Avviso "Personal Automation Tool è ancora attivo"** solo alla prima X della sessione, con
+  `NIIF_RESPECT_QUIET_TIME` (rispetta "Non disturbare").
+- **`OnExit` ordinato e a passi isolati:** icona (subito, niente icone fantasma) → `AppWatcher` →
+  `SqliteConnection.ClearAllPools()` → mutex per ultimo. Le viste di `MainWindow` hanno già rilasciato
+  le proprie risorse in `MainWindow.OnClosed`.
+
+#### Non cambiato, deliberatamente
+
+- Il pulsante "riduci a icona" (−) continua a ridurre in barra delle applicazioni: la richiesta
+  riguarda solo la X.
+- DATABASE: le modifiche di cella non salvate restano non salvate all'uscita, come lo erano già
+  chiudendo con la X. Salvare in silenzio sarebbe un cambio di comportamento non richiesto. Nota a
+  margine: ora la X non le perde più, perché non chiude nulla.
+- `<Version>` non toccata: resta **2.0.7** finché non si fa la release (procedura di §6.1-tricies).
+
+#### Verifica
+
+`dotnet build` della soluzione → **0 errori, 0 warning**. `dotnet test` → **692/692** (670 → 692,
++22), stabile su tre esecuzioni consecutive:
+- `SingleInstanceGuardTests` +10: la seconda istanza sveglia la prima; una richiesta arrivata prima
+  dell'ascolto non va persa; richieste successive arrivano tutte; dopo il `Dispose` nessuna richiesta
+  arriva più; un'eccezione nel gestore non interrompe l'ascolto (e finisce nel log); uso scorretto
+  (primaria/secondaria, doppio ascolto, dopo `Dispose`) segnalato o innocuo.
+- `TrayIconTests` +12: scelta dell'immagine del `.ico` (taglia esatta, la più piccola sufficiente, la
+  più grande se nessuna basta, lato "0" = 256, profondità di colore a parità, voci corrotte ignorate,
+  5 file non validi) e l'icona **reale** letta dalle risorse WPF dell'assembly.
+
+**Verificato sull'app reale in esecuzione**, build Debug con l'eseguibile rinominato
+(`PAT-Verifica.exe`: auto-update spento, §6.1-tricies), pilotata con messaggi Win32 e UI Automation:
+
+1. Avvio: finestra massimizzata in primo piano; finestra dell'icona creata.
+2. X (`SC_CLOSE`): processo vivo, finestra non visibile, `MainWindowHandle` = 0.
+3. Seconda istanza con la finestra nascosta: uscita con **codice 0 in ~350–450 ms**; la prima torna
+   visibile, **massimizzata e in primo piano**; un solo processo vivo.
+4. Seconda istanza con la finestra ridotta a icona: ripristinata **massimizzata** e in primo piano.
+5. Ridotta a icona + X, poi clic sull'icona: visibile, massimizzata, in primo piano.
+6. Alt+F4 (`WM_SYSKEYDOWN` F4 con Alt): finestra nascosta, processo vivo e reattivo; clic sull'icona
+   la riporta in primo piano.
+7. Icona presente nell'area di notifica con il nome "Personal Automation Tool" (su Windows 11 compare
+   fra le **icone nascoste** del pulsante ^, come ogni icona nuova finché l'utente non la fissa).
+8. Menu: `Apri` (predefinita, in grassetto) / separatore / `Esci definitivamente`. "Esci
+   definitivamente" → processo terminato con **codice 0 in ~400 ms**, **nessuna icona rimasta**
+   nell'area di notifica, nessuna voce in `crash.log`.
+
+> ⚠️ **Non verificato da qui:** il clic fisico del mouse sulla X (simulato con lo stesso `SC_CLOSE` che
+> la X produce); l'aspetto della notifica a fumetto; il ripristino dell'icona dopo un riavvio di
+> Explorer (non provocato per non disturbare la sessione del committente); il pacchetto pubblicato
+> single-file. Da rifare sullo smoke test della prossima release, **con il nome file reale**.
+
+#### Due trappole incontrate, utili in futuro
+
+- **Un test ha scritto nel `crash.log` reale.** Il gestore di prova segnalava l'arrivo *prima* di
+  lanciare l'eccezione, e il test ripristinava `CrashReporter.PercorsoLogSostitutivo` mentre l'anomalia
+  veniva ancora scritta su un altro thread. Corretto facendo attendere al test la voce nel file
+  temporaneo; il file reale (che conteneva solo quella voce) è stato rimosso. Regola generale: con
+  `PercorsoLogSostitutivo`, attendere la scrittura prima di ripristinarlo.
+- **Script di verifica PowerShell:** `$null` passato a un metodo .NET con parametro `string` arriva come
+  stringa **vuota**, non nulla. Una ricerca di finestre con "classe = `$null`" non trovava nulla e i
+  messaggi finivano su un handle nullo, dando risultati falsamente negativi.
+
+### 6.1-quadragies-novies Sprint 44 — VERIFICHE in tempo reale: lettura senza lock, confronto, notifiche ed evidenziazioni ⭐⭐
+
+**Richiesta.** (1) Leggere e sincronizzare in tempo reale i file Excel sorgente di VERIFICHE senza mai
+bloccarli per i colleghi che li hanno aperti o li salvano. (2) Confrontare ogni nuova lettura con lo stato
+precedente, distinguendo aggiunte e rimozioni, e segnalare **solo** variazioni reali (non un file aperto
+e risalvato). (3) Notifica desktop cliccabile con il file aggiornato e il riepilogo (`+2 verifiche
+aggiunte` / `-1 verifica rimossa`), lampeggio in barra delle applicazioni finché l'app non torna in
+primo piano; il clic sulla notifica riapre l'app (anche dall'area di notifica), apre VERIFICHE e scorre
+fino alle modifiche. (4) Righe aggiunte in **verde** per qualche secondo con dissolvenza, righe rimosse
+come **barra rossa** temporanea nel punto in cui stavano.
+
+#### Lo stato di partenza, e perché non bastava ritoccarlo
+
+- Il ViewModel era creato dallo XAML della vista: **nessun monitoraggio finché l'utente non apriva la
+  scheda**, e quindi nessuna notifica possibile con l'app nell'area di notifica.
+- Ogni ricarica faceva `Clear()` + riempimento delle tre collezioni: tabella che lampeggia vuota,
+  scorrimento che torna in cima, nessuna nozione di "cosa è cambiato".
+- Un errore di lettura (file a metà salvataggio, ripiego ClosedXML che falliva in silenzio) produceva
+  una tabella **vuota**. Con un confronto ingenuo sarebbe diventato "tutte le verifiche rimosse" — un
+  falso allarme a ogni salvataggio sfortunato.
+- I watcher coprivano 3 cartelle su 7 effettivamente lette (ETR1000FH, "ETR1000 FH", ETR1000IF e
+  "Interventi ETR700" arrivavano solo con il controllo ogni 60 s), e il controllo periodico non
+  considerava "variazione" un file nuovo.
+- `VerificheExcelReader` apriva già con `FileShare.ReadWrite | FileShare.Delete`, ma teneva il file
+  aperto per tutto il parsing; il ripiego ClosedXML gli passava il **percorso**.
+
+#### File
+
+| File | Cosa cambia |
+|---|---|
+| `core/LetturaFileCondivisa.cs` *(nuovo)* | Copia del file in un `MemoryStream` con condivisione totale e handle chiuso **prima** del parsing; `LeggiEInterpreta` con riprova a backoff 250 → 500 → 1000 ms sugli errori transitori. |
+| `modules/verifiche/VerificheDiff.cs` *(nuovo)* | Motore di confronto (chiave di contenuto, multiinsieme), allineamento della collezione senza `Clear()`, decisione sull'attendibilità di una lettura. Nessuna dipendenza da WPF o dal disco. |
+| `modules/verifiche/VerificheVariazioni.cs` *(nuovo)* | Riepilogo di un aggiornamento: testo della notifica e contesto del clic. |
+| `modules/verifiche/VerificheViewModel.cs` | Istanza unica dall'avvio, tabella unica delle cartelle per flotta, watcher su tutte, `Debouncer` 500 ms, ricariche serializzate, applicazione del confronto sul thread UI, eventi `VariazioniRilevate` ed `EvidenziazioniDisponibili`, `FermaMonitoraggio()`. |
+| `modules/verifiche/VerificheModel.cs` | `INotifyPropertyChanged` (la stessa istanza resta a video fra un aggiornamento e l'altro), `StatoVisivo` (Normale/Aggiunta/Rimossa), generazione dell'evidenziazione. |
+| `modules/verifiche/VerificheExcelReader.cs` | `Read(Stream)`; `Read(string)` passa dalla copia in memoria. |
+| `modules/verifiche/VerificheView.xaml(.cs)` | Niente DataContext nello XAML; stili verde/barra rossa/"RIMOSSA"; animazioni e scorrimento nel code-behind. |
+| `core/TrayIcon.cs`, `core/NativeMethods.cs` | Notifica con contesto, evento `NotificaCliccata` (`NIN_BALLOONUSERCLICK`), `FLASHW_TRAY`. |
+| `main/MainWindow.xaml.cs`, `main/App.xaml.cs` | `SegnalaInBarra()`, `ApriVerifiche()`; avvio del monitoraggio, notifica + lampeggio, gestione del clic, arresto in `OnExit`. |
+
+#### Le scelte, con il loro perché
+
+- **Zero lock = mai il file in mano alla libreria.** Apertura in sola lettura con
+  `FileShare.ReadWrite | FileShare.Delete`, copia in memoria, chiusura; SAX e ripiego ClosedXML lavorano
+  sulla stessa copia. L'aggancio al file dura millisecondi e nessuna libreria può aprirlo con una
+  condivisione più stretta. Riprova solo per ciò che passa da solo: violazione di condivisione, file
+  momentaneamente assente (l'istante fra le due rinomine del salvataggio di Excel), zip troncato o
+  pacchetto non interpretabile (file ancora in scrittura). Cartella sparita o accesso negato falliscono
+  subito.
+- **Chiave di contenuto, non di posizione né di file.** Flotta + treno e loco **grezzi** del foglio +
+  avaria, normalizzati (spazi e maiuscole). Il numero di riga cambia per tutte le righe successive a una
+  cancellazione; il nome del file cambia a ogni "Verifica Eseguita" (`VerificheArchivioNaming`); il treno
+  a video per la flotta 1000 viene dal database. Multiinsieme: due righe identiche contano per due.
+  Un'avaria modificata è "rimossa + aggiunta": è comunque una variazione da vedere.
+- **Le righe rimaste sono le stesse istanze**, aggiornate in provenienza (file, numero di riga) e testo:
+  nessuna riga ricostruita, nessuno sfarfallio, e il numero di riga usato da "Verifica Eseguita" è sempre
+  quello dell'ultima lettura. `Applica` usa solo `Insert`/`Move`/`RemoveAt` mirati.
+- **Una lettura non attendibile non si applica mai.** Cartella non enumerabile o file non interpretabile
+  dopo le riprove → la tabella resta quella dell'ultima lettura riuscita (voce in `crash.log`). Se tutti i
+  file di una flotta spariscono, la prima volta si attende una conferma (nuova lettura dopo 3 s): può
+  essere solo l'istante della rinomina di Excel.
+- **Prima lettura = stato di partenza**: nessuna evidenziazione, nessuna notifica all'avvio.
+- **Watcher**: tutte le cartelle effettivamente lette (meno quelle annidate), `*.xlsx`, rinomine
+  valutate su nome vecchio **e** nuovo (il salvataggio di Excel passa da lì), file di lock `~$…`,
+  temporanei e cartelle OLD/VECCH/ARCHIV scartati con la **stessa** funzione della lettura
+  (`EFileSorgente`). Debounce 500 ms con `Core.Debouncer`. Watcher in errore (buffer esaurito) → ricarica
+  e riarmo. Il controllo ogni 60 s restava come rete di sicurezza — ⚠️ **eliminato nello Sprint 45**
+  (§6.1-quinquagies), sostituito da segnali specifici per ciascun caso che copriva.
+- **Barra rossa nel punto della riga**: la riga rimossa resta nella collezione con `StatoVisivo =
+  Rimossa` (sfondo rosato, bordo rosso nella cella TRENO, testo barrato, "RIMOSSA" al posto del
+  pulsante, non archiviabile), si dissolve nell'ultimo secondo ed esce. Il bordo sta nella **cella**, non
+  nella riga: sulla riga allargava la tabella e faceva comparire la barra di scorrimento orizzontale
+  (visto nella prima prova dal vivo). Gli altri moduli non vedono queste righe:
+  `GetVerificheForFleetStatic` legge un'istantanea separata, sostituita per intero a ogni aggiornamento e
+  quindi leggibile da qualunque thread.
+- **Le evidenziazioni partono quando l'utente le può vedere** (scheda visibile, finestra attiva e non
+  ridotta a icona): con l'app nell'area di notifica restano in attesa e si animano al clic sulla notifica.
+  Una riga comparsa e sparita mentre nessuno guardava non lascia una barra rossa. Durata 6 s: verde pieno
+  1,5 s poi sfumatura verso il colore normale della riga (bianco o grigio alternato). Aggiornamenti
+  ravvicinati: ogni evidenziazione si conclude solo se la riga ha ancora la generazione con cui era
+  partita, tutto sul thread UI.
+- **Notifica = fumetto dell'icona di notifica** (su Windows 10/11 diventa una notifica di sistema),
+  cliccabile tramite `NIN_BALLOONUSERCLICK`. Niente notifiche "toast" WinRT: per un'app non pacchettizzata
+  richiedono un AppUserModelID registrato con un collegamento nel menu Start, cioè un installatore che
+  questa applicazione distribuita per copia non ha. Windows non dice **quale** notifica è stata cliccata:
+  vale il contesto dell'ultima mostrata.
+- **Lampeggio** con `FLASHW_TRAY | FLASHW_TIMERNOFG` solo se la finestra è visibile e non attiva: con
+  l'app nascosta nell'area di notifica non esiste un pulsante in barra da far lampeggiare, e il segnale è
+  la notifica.
+- **"Verifica Eseguita" fatta da qui non notifica**: per tutta l'archiviazione e i 5 s successivi
+  (la ricarica del watcher sulla nostra stessa scrittura arriva con il debounce). La riga archiviata
+  diventa comunque barra rossa a video.
+- **Avvio**: il ViewModel nasce alla fine di `App.AvviaAsync`; costruttore senza accessi al disco sul
+  thread UI (lettura e watcher in background). Finché la prima lettura non è completa,
+  `GetVerificheForFleetStatic` legge dal disco come prima (PASSAGGIO CONSEGNE all'avvio non riceve
+  elenchi vuoti).
+
+#### Verifica
+
+`dotnet build` della soluzione → **0 errori, 0 warning**. `dotnet test` → **757/757** (692 → 757, +65):
+`LetturaFileCondivisaTests` (16, con lock reali: file aperto in modifica da "Excel", handle già chiuso
+dopo la copia, riprova su file bloccato/assente/troncato, nessuna riprova sugli errori definitivi,
+backoff 250/500/1000), `VerificheDiffTests` (26: aggiunte, rimozioni, righe spostate, file rinominato,
+spazi e maiuscole, duplicati, flotta 1000, nessun `Reset`, barre rosse al loro posto anche con
+aggiornamenti ravvicinati, decisioni sulle letture non attendibili), `VerificheMonitoraggioTests` (23:
+file sorgente vs lock/temporanei/archivio, foglio aperto in Excel, testo della notifica, modello).
+
+**Verificato sull'app reale in esecuzione** (build Debug rinominata, auto-update spento), con una radice
+"Hitachi Group" **sintetica** nella cartella temporanea, indicata tramite l'override `paths_config.json`
+(scritto per la prova e poi rimosso — i file reali sincronizzati non sono mai stati toccati), file
+modificati con un salvataggio "alla Excel" (temporaneo → rinomina dell'originale → rinomina al suo posto),
+interfaccia letta con UI Automation e catture della finestra:
+
+1. Prima lettura: tabelle complete, nessuna evidenziazione.
+2. Riga aggiunta in ETR700 **mentre ETR500 era tenuto aperto in modifica da un "collega"**: comparsa in
+   verde (tabella e riassunto), lettura di ETR500 riuscita, nessuna voce in `crash.log`.
+3. Riga tolta da ETR500: barra rossa barrata con "RIMOSSA" esattamente al suo posto; dopo 7 s sparita.
+4. File risalvato identico: nessuna variazione.
+5. **15 salvataggi "alla Excel" ravvicinati mentre l'app rileggeva: 0 falliti.**
+6. App nascosta nell'area di notifica, riga aggiunta in ETR1000, clic sulla notifica: finestra visibile
+   e in primo piano, scheda VERIFICHE, riga nuova in verde; con una pagina lunga, scorrimento fino alla
+   tabella ETR1000. La riga già presente è rimasta la stessa (non "rimossa e riaggiunta").
+
+> ⚠️ **Non verificato da qui:** l'aspetto della notifica di sistema e il clic **fisico** su di essa
+> (simulato con lo stesso messaggio `NIN_BALLOONUSERCLICK` che la shell invia), il lampeggio in barra
+> (nessun modo di osservarlo da script), file reali su OneDrive/SharePoint, il pacchetto single-file.
+
+> 🧪 **Trappola dello script di prova:** in PowerShell `@(@('a','b','c'))` con **una sola** riga viene
+> appiattito in tre righe da un valore: serve `@(,@('a','b','c'))`. Ha prodotto un file ETR1000 sbagliato
+> nella prima prova, che l'app ha mostrato fedelmente — sembrava un difetto del lettore, non lo era.
+
+### 6.1-quinquagies Sprint 45 — flusso dati reattivo: bus di eventi, sorgenti senza polling, CPU a riposo ≈ 0 ⭐⭐⭐
+
+**Richiesta.** Ogni modulo, vista e servizio in background sincronizzato in tempo reale con qualunque
+variazione interna o esterna (database, file Excel/JSON, azioni dell'utente, worker), con CPU prossima a
+zero a riposo: niente polling, raffiche accorpate, aggiornamenti incrementali, lavoro visivo sospeso con
+l'app nascosta, thread separati con annullamento, nessuna perdita di sottoscrizioni nelle sessioni lunghe.
+
+#### Lo stato di partenza (rilevato, non presunto)
+
+| Problema | Dove |
+|---|---|
+| Polling | Orologio della HOME a 1 s anche con l'app nascosta nell'area di notifica; controllo ogni 60 s di VERIFICHE con scansione ricorsiva di 4 alberi OneDrive |
+| Modifiche esterne non rilevate | Database SQLite (DATABASE, rubrica, elenco dei tipi in CARTELLE); JSON di configurazione (DESTINATARI MAIL); `paths_config.json` (radice di VERIFICHE fissata all'avvio) |
+| Stato vecchio | Tipi treno di CARTELLE letti una volta sola, alla costruzione della vista |
+| Ricostruzione totale | HOME e PDF: `Clear()` + riempimento a ogni evento di LOG & DUMP (lista che lampeggia, scorrimento in cima, espansione ricostruita a mano) |
+| Ricariche sovrapposte | Due eventi ravvicinati → due scansioni in parallelo, la più vecchia poteva vincere |
+| Sottoscrizioni mai rilasciate | Eventi statici `OnLogDumpFolderChanged`/`OnVerificheDataUpdated`; `ExcelViewModel.Dispose` mai chiamato |
+
+#### Architettura
+
+- **`Core/Eventi/EventBus`** — eventi tipizzati (`record` in `EventiApplicazione.cs`), sottoscrizione =
+  `IDisposable`, consegna sul thread UI (un solo passaggio dal dispatcher per evento) o immediata (servizi
+  senza UI), gestori isolati, liste copiate in scrittura (pubblicare non prende lock), una consegna già in
+  coda non raggiunge una sottoscrizione rilasciata nel frattempo. Nessun timer, nessun costo a riposo.
+- **`Core/Eventi/UltimoVince`** — la ricarica più recente annulla quella in corso (`CancellationToken`);
+  il lavoro annullato non applica il risultato. Usato da HOME e PDF.
+- **`Core/Eventi/SincronizzazioneCollezione`** — aggiornamento incrementale per chiave di una
+  `ObservableCollection`: istanze conservate (selezione, espansione), sostituito solo ciò che cambia, nessuna
+  notifica se nulla cambia. Usato da HOME (per tipo treno), PDF (per cartella, confronto del contenuto
+  delle schede), rubrica (per contatto).
+- **`Core/Sorgenti/SorveglianzaConFirma`** — watcher non ricorsivo su una cartella, debounce per file,
+  firma calcolata solo dopo un evento, notifica solo se la firma cambia. Base di:
+  - **`MonitorDatabase`**: firma = SHA-256 del contenuto del `.db` (lettura condivisa, nessun lock), più
+    dimensione e data del `-wal`. Riconduce `-journal`/`-wal`/`-shm` al database.
+  - **`MonitorConfigurazione`**: firma = SHA-256 del contenuto del `.json` (via `LetturaFileCondivisa`).
+- **`FlotteCache`** diventa la fonte unica della tabella `flotte`: rilegge in background al
+  `DatabaseModificato` e pubblica `FlotteAggiornate` **solo** se il contenuto cambia — lo stesso file ospita
+  lo storico delle rinomine, e una rinomina non deve far ricaricare mezza applicazione.
+- **VERIFICHE senza polling**: tolti timer e scansione ricorsiva; per ogni caso che coprivano c'è un
+  segnale: watcher in errore (riarmo + rilettura), watcher sulla radice "Hitachi Group" (cartella nuova),
+  ripresa dallo standby (`SystemEvents.PowerModeChanged`, sottoscrizione rilasciata all'arresto), ritorno
+  dell'utente all'app (`AssicuraWatchers`, solo `Directory.Exists`), modifica di `paths_config.json`
+  (watcher chiusi e ricreati sulla nuova radice). `FlotteAggiornate` rilegge i treni ETR1000.
+- **Sospensione visiva**: `MainWindow` pubblica `VisibilitaApplicazioneCambiata`; l'orologio della HOME si
+  ferma e, al ritorno, si aggiorna subito. I dati invece restano vivi (watcher e store aggiornati anche
+  con l'app nascosta): alla riapertura è già tutto allineato, senza ricariche. WPF non disegna una finestra
+  nascosta; le animazioni di VERIFICHE partono già solo a finestra attiva (§6.1-quadragies-novies).
+
+#### Modulo per modulo
+
+- **HOME**: `LogDumpModificato` + `FlotteAggiornate` → ricarica annullabile e incrementale; orologio sospeso.
+- **CARTELLE**: `FlotteAggiornate` → elenco tipi riletto, invariato se uguale, selezione conservata;
+  LOG & DUMP solo a scheda aperta.
+- **PDF**: ricarica annullabile, schede sostituite solo se la cartella è cambiata; solo a scheda aperta.
+- **EXCEL**: `LogDumpModificato` dal bus; sottoscrizione rilasciata in `Dispose` (ora chiamato).
+- **DATABASE**: `DatabaseModificato` del database a video → griglia riletta e sostituita **solo** se il
+  contenuto è diverso (un salvataggio fatto da qui torna come evento e non deve far saltare nulla),
+  selezione e scorrimento conservati. **Mai sopra modifiche non salvate** (lezione di §6.1-vicies-octies):
+  avviso nel riquadro del percorso, scelta all'utente. Elenco dei database aggiornato se un file compare o sparisce.
+- **DESTINATARI MAIL**: `ConfigurazioneModificata("destinatari.json")` → ricarica se non ci sono modifiche
+  in sospeso; altrimenti avviso con "ricarica quelle del file". L'eco del proprio salvataggio non fa nulla.
+- **Rubrica**: si aggiorna mentre è aperta, spunte conservate; sottoscrizione rilasciata alla chiusura.
+- **PASSAGGIO CONSEGNE**: avviso "Ci sono variazioni nei file VERIFICHE" accanto al pulsante; le tabelle
+  restano manuali (vedi §2.5). L'avviso si spegne dopo "Aggiorna da VERIFICHE" confermato.
+- **`App`**: notifica di VERIFICHE dal bus; in `OnExit` rilascio di sottoscrizioni, sorveglianza
+  VERIFICHE, monitor database e configurazione, `AppWatcher`, in quest'ordine.
+
+#### Non fatto, deliberatamente
+
+- **Nessuno "store" unico di tutti i dati di tutte le viste.** Lo stato condiviso fra moduli ha ora una
+  fonte sola (flotte → `FlotteCache`, verifiche → `VerificheViewModel`, configurazione → file + monitor,
+  LOG & DUMP → disco + `AppWatcher`), e ogni consumatore la ascolta dal bus. Lo stato privato di una
+  schermata (i campi di EXCEL, il rapportino di PASSAGGIO CONSEGNE) non è duplicato altrove e resta dov'è:
+  spostarlo in un contenitore centrale sarebbe stato un rifacimento di tutti i moduli, con rischio alto e
+  nessun disallineamento da correggere.
+- **EXCEL non ricarica i campi da `info_ticket.json`** quando EMAIL lo riscrive: sovrascriverebbe valori
+  già corretti a mano nel modulo. Si rileggono, come prima, alla selezione della cartella.
+- **Watcher di LOG & DUMP**: `LastWrite` resta escluso (§6.1-tricies-semel, esaurimento del buffer).
+
+#### Verifica
+
+`dotnet build` → **0 errori, 0 warning**. `dotnet test` → **796/796** (757 → 796, +39), stabile su più
+esecuzioni: `EventBusTests` 15 (consegna per tipo, un passaggio dal dispatcher, rilascio anche con consegne
+in coda, gestore che lancia, 4 × 1000 pubblicazioni concorrenti con sottoscrizioni/rilasci, ultima vince,
+aggiornamento incrementale), `MonitorTests` 21 (SQLite e watcher reali: una raffica = un evento, file solo
+toccato = nessun evento, **modalità WAL**, database nuovo, arresto; JSON cambiato/identico/cancellato/non
+JSON), `PassaggioConsegneViewModelTests` +3 (avviso acceso, tabelle intatte, spento dopo l'aggiornamento,
+rilascio).
+
+**Verificato sull'app reale** (build Debug rinominata), con modifiche esterne reversibili sulla cartella
+dati vera — backup prima, ripristino e confronto dopo (contenuti identici, nessun residuo, nessuna voce in
+`crash.log`):
+
+| Prova | Risultato |
+|---|---|
+| CPU a riposo, finestra visibile (orologio attivo), 20 s | 266 ms (≈ 1,3 % di un core) |
+| CPU a riposo, **nascosta nell'area di notifica**, 20 s | **0 ms** |
+| Cartella creata/rimossa in LOG & DUMP → HOME | ~540 ms / ~540 ms |
+| Riga in `flotte` (database **WAL**) da un altro programma → CARTELLE | ~300 ms / ~350 ms |
+| Contatto in `emails.db` da un altro programma → griglia DATABASE | ~450 ms / ~465 ms |
+| `destinatari.json` modificato fuori → DESTINATARI MAIL; ripristinato | ~525 ms / ~320 ms |
+| Verifica aggiunta → VERIFICHE (senza controllo periodico) | ~570 ms |
+| Avviso in PASSAGGIO CONSEGNE dopo la variazione | visibile (cattura) |
+| `paths_config.json` rimosso ad app aperta → VERIFICHE torna alla radice reale | ~1,2 s |
+
+> ⚠️ **Difetto trovato solo dalla prova sull'app reale, corretto:** la prima firma dei database usava il
+> "file change counter" dell'intestazione SQLite. `train_software.db` è in **WAL**: lì il contatore non si
+> muove e il `-wal` viene riversato e cancellato alla chiusura della connessione — nessun evento. I test
+> usavano solo la modalità journal. Firma passata all'impronta del contenuto, test WAL aggiunti.
+
+> 🧪 **Trappole degli script di prova (falsi negativi, non difetti):** un elemento UI Automation letto prima
+> che la vista ricaricasse resta legato al controllo vecchio — va ricercato a ogni controllo; PowerShell
+> 5.1 legge un `.ps1` senza BOM come ANSI, quindi un testo con "●" cercato per nome non combacia mai.
+
+> ⚠️ **Non verificato da qui:** standby/ripresa reali, cartelle di rete con eventi persi, il pacchetto
+> single-file, giorni di esecuzione continua (memoria stabile attesa per costruzione, non misurata).
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
@@ -5286,6 +5698,10 @@ prima della rimozione del modulo: se la riscrittura si aggancia di nuovo a `OnVe
 prevista una `-=` corrispondente fin dall'inizio. Stesso schema tuttora presente in `HomeViewModel`
 (`AppWatcher.OnLogDumpFolderChanged`, mai rimosso; `DispatcherTimer` mai fermato).
 `ExcelViewModel` implementa `IDisposable` ma **nessuno chiama `Dispose()`**: è codice morto.
+> ✅ **Superato nello Sprint 45 (§6.1-quinquagies):** gli eventi statici non esistono più; ogni
+> sottoscrizione al bus è un `IDisposable`. `HomeViewModel` e `ExcelViewModel` le rilasciano in `Dispose`,
+> che ora viene chiamato: `MainWindow.OnClosed` rilascia le viste `IDisposable`, e `HomeView`,
+> `ExcelView`, `PassaggioConsegneView` lo inoltrano al proprio ViewModel.
 
 **E. `PassaggioConsegnePdfExporter` — `RenderTargetBitmap` — ✅ CHIUSA definitivamente (§6.1-quaterdecies): il PDF è vettoriale, nessuna bitmap viene più allocata.**
 Era: `RenderTargetBitmap` Pbgra32 della dimensione piena del rapportino, 4 byte per pixel in un blocco

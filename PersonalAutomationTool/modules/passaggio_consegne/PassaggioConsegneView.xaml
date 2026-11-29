@@ -11,6 +11,8 @@
 
     <UserControl.Resources>
 
+        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+
         <!-- Intestazione di colonna mandata a capo: le etichette del template Excel sono lunghe
              ("CHIUSURA TICKET MAXIMO+ EMAIL") e su una riga sola verrebbero troncate. -->
         <Style x:Key="IntestazioneAvvolta" TargetType="DataGridColumnHeader">
@@ -195,6 +197,11 @@
                         <Button Content="Aggiorna da VERIFICHE" Style="{StaticResource PulsanteAzione}"
                                 Command="{Binding DataContext.AggiornaDaVerificheCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 ToolTip="Ricarica TRENO e LOCO dai file VERIFICHE. Le date/ore inserite a mano andranno perse."/>
+                        <!-- §6.1-quinquagies: i file VERIFICHE sono cambiati. Solo un avviso: aggiornare la tabella
+                             da soli cancellerebbe date e orari scritti a mano durante il turno. -->
+                        <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold" Foreground="#B45309"
+                                   Text="● Ci sono variazioni nei file VERIFICHE: premi il pulsante per riportarle qui."
+                                   Visibility="{Binding DataContext.VerificheNuoveDisponibili, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibileSeVero}}"/>
                     </StackPanel>
 
                     <DataGrid ItemsSource="{Binding Movimenti}" Style="{StaticResource GrigliaRapportino}">

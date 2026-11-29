@@ -3,10 +3,16 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using PersonalAutomationTool.Core.Eventi;
 
 namespace PersonalAutomationTool.Modules.Database
 {
-    public partial class DatabaseView : UserControl
+    /// <summary>
+    /// <see cref="IDisposable"/> perché è l'unica vista che tiene una connessione SQLite aperta per tutta
+    /// la sessione (<see cref="_dbManager"/>): <c>MainWindow</c> la rilascia alla chiusura vera
+    /// dell'applicazione, invece di lasciarla al sistema operativo alla morte del processo.
+    /// </summary>
+    public partial class DatabaseView : UserControl, IDisposable
     {
         private DatabaseManager? _dbManager;
         private string? _dbPath;
@@ -23,10 +29,152 @@ namespace PersonalAutomationTool.Modules.Database
         /// </summary>
         private string? _tabellaCorrenteInGriglia;
 
+        /// <summary>Variazioni dei database, da qui o da un altro programma (§6.1-quinquagies). Rilasciata in <see cref="Dispose"/>.</summary>
+        private readonly IDisposable _sottoscrizioneDatabase;
+
         public DatabaseView()
         {
             InitializeComponent();
             InitializeDatabase();
+            _sottoscrizioneDatabase = EventBus.Predefinito.Sottoscrivi<DatabaseModificato>(OnDatabaseModificato);
+        }
+
+        /// <summary>
+        /// Chiude la connessione al database aperto. Le modifiche di cella non ancora salvate restano
+        /// non salvate, come lo erano già chiudendo l'applicazione con la X prima di questa versione:
+        /// salvare in silenzio all'uscita sarebbe un cambio di comportamento non richiesto.
+        /// </summary>
+        public void Dispose()
+        {
+            _sottoscrizioneDatabase.Dispose();
+            _dbManager?.Dispose();
+            _dbManager = null;
+        }
+
+        /// <summary>
+        /// Un database è cambiato (§6.1-quinquagies): DB Browser, un'altra schermata, un'altra copia dell'app.
+        /// Se è quello a video, la griglia si riallinea da sola — <b>mai</b> sopra modifiche non ancora
+        /// salvate (la lezione di §6.1-vicies-octies: dati digitati e persi senza avviso). In quel caso
+        /// compare un avviso e la scelta resta all'utente: "Salva Modifiche" o "Ricarica Dati", come sempre.
+        /// </summary>
+        private void OnDatabaseModificato(DatabaseModificato evento)
+        {
+            AggiornaElencoDatabase();
+
+            if (_dbManager == null || _dbPath == null || _tabellaCorrenteInGriglia == null) return;
+            if (!Path.GetFileName(_dbPath).Equals(evento.NomeFile, StringComparison.OrdinalIgnoreCase)) return;
+
+            if (HaModifichePendenti())
+            {
+                TxtPercorsoFile.Text =
+                    $"File aperto: {_dbPath}\n" +
+                    "⚠ Il database è stato modificato da un altro programma. Le tue modifiche non salvate sono ancora qui: " +
+                    "\"Salva Modifiche\" le scrive, \"Ricarica Dati\" le scarta e mostra la versione aggiornata.";
+                return;
+            }
+
+            RiallineaGriglia();
+        }
+
+        /// <summary>Celle modificate e non salvate, o una riga in modifica proprio ora.</summary>
+        private bool HaModifichePendenti()
+        {
+            if (MainDataGrid.ItemsSource is not System.Data.DataView vista || vista.Table == null) return false;
+
+            var modificabile = (System.ComponentModel.IEditableCollectionView)MainDataGrid.Items;
+            return vista.Table.GetChanges() != null || modificabile.IsEditingItem || modificabile.IsAddingNew;
+        }
+
+        /// <summary>
+        /// Rilegge la tabella a video e la sostituisce solo se il contenuto è diverso: un salvataggio fatto da
+        /// questa stessa schermata torna qui come evento, e non deve far saltare la griglia. Se cambia,
+        /// selezione e scorrimento restano dove l'utente li aveva lasciati.
+        /// </summary>
+        private void RiallineaGriglia()
+        {
+            var nuova = _dbManager!.ExecuteQuery($"SELECT * FROM {_tabellaCorrenteInGriglia};");
+            TxtPercorsoFile.Text = $"File aperto: {_dbPath}";
+
+            if (MainDataGrid.ItemsSource is System.Data.DataView attuale && attuale.Table != null &&
+                StessoContenuto(attuale.Table, nuova))
+            {
+                return;
+            }
+
+            ScrollViewer? scorrimento = TrovaDiscendente<ScrollViewer>(MainDataGrid);
+            double verticale = scorrimento?.VerticalOffset ?? 0;
+            double orizzontale = scorrimento?.HorizontalOffset ?? 0;
+            int selezionata = MainDataGrid.SelectedIndex;
+
+            MainDataGrid.ItemsSource = nuova.DefaultView;
+
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (selezionata >= 0 && selezionata < MainDataGrid.Items.Count) MainDataGrid.SelectedIndex = selezionata;
+                scorrimento?.ScrollToVerticalOffset(verticale);
+                scorrimento?.ScrollToHorizontalOffset(orizzontale);
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        /// <summary>Stesse colonne, stesse righe, stessi valori, nello stesso ordine.</summary>
+        internal static bool StessoContenuto(System.Data.DataTable a, System.Data.DataTable b)
+        {
+            if (a.Columns.Count != b.Columns.Count || a.Rows.Count != b.Rows.Count) return false;
+
+            for (int c = 0; c < a.Columns.Count; c++)
+            {
+                if (a.Columns[c].ColumnName != b.Columns[c].ColumnName) return false;
+            }
+
+            for (int r = 0; r < a.Rows.Count; r++)
+            {
+                var rigaA = a.Rows[r];
+                var rigaB = b.Rows[r];
+                if (rigaA.RowState == System.Data.DataRowState.Deleted) return false;
+
+                for (int c = 0; c < a.Columns.Count; c++)
+                {
+                    if (!Equals(rigaA[c], rigaB[c])) return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static T? TrovaDiscendente<T>(DependencyObject radice) where T : DependencyObject
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(radice); i++)
+            {
+                var figlio = System.Windows.Media.VisualTreeHelper.GetChild(radice, i);
+                if (figlio is T trovato) return trovato;
+                if (TrovaDiscendente<T>(figlio) is { } nelSottoalbero) return nelSottoalbero;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Un database comparso o sparito nella cartella (un file copiato lì, un reset): l'elenco si aggiorna
+        /// senza cambiare la selezione e senza far ripartire il caricamento della tabella.
+        /// </summary>
+        private void AggiornaElencoDatabase()
+        {
+            if (!Directory.Exists(_dbDirectory)) return;
+
+            var nomi = Directory.GetFiles(_dbDirectory, "*.db").Select(Path.GetFileName).ToList();
+            if (CmbDatabases.Items.Cast<object>().Select(o => o?.ToString()).SequenceEqual(nomi)) return;
+
+            string? selezionato = CmbDatabases.SelectedItem?.ToString();
+            _isInitializing = true;
+            try
+            {
+                CmbDatabases.Items.Clear();
+                foreach (var nome in nomi) CmbDatabases.Items.Add(nome);
+                if (selezionato != null && nomi.Contains(selezionato)) CmbDatabases.SelectedItem = selezionato;
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
         }
 
         private void InitializeDatabase()
@@ -149,6 +297,7 @@ namespace PersonalAutomationTool.Modules.Database
             if (CmbTables.SelectedItem != null)
             {
                 LoadDataForTable(CmbTables.SelectedItem.ToString()!);
+                if (_dbPath != null) TxtPercorsoFile.Text = $"File aperto: {_dbPath}"; // via l'eventuale avviso di modifica esterna
             }
         }
 

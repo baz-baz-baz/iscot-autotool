@@ -67,11 +67,21 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// </summary>
         internal static List<VerificaRow> Read(string filePath)
         {
-            // FileShare.Delete oltre a ReadWrite: i file Verifiche stanno in cartelle sincronizzate,
-            // dove il client OneDrive può doverli sostituire o rinominare mentre li stiamo leggendo.
-            // Senza questo flag la nostra lettura farebbe fallire quelle operazioni.
-            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var document = SpreadsheetDocument.Open(stream, isEditable: false);
+            // Mai il file aperto per tutta la durata del parsing: prima una copia in memoria, con
+            // l'handle già chiuso (Core.LetturaFileCondivisa, §6.1-quadragies-novies). I file Verifiche
+            // stanno in cartelle sincronizzate e vengono salvati da Excel dei colleghi mentre li leggiamo.
+            using var copia = PersonalAutomationTool.Core.LetturaFileCondivisa.CopiaInMemoria(filePath);
+            return Read(copia);
+        }
+
+        /// <summary>
+        /// Come <see cref="Read(string)"/>, su un contenuto già in memoria. È il percorso usato da
+        /// <c>VerificheViewModel</c>, che copia il file una volta sola e prova su quella stessa copia sia
+        /// la lettura SAX sia, se serve, il ripiego ClosedXML.
+        /// </summary>
+        internal static List<VerificaRow> Read(Stream contenuto)
+        {
+            using var document = SpreadsheetDocument.Open(contenuto, isEditable: false);
 
             var workbookPart = document.WorkbookPart;
             if (workbookPart == null) return [];

@@ -1,7 +1,11 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Collections.Generic;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Sorgenti;
+using PersonalAutomationTool.Modules.Verifiche;
 
 namespace PersonalAutomationTool;
 
@@ -16,6 +20,24 @@ public partial class App : Application
     /// come campo, non come variabile locale di <see cref="OnStartup"/>.
     /// </summary>
     private SingleInstanceGuard? _singleInstanceGuard;
+
+    /// <summary>
+    /// Icona nell'area di notifica (§6.1-quadragies-octies di PROJECT_MEMORY.md). Nulla finché
+    /// MainWindow non esiste, e se la sua creazione non è riuscita: in quel caso la X chiude
+    /// l'applicazione come nelle versioni precedenti.
+    /// </summary>
+    private TrayIcon? _trayIcon;
+
+    /// <summary>
+    /// L'avviso "sono ancora in esecuzione" compare solo la prima volta che la X nasconde la finestra
+    /// in una sessione: serve a chi non lo sa ancora, ripeterlo a ogni chiusura sarebbe rumore.
+    /// </summary>
+    private bool _avvisoBackgroundMostrato;
+
+    private static readonly Uri RisorsaIcona = new("pack://application:,,,/Resources/app_icon.ico");
+
+    /// <summary>Sottoscrizioni al bus tenute dall'applicazione stessa, rilasciate in <see cref="OnExit"/>.</summary>
+    private readonly List<IDisposable> _sottoscrizioni = [];
 
     public App()
     {
@@ -77,12 +99,13 @@ public partial class App : Application
 
     private async Task AvviaAsync()
     {
-        // Pattern istanza singola (§6.1-vicies-bis di PROJECT_MEMORY.md): prima di qualunque finestra,
-        // così una seconda istanza termina senza sfarfallii.
+        // Pattern istanza singola (§6.1-vicies-bis e §6.1-quadragies-octies di PROJECT_MEMORY.md): prima
+        // di qualunque finestra, così una seconda istanza termina senza sfarfallii. La prima istanza, che
+        // sia visibile o nascosta nell'area di notifica, riceve la richiesta e riapre la propria finestra.
         _singleInstanceGuard = new SingleInstanceGuard();
         if (!_singleInstanceGuard.IsPrimaryInstance)
         {
-            SingleInstanceGuard.ActivateExistingInstance();
+            _singleInstanceGuard.ActivateExistingInstance();
             Shutdown();
             return;
         }
@@ -145,18 +168,130 @@ public partial class App : Application
 
         MouseWheelScrollBehavior.InitializeGlobalMouseWheelHandler();
 
-        // Prima di MainWindow: HOME ed EXCEL si sottoscrivono già nei loro costruttori.
+        // Sorgenti di variazione (§6.1-quinquagies di PROJECT_MEMORY.md), tutte prima di MainWindow: HOME ed
+        // EXCEL si sottoscrivono già nei loro costruttori. FlotteCache ascolta il database e annuncia le
+        // variazioni della tabella flotte; i due monitor sorvegliano database e configurazione. Il loro
+        // avvio legge le firme di partenza dal disco: in background, mai sul thread UI.
         AppWatcher.Initialize();
+        _sottoscrizioni.Add(FlotteCache.Collega(EventBus.Predefinito));
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                MonitorDatabase.Avvia(AppPaths.DatabaseFolder, EventBus.Predefinito);
+                MonitorConfigurazione.Avvia(AppPaths.DataFolder, EventBus.Predefinito);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("Avvio della sorveglianza di database e configurazione non riuscito", ex);
+            }
+        });
 
         var finestraPrincipale = new MainWindow();
         MainWindow = finestraPrincipale;
-        ShutdownMode = ShutdownMode.OnLastWindowClose;
+
+        // OnMainWindowClose, non più OnLastWindowClose: la X ora nasconde MainWindow senza chiuderla, e
+        // l'applicazione deve terminare quando — e solo quando — MainWindow viene chiusa davvero ("Esci
+        // definitivamente", aggiornamento automatico, reset a fabbrica, chiusura della sessione di
+        // Windows, "Termina attività"). Con OnLastWindowClose un'altra finestra rimasta aperta terrebbe in
+        // vita un processo senza più finestra principale, con un'icona di notifica che non saprebbe più
+        // cosa riaprire.
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+
+        _trayIcon = CreaIconaNotifica(finestraPrincipale);
+        finestraPrincipale.NascondiAllaChiusura = _trayIcon != null;
+        finestraPrincipale.NascostaInBackground += OnFinestraNascostaInBackground;
+
         finestraPrincipale.Show();
+
+        // Dopo Show, non prima: una richiesta arrivata mentre l'avvio era ancora in corso (doppio clic
+        // ripetuto durante lo splash) resta in attesa nell'evento di sistema e viene consegnata qui, con
+        // la finestra già pronta a riceverla. La richiesta arriva su un thread del pool: va riportata
+        // sul thread UI.
+        _singleInstanceGuard.ListenForActivationRequests(
+            () => Dispatcher.InvokeAsync(finestraPrincipale.MostraInPrimoPiano));
 
         // Fire-and-forget: idempotente (CREATE INDEX IF NOT EXISTS) e non deve ritardare
         // l'apertura della finestra principale.
         _ = Task.Run(FlotteCache.EnsureIndices);
+
+        // Monitoraggio dei file VERIFICHE dall'avvio, non dalla prima apertura della scheda
+        // (§6.1-quadragies-novies di PROJECT_MEMORY.md): le variazioni devono arrivare anche con
+        // l'applicazione nascosta nell'area di notifica. Il costruttore non tocca il disco sul thread UI:
+        // lettura e watcher partono in background.
+        _ = VerificheViewModel.Corrente;
+        _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificheAggiornate>(evento =>
+        {
+            if (evento.DaNotificare is { } variazioni) OnVariazioniVerifiche(finestraPrincipale, variazioni);
+        }));
     }
+
+    /// <summary>
+    /// Variazioni reali nei file VERIFICHE: notifica di sistema cliccabile (il contesto ricorda che cosa
+    /// aprire) e lampeggio del pulsante in barra delle applicazioni finché l'utente non porta
+    /// l'applicazione in primo piano.
+    /// </summary>
+    private void OnVariazioniVerifiche(MainWindow finestraPrincipale, VerificheVariazioni variazioni)
+    {
+        _trayIcon?.MostraNotifica(variazioni.Titolo, variazioni.Testo, contesto: variazioni);
+        finestraPrincipale.SegnalaInBarra();
+    }
+
+    /// <summary>
+    /// Clic su una notifica. Se riguarda VERIFICHE: scheda VERIFICHE aperta, scorrimento fino alla prima
+    /// variazione, finestra ripristinata e in primo piano — in quest'ordine, così le evidenziazioni partono
+    /// nell'istante in cui la finestra diventa attiva, sotto gli occhi dell'utente. Altrimenti (l'avviso
+    /// "ancora attivo") riapre semplicemente la finestra.
+    /// </summary>
+    private static void OnNotificaCliccata(MainWindow finestraPrincipale, object? contesto)
+    {
+        if (contesto is VerificheVariazioni)
+        {
+            finestraPrincipale.ApriVerifiche().MostraVariazioni();
+        }
+
+        finestraPrincipale.MostraInPrimoPiano();
+    }
+
+    /// <summary>
+    /// Crea l'icona nell'area di notifica e la collega alla finestra principale. Un fallimento qui non
+    /// deve mai impedire l'avvio: viene registrato, e l'applicazione funziona come nelle versioni
+    /// precedenti (la X chiude).
+    /// </summary>
+    private TrayIcon? CreaIconaNotifica(MainWindow finestraPrincipale)
+    {
+        try
+        {
+            var icona = new TrayIcon(finestraPrincipale.Title, RisorsaIcona);
+            icona.AperturaRichiesta += (_, _) => finestraPrincipale.MostraInPrimoPiano();
+            icona.UscitaRichiesta += (_, _) => EsciDefinitivamente();
+            icona.NotificaCliccata += (_, e) => OnNotificaCliccata(finestraPrincipale, e.Contesto);
+            return icona;
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.RegistraAnomalia("Icona nell'area di notifica non creata: la X chiuderà l'applicazione", ex);
+            return null;
+        }
+    }
+
+    private void OnFinestraNascostaInBackground(object? sender, EventArgs e)
+    {
+        if (_avvisoBackgroundMostrato) return;
+        _avvisoBackgroundMostrato = true;
+
+        _trayIcon?.MostraNotifica(
+            "Personal Automation Tool è ancora attivo",
+            "L'applicazione continua a funzionare in background. Fai clic sulla sua icona accanto all'orologio per riaprirla; " +
+            "per chiuderla davvero usa \"Esci definitivamente\" dal menu del tasto destro.");
+    }
+
+    /// <summary>
+    /// "Esci definitivamente" dal menu dell'icona di notifica: l'unico modo, per l'utente, di terminare
+    /// l'applicazione. Non fa altro che chiedere la chiusura: lo spegnimento delle risorse vive in
+    /// <see cref="OnExit"/>, così è identico per ogni percorso di uscita, non solo per questo.
+    /// </summary>
+    private void EsciDefinitivamente() => Shutdown();
 
     /// <summary>
     /// Carica esplicitamente all'avvio la libreria nativa <c>e_sqlite3</c> (SQLitePCLRaw), estratta dal
@@ -181,10 +316,52 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Spegnimento ordinato, comune a ogni percorso di uscita ("Esci definitivamente", aggiornamento
+    /// automatico, reset a fabbrica, errore fatale, chiusura della sessione di Windows). Arriva dopo che
+    /// WPF ha già chiuso tutte le finestre — e con esse le viste di MainWindow, che hanno rilasciato le
+    /// proprie risorse (<c>MainWindow.OnClosed</c>).
+    ///
+    /// <para>
+    /// L'ordine: prima l'icona di notifica (sparisce subito, nessuna icona fantasma accanto all'orologio),
+    /// poi i watcher dei file (VERIFICHE, LOG &amp; DUMP) con i loro timer, poi le connessioni SQLite rimaste nel pool, per
+    /// ultimo il mutex di istanza singola — finché non è rilasciato, una nuova istanza avviata in questo
+    /// istante si limiterebbe a segnalare questa, che sta uscendo. Ogni passo è isolato: un errore in
+    /// uno non deve saltare i successivi.
+    /// </para>
+    /// </summary>
     protected override void OnExit(ExitEventArgs e)
     {
-        AppWatcher.Stop();
+        EseguiPassoDiChiusura("icona nell'area di notifica", () =>
+        {
+            _trayIcon?.Dispose();
+            _trayIcon = null;
+        });
+        EseguiPassoDiChiusura("sottoscrizioni agli eventi", () =>
+        {
+            foreach (var sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
+            _sottoscrizioni.Clear();
+        });
+        EseguiPassoDiChiusura("sorveglianza dei file VERIFICHE", () => VerificheViewModel.Instance?.FermaMonitoraggio());
+        EseguiPassoDiChiusura("sorveglianza dei database", MonitorDatabase.Ferma);
+        EseguiPassoDiChiusura("sorveglianza della configurazione", MonitorConfigurazione.Ferma);
+        EseguiPassoDiChiusura("sorveglianza di LOG & DUMP", AppWatcher.Stop);
+        EseguiPassoDiChiusura("connessioni SQLite", Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools);
+
         base.OnExit(e);
-        _singleInstanceGuard?.Dispose();
+
+        EseguiPassoDiChiusura("istanza singola", () => _singleInstanceGuard?.Dispose());
+    }
+
+    private static void EseguiPassoDiChiusura(string passo, Action azione)
+    {
+        try
+        {
+            azione();
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.RegistraAnomalia($"Chiusura dell'applicazione: rilascio di {passo} non riuscito", ex);
+        }
     }
 }

@@ -445,6 +445,70 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
         }
 
         // ------------------------------------------------------------------
+        // Avviso "verifiche nuove" (§6.1-quinquagies)
+        // ------------------------------------------------------------------
+
+        private static VerificheAggiornate VariazioneDiProva() =>
+            new(new VerificheVariazioni([new VariazioneFlotta("700", 1, 0, [@"C:\H\Verifiche ETR700.xlsx"])]), Notificabile: true);
+
+        [Fact]
+        public async Task VerificheCambiate_AvvisoAcceso_TabelleIntatte_ConfermaLoSpegne()
+        {
+            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            int letture = 0;
+            using var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
+                new NotificaFinta { RispostaConferma = true }, new StatoTurnoDialogServiceFinto(),
+                _ => { letture++; return null; }, caricaVerificheAllAvvio: false, bus: bus);
+            Assert.False(vm.VerificheNuoveDisponibili);
+
+            bus.Pubblica(VariazioneDiProva());
+
+            // Solo l'avviso: le tabelle non vengono riscritte (date e orari scritti a mano durante il turno).
+            Assert.True(vm.VerificheNuoveDisponibili);
+            Assert.Equal(0, letture);
+
+            vm.AggiornaDaVerificheCommand.Execute(null);
+            await AttendiFinoA(() => !vm.VerificheNuoveDisponibili);
+
+            Assert.False(vm.VerificheNuoveDisponibili);
+            Assert.True(letture > 0);
+        }
+
+        [Fact]
+        public void VerificheCambiate_AggiornamentoRifiutato_AvvisoResta()
+        {
+            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            using var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
+                new NotificaFinta { RispostaConferma = false }, new StatoTurnoDialogServiceFinto(),
+                _ => null, caricaVerificheAllAvvio: false, bus: bus);
+
+            bus.Pubblica(VariazioneDiProva());
+            vm.AggiornaDaVerificheCommand.Execute(null);
+
+            Assert.True(vm.VerificheNuoveDisponibili);
+        }
+
+        [Fact]
+        public void Dispose_RilasciaLaSottoscrizione()
+        {
+            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
+                new NotificaFinta(), new StatoTurnoDialogServiceFinto(), _ => null, caricaVerificheAllAvvio: false, bus: bus);
+
+            vm.Dispose();
+            bus.Pubblica(VariazioneDiProva());
+
+            Assert.False(vm.VerificheNuoveDisponibili);
+            Assert.Equal(0, bus.ContaSottoscrizioni<VerificheAggiornate>());
+        }
+
+        private static async Task AttendiFinoA(Func<bool> condizione)
+        {
+            var limite = DateTime.UtcNow.AddSeconds(5);
+            while (!condizione() && DateTime.UtcNow < limite) await Task.Delay(20);
+        }
+
+        // ------------------------------------------------------------------
         // Supporto
         // ------------------------------------------------------------------
 

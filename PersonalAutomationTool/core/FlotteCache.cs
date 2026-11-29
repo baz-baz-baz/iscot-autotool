@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
+using PersonalAutomationTool.Core.Eventi;
 
 namespace PersonalAutomationTool.Core
 {
@@ -74,7 +75,50 @@ namespace PersonalAutomationTool.Core
             }
         }
 
-        /// <summary>Invalida la cache: da chiamare dopo una modifica alla tabella flotte da DatabaseView.</summary>
+        private const string NomeDatabase = "train_software.db";
+
+        /// <summary>Contenuto annunciato con l'ultimo <see cref="FlotteAggiornate"/> (o il primo letto).</summary>
+        private static List<FlotteRecord>? _ultimoAnnunciato;
+
+        /// <summary>
+        /// Collega la cache al bus (§6.1-quinquagies di PROJECT_MEMORY.md): a ogni
+        /// <see cref="DatabaseModificato"/> di <c>train_software.db</c> — da DATABASE, da DB Browser, da un'altra
+        /// copia dell'app — la tabella viene riletta in background, e se il suo contenuto è diverso da quello
+        /// annunciato l'ultima volta parte <see cref="FlotteAggiornate"/>. Lo stesso file ospita anche lo
+        /// storico delle rinomine (<c>RenamerLog</c>): una rinomina cambia il database ma non le flotte, e non
+        /// fa ricaricare nulla a valle.
+        /// </summary>
+        /// <returns>La sottoscrizione, da rilasciare alla chiusura.</returns>
+        public static IDisposable Collega(EventBus bus)
+        {
+            ArgumentNullException.ThrowIfNull(bus);
+
+            return bus.Sottoscrivi<DatabaseModificato>(evento =>
+            {
+                if (evento.NomeFile.Equals(NomeDatabase, StringComparison.OrdinalIgnoreCase))
+                {
+                    RicaricaEAnnuncia(bus);
+                }
+            }, Consegna.Immediata);
+        }
+
+        /// <summary>Rilegge la tabella e annuncia la variazione se c'è. Thread del pool (chi pubblica è il debounce).</summary>
+        internal static void RicaricaEAnnuncia(EventBus bus)
+        {
+            Invalidate();
+            List<FlotteRecord> attuale = GetAll();
+
+            bool cambiata;
+            lock (_lock)
+            {
+                cambiata = _ultimoAnnunciato != null && !_ultimoAnnunciato.SequenceEqual(attuale);
+                _ultimoAnnunciato = attuale;
+            }
+
+            if (cambiata) bus.Pubblica(new FlotteAggiornate());
+        }
+
+        /// <summary>Invalida la cache: la prossima ricerca rilegge la tabella.</summary>
         public static void Invalidate()
         {
             lock (_lock)
@@ -113,6 +157,8 @@ namespace PersonalAutomationTool.Core
                 _cached = result;
                 _cachedLength = info.Length;
                 _cachedWriteTimeUtc = info.LastWriteTimeUtc;
+                // La prima lettura in assoluto fa da riferimento per gli annunci successivi.
+                _ultimoAnnunciato ??= result;
                 return result;
             }
         }
