@@ -213,8 +213,8 @@ generazione di email Outlook precompilate e produzione del rapportino di turno.
 | Rinominare i PDF di intervento (FL / NdL / NC / ND) secondo convenzione | **PDF** |
 | Generare email Outlook di chiusura ticket, log/dump e scadenze, per tipo treno | **EMAIL** (+ sotto-viste per treno) |
 | Compilare e archiviare il "Report Interventi" Excel aziendale | **EXCEL** |
-| Gestire l'anagrafica destinatari per treno/azione, con rubrica | **DESTINATARI MAIL** |
-| Consultare/editare i database SQLite locali | **DATABASE** |
+| Gestire l'anagrafica destinatari per treno/azione, con rubrica | **SVILUPPO → DESTINATARI MAIL** (§6.1-quinquagies-bis) |
+| Consultare/editare i database SQLite locali | **SVILUPPO → DATABASE** (§6.1-quinquagies-bis) |
 | Vedere le verifiche aperte estratte dai file Excel di flotta, e archiviarle a lavoro concluso | **VERIFICHE** (archiviazione: §6.1-quindecies) |
 | Compilare ed esportare in PDF il rapportino di turno + email | **PASSAGGIO CONSEGNE** (riscritto da zero nello Sprint 12, §6.1-quaterdecies) |
 
@@ -237,13 +237,15 @@ iscot-autotool.sln
 │   ├── main/                        App.xaml(.cs), MainWindow.xaml(.cs)
 │   ├── core/                        AppConfig, AppWatcher, RelayCommand, HitachiPathsManager,
 │   │                                FlotteCache (§6.1-bis), ViewModelBase, MouseWheelScrollBehavior,
-│   │                                Converters/
+│   │                                CacheViste, Stili/ (aspetto comune delle finestre), Converters/
 │   │   └── core/Naming/             LogDumpFolderName — parser condiviso e testato dei nomi
 │   │                                di sottocartella LOG/DUMP (vedi §6.1, §6.2 intervento 1.1)
 │   ├── modules/                     un sottoalbero per modulo funzionale
 │   │   ├── home/  cartelle/  excel/  verifiche/  database/
 │   │   ├── pdf/                  PdfView, PdfRenamePlanner (§6.1-bis, intervento 2.1)
 │   │   ├── destinatari_mail/     DestinatariManager (+ seeding azioni, §6.1-quaterdecies)
+│   │   ├── sviluppo/             finestra protetta da password che ospita DESTINATARI MAIL e DATABASE
+│   │   │                         (§6.1-quinquagies-bis)
 │   │   ├── passaggio_consegne/   riscritto da zero nello Sprint 12 (§6.1-quaterdecies):
 │   │   │                         Models, Snapshot, ViewModel, PdfExporter, EmailService,
 │   │   │                         Services (interfacce), View, Assets/logo-isman.png
@@ -281,11 +283,13 @@ Ibrido, **non uniforme** — è importante saperlo prima di intervenire:
 ### 2.3 Navigazione
 `MainWindow` ha una navbar orizzontale e un `ContentControl` (`MainContentControl`, `x:FieldModifier="public"`).
 
-- `MainWindow.NavigateTo<T>()` mantiene una **cache di istanze** (`Dictionary<Type, UserControl>`):
+- `MainWindow.NavigateTo<T>()` mantiene una **cache di istanze** (`Core.CacheViste`):
   ogni vista di primo livello viene costruita **una sola volta** e ne conserva lo stato.
 - Le sotto-viste treno (`EmailView` → `E404PView`, `ETR700View`, …) e il ritorno indietro
   (`TrainViewHelper.NavigateBack()`) **bypassano la cache** e istanziano ogni volta un oggetto nuovo,
   scrivendo direttamente su `MainWindow.MainContentControl.Content`.
+- **SVILUPPO** (all'estrema destra della navbar) non naviga: chiede la password e apre `SviluppoWindow`, una
+  seconda finestra con lo stesso aspetto e i soli DESTINATARI MAIL e DATABASE (§6.1-quinquagies-bis).
 
 ### 2.4 Il perno del sistema: la cartella `LOG & DUMP`
 
@@ -721,6 +725,7 @@ calcolate non contengano duplicati. **Non semplificare in una passata sola.**
 ### 5.8 Cache e stato
 - `MainWindow` mantiene **una sola istanza** per vista di primo livello: i ViewModel vivono per tutta
   la sessione e i loro timer/sottoscrizioni non vengono mai rilasciati (accettabile solo grazie a questo).
+  Vale anche per le viste di **SVILUPPO**: sopravvivono alla chiusura della loro finestra (§6.1-quinquagies-bis).
 - `info_ticket.json` è il ponte fra il modulo EMAIL e l'autocompilazione del modulo EXCEL:
   è scritto sia da `ChiusuraTicketDialog.SaveCache()` sia da `EmailService.SaveCacheJson()`.
 - `AppConfig.Initialize()` **deve** essere chiamata prima di ogni altra cosa in `App.OnStartup`, e
@@ -5572,6 +5577,49 @@ riavvio di Explorer, file reali su OneDrive, PC senza runtime .NET, l'aggiorname
 > Avviso NuGet NU1902/NU1903 su `System.Security.Cryptography.Pkcs` 8.0.1, comparso al restore dopo
 > `dotnet clean`: riguarda solo il progetto di **test**. `dotnet list package --vulnerable
 > --include-transitive` sull'applicazione non segnala pacchetti vulnerabili. Non corretto in questa release.
+
+### 6.1-quinquagies-bis Sprint 46 — modulo SVILUPPO: DESTINATARI MAIL e DATABASE dietro password, in una finestra propria
+
+**Richiesta.** Togliere DESTINATARI MAIL e DATABASE dalla navbar principale e raggrupparli in un modulo
+**SVILUPPO**, all'estrema destra, protetto da password (`12345`), in una finestra dedicata con lo stesso
+aspetto della principale.
+
+| File | Ruolo |
+|---|---|
+| `core/Stili/FinestraApplicazione.xaml` | Stili di finestra, navbar, separatore e pulsanti, prima dentro `MainWindow.xaml`. Caricato da `App.xaml`, usato da **entrambe** le finestre: non vanno duplicati |
+| `core/CacheViste.cs` | La cache delle viste, prima un `Dictionary` dentro `MainWindow`. Due istanze: navbar principale e SVILUPPO |
+| `modules/sviluppo/AccessoSviluppo.cs` | La password e il suo confronto, unico punto |
+| `modules/sviluppo/PasswordSviluppoDialog` | Dialog modale (impianto di `CognomeDialog`); `ShowDialog()` vero solo con la password giusta |
+| `modules/sviluppo/ModuloSviluppo.cs` | Regole di apertura/chiusura, senza WPF e quindi testate: password a ogni clic, istanza singola, chiusura con l'applicazione |
+| `modules/sviluppo/SviluppoWindow` | La finestra: solo i due sottomoduli, si apre su DESTINATARI MAIL |
+
+#### Scelte da non rompere
+
+- **La finestra va e viene, le viste no.** `DestinatariMailView` e `DatabaseView` stanno in
+  `MainWindow._visteSviluppo` e vivono quanto l'applicazione, come prima. Legarle alla finestra avrebbe fatto
+  perdere in silenzio le modifiche non salvate alla X (la lezione di §6.1-vicies-octies). `SviluppoWindow.OnClosed`
+  stacca la vista a video: un elemento WPF può stare in una finestra sola.
+- **Nessun `Owner`** su `SviluppoWindow` (resterebbe sempre sopra la principale e si ridurrebbe a icona con
+  lei). La chiusura insieme all'applicazione è in `MainWindow.OnClosed`: prima la finestra, poi le viste.
+- **Nascondere la principale nell'area di notifica non chiude SVILUPPO**, e chiudere SVILUPPO con la principale
+  nascosta non chiude l'applicazione (`ShutdownMode.OnMainWindowClose`, invariato).
+- **Nessuna modifica alla sincronizzazione**: stesso processo, stesso thread UI, stesso `EventBus`.
+- ⚠️ **La password non è una misura di sicurezza**: è in chiaro nel repository e nell'eseguibile, e i file che
+  quelle schermate modificano restano modificabili dalla cartella dati. Evita l'accesso accidentale.
+
+I riferimenti a "aprire DESTINATARI MAIL" / "schermata DATABASE" nelle sezioni e nelle verifiche manuali
+precedenti vanno letti come **SVILUPPO → password → DESTINATARI MAIL / DATABASE**.
+
+#### Verifica
+
+`dotnet test` → **820/820** (796 → 820, +24). Prova sull'app reale, con una copia isolata (mutex, cartella dati e
+LOG & DUMP propri) pilotata via UI Automation: campo mascherato e con il focus, password errata con Invio (dialog
+aperto, errore, campo svuotato), Annulla, Esc, Conferma, Invio; finestra unica, ripristinata da icona; X che chiude
+solo lei; modifica non salvata ritrovata alla riapertura; `destinatari.json` salvato e modificato da fuori (~430 ms);
+riga aggiunta in `flotte` subito visibile in CARTELLE; "Esci definitivamente" con SVILUPPO aperta e con il dialog
+della password aperto → processo terminato con codice 0, nessun `-wal`/`-shm` rimasto, nessuna voce in `crash.log`.
+
+⚠️ Non verificati: pacchetto single-file pubblicato, più monitor, scala DPI diversa dal 125%.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
