@@ -1,0 +1,24 @@
+<Window x:Class="PersonalAutomationTool.Modules.Sviluppo.SviluppoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource FinestraApplicazioneStyle}"
+        Title="Personal Automation Tool - Sviluppo" Height="700" Width="1000"
+        WindowStartupLocation="CenterScreen"
+        WindowState="Maximized">
+
+    <!-- Stesso impianto di MainWindow, con gli stessi stili (core/Stili/FinestraApplicazione.xaml). Qui
+         compaiono solo i due sottomoduli di SVILUPPO: nessun altro modulo è raggiungibile da questa finestra. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource BarraNavigazioneStyle}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="BtnDestinatariMail" Content="DESTINATARI MAIL" Style="{StaticResource NavButtonStyle}" Click="Nav_DestinatariMail" />
+                <Button x:Name="BtnDatabase" Content="DATABASE" Style="{StaticResource NavButtonStyle}" Click="Nav_Database" />
+            </StackPanel>
+        </Border>
+
+        <Grid>
+            <!-- Area principale dove vengono caricati i sottomoduli -->
+            <ContentControl x:Name="AreaSottomodulo" />
+        </Grid>
+    </DockPanel>
+</Window>

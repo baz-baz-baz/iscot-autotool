@@ -1364,7 +1364,7 @@ namespace PersonalAutomationTool.Modules.Excel
                 }
                 else if (SelectedTrain == "E404P")
                 {
-                    trainPrefix = "E404P";
+                    trainPrefix = "ETR500";
                 }
                 else if (SelectedTrain == "ETR1000 / 1000FH")
                 {

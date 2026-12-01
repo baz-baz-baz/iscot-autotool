@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,10 +11,9 @@ using PersonalAutomationTool.Modules.Cartelle;
 using PersonalAutomationTool.Modules.Pdf;
 using PersonalAutomationTool.Modules.Email;
 using PersonalAutomationTool.Modules.Excel;
-using PersonalAutomationTool.Modules.Database;
-using PersonalAutomationTool.Modules.DestinatariMail;
 using PersonalAutomationTool.Modules.Verifiche;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
+using PersonalAutomationTool.Modules.Sviluppo;
 
 namespace PersonalAutomationTool
 {
@@ -24,7 +22,15 @@ namespace PersonalAutomationTool
     /// </summary>
     public partial class MainWindow : Window
     {
-        private readonly Dictionary<Type, UserControl> _viewCache = new();
+        private readonly CacheViste _viste = new();
+
+        /// <summary>
+        /// Viste di SVILUPPO (DESTINATARI MAIL, DATABASE): vivono quanto l'applicazione, non quanto la finestra
+        /// che le mostra — vedi <see cref="SviluppoWindow"/>.
+        /// </summary>
+        private readonly CacheViste _visteSviluppo = new();
+
+        private readonly ModuloSviluppo _sviluppo;
         private HwndSource? _hwndSource;
         private bool _chiusa;
 
@@ -46,6 +52,10 @@ namespace PersonalAutomationTool
 
             // Il FileSystemWatcher di LOG & DUMP è avviato da App.AvviaAsync, non più qui: questa finestra
             // veniva costruita prima di AppConfig.Initialize() e il watcher non partiva (§6.1-tricies-semel).
+
+            _sviluppo = new ModuloSviluppo(
+                autentica: () => new PasswordSviluppoDialog { Owner = this }.ShowDialog() == true,
+                creaFinestra: () => new SviluppoWindow(_visteSviluppo));
 
             // Carica la Home all'avvio
             NavigateTo<HomeView>();
@@ -208,9 +218,10 @@ namespace PersonalAutomationTool
         public VerificheView ApriVerifiche() => NavigateTo<VerificheView>();
 
         /// <summary>
-        /// Chiusura vera (uscita dall'applicazione): rilascia le risorse delle viste in cache che ne
-        /// possiedono — oggi la connessione SQLite tenuta aperta da DATABASE. Le viste vivono per tutta la
-        /// sessione (§5.8), quindi questo è l'unico punto in cui farlo.
+        /// Chiusura vera (uscita dall'applicazione): chiude la finestra SVILUPPO, se aperta, e rilascia le
+        /// risorse delle viste in cache che ne possiedono — oggi le sottoscrizioni al bus e la connessione
+        /// SQLite tenuta aperta da DATABASE. Le viste vivono per tutta la sessione (§5.8), quindi questo è
+        /// l'unico punto in cui farlo. Prima la finestra, poi le viste che sta mostrando.
         /// </summary>
         protected override void OnClosed(EventArgs e)
         {
@@ -218,19 +229,9 @@ namespace PersonalAutomationTool
             _hwndSource?.RemoveHook(IntercettaChiusuraUtente);
             _hwndSource = null;
 
-            foreach (UserControl vista in _viewCache.Values)
-            {
-                if (vista is not IDisposable risorsa) continue;
-
-                try
-                {
-                    risorsa.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    CrashReporter.RegistraAnomalia($"Chiusura: rilascio delle risorse di {vista.GetType().Name} non riuscito", ex);
-                }
-            }
+            _sviluppo.Dispose();
+            _visteSviluppo.Dispose();
+            _viste.Dispose();
 
             base.OnClosed(e);
         }
@@ -241,13 +242,9 @@ namespace PersonalAutomationTool
         /// </summary>
         private T NavigateTo<T>() where T : UserControl, new()
         {
-            if (!_viewCache.TryGetValue(typeof(T), out var view))
-            {
-                view = new T();
-                _viewCache[typeof(T)] = view;
-            }
+            T view = _viste.Ottieni<T>();
             MainContentControl.Content = view;
-            return (T)view;
+            return view;
         }
 
         private void Nav_Home(object sender, RoutedEventArgs e) => NavigateTo<HomeView>();
@@ -255,9 +252,10 @@ namespace PersonalAutomationTool
         private void Nav_Pdf(object sender, RoutedEventArgs e) => NavigateTo<PdfView>();
         private void Nav_Email(object sender, RoutedEventArgs e) => NavigateTo<EmailView>();
         private void Nav_Excel(object sender, RoutedEventArgs e) => NavigateTo<ExcelView>();
-        private void Nav_DestinatariMail(object sender, RoutedEventArgs e) => NavigateTo<DestinatariMailView>();
-        private void Nav_Database(object sender, RoutedEventArgs e) => NavigateTo<DatabaseView>();
         private void Nav_Verifiche(object sender, RoutedEventArgs e) => NavigateTo<VerificheView>();
         private void Nav_PassaggioConsegne(object sender, RoutedEventArgs e) => NavigateTo<PassaggioConsegneView>();
+
+        /// <summary>Password, poi finestra dedicata (o quella già aperta, in primo piano): <see cref="ModuloSviluppo"/>.</summary>
+        private void Apri_Sviluppo(object sender, RoutedEventArgs e) => _sviluppo.Apri();
     }
 }

@@ -10,7 +10,8 @@ namespace PersonalAutomationTool.Modules.Database
     /// <summary>
     /// <see cref="IDisposable"/> perché è l'unica vista che tiene una connessione SQLite aperta per tutta
     /// la sessione (<see cref="_dbManager"/>): <c>MainWindow</c> la rilascia alla chiusura vera
-    /// dell'applicazione, invece di lasciarla al sistema operativo alla morte del processo.
+    /// dell'applicazione (non a quella della finestra SVILUPPO che la mostra), invece di lasciarla al
+    /// sistema operativo alla morte del processo.
     /// </summary>
     public partial class DatabaseView : UserControl, IDisposable
     {
