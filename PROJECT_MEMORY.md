@@ -5619,7 +5619,36 @@ solo lei; modifica non salvata ritrovata alla riapertura; `destinatari.json` sal
 riga aggiunta in `flotte` subito visibile in CARTELLE; "Esci definitivamente" con SVILUPPO aperta e con il dialog
 della password aperto → processo terminato con codice 0, nessun `-wal`/`-shm` rimasto, nessuna voce in `crash.log`.
 
-⚠️ Non verificati: pacchetto single-file pubblicato, più monitor, scala DPI diversa dal 125%.
+⚠️ Non verificati: più monitor, scala DPI diversa dal 125%. (Il pacchetto single-file: §6.1-quinquagies-ter.)
+
+### 6.1-quinquagies-ter Release di produzione 2.0.9: modulo SVILUPPO e ETR500 nel nome dei report
+
+**Richiesta.** "Fai quello che devi fare e pubblica la versione": distribuire lo Sprint 46 (§6.1-quinquagies-bis) e
+la modifica di "Riporta report" (EXCEL), che per la flotta E404P scrive **ETR500** nel nome del file
+(`ExcelViewModel.ExecuteRiportaReport`; `MatchesTrain` riconosceva già entrambi i nomi). Commit `59d6ffe` (codice) e
+`d5b7e8d` (`Update 2.0.9`).
+
+**Procedura** come §6.1-quinquagies-semel: `<Version>` a **2.0.9**, `dotnet clean` + `dotnet test` → **820/820**,
+commit, **poi** `dotnet publish` (`ProductVersion` `2.0.9+d5b7e8d7…` = commit taggato), `.pdb` rimosso.
+`PersonalAutomationTool.exe`, **85 324 507 byte**, sha256
+`3522903cdc5a298ebf8118db7afeb59976ef42b702ad4f56a6621f959ffecda6`.
+
+Provato il single-file **definitivo** (non un binario precedente), con nome diverso e con il **nome reale**: avvio,
+tutti i moduli della barra, password errata e corretta, i due sottomoduli, X in background con SVILUPPO aperta,
+"Esci definitivamente" con codice 0, eseguibile non sostituito. `crash.log` senza nuove voci, cartella dati identica
+prima e dopo (impronte dei file).
+
+> ⚠️ Per chi pilota la UI: lo splash di avvio (`UpdateSplashWindow`) ha **lo stesso titolo** di `MainWindow`, e con il
+> nome reale resta a video durante il controllo aggiornamenti. Attendere la finestra che contiene `BtnHome`, non
+> solo il titolo: il primo giro della prova è fallito per questo.
+
+Poi `git push origin main`, tag `v2.0.9`, `gh release create` (riuscito al primo tentativo). Verificato dall'API
+pubblica senza credenziali: `draft: false`, `prerelease: false`, restituita da `/releases/latest`, download anonimo
+con impronta identica al file locale.
+
+⚠️ Non verificati: PC senza runtime .NET, l'aggiornamento effettivo 2.0.8 → 2.0.9, "Riporta report" su un report
+ETR500 reale. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre in background riceve la
+2.0.9 solo dopo "Esci definitivamente" (o un riavvio) e una nuova apertura.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
