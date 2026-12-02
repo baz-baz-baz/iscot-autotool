@@ -12,6 +12,7 @@ using ClosedXML.Excel;
 using Microsoft.Win32;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Modules.Verifiche
 {
@@ -170,6 +171,28 @@ namespace PersonalAutomationTool.Modules.Verifiche
             set => SetProperty(ref _statoOperazione, value);
         }
 
+        /// <summary>L'ultimo tabulato REALTIME IMC ricevuto. Solo thread UI.</summary>
+        private TabulatoRealtimeImc? _tabulato;
+
+        /// <summary>Ingressi già segnalati con una notifica in questa sessione. Solo thread UI.</summary>
+        private readonly HashSet<string> _ingressiSegnalati = new(StringComparer.Ordinal);
+
+        private string _descrizioneTabulato = string.Empty;
+        /// <summary>Di quando è il tabulato confrontato con le verifiche (riga sopra il riassunto).</summary>
+        public string DescrizioneTabulato
+        {
+            get => _descrizioneTabulato;
+            private set => SetProperty(ref _descrizioneTabulato, value);
+        }
+
+        private bool _tabulatoNonDiOggi;
+        /// <summary>Il tabulato non è di oggi: la riga sopra il riassunto lo segnala.</summary>
+        public bool TabulatoNonDiOggi
+        {
+            get => _tabulatoNonDiOggi;
+            private set => SetProperty(ref _tabulatoNonDiOggi, value);
+        }
+
         /// <summary>
         /// "Verifica Eseguita": archivia la riga nel foglio storico, la toglie dal foglio principale
         /// e rinomina il file. Il parametro è la <see cref="VerificheModel"/> della riga.
@@ -222,10 +245,60 @@ namespace PersonalAutomationTool.Modules.Verifiche
             }, Consegna.Immediata));
             _sottoscrizioni.Add(_bus.Sottoscrivi<VisibilitaApplicazioneCambiata>(evento =>
             {
-                // L'utente torna all'applicazione: verifica (senza scansioni) che non manchi un watcher.
-                if (evento.InVista) _ = Task.Run(AssicuraWatchers);
+                // L'utente torna all'applicazione: verifica (senza scansioni) che non manchi un watcher, e se
+                // nel frattempo è cambiato il giorno lo dice la riga del tabulato.
+                if (!evento.InVista) return;
+                _ = Task.Run(AssicuraWatchers);
+                AggiornaDescrizioneTabulato();
             }));
+
+            // Tabulato REALTIME IMC (§6.1-quinquagies-octies): prima la sottoscrizione, poi l'ultimo già letto, così
+            // un tabulato pubblicato nel frattempo non va perso (lo stesso ricevuto due volte viene ignorato).
+            // Il costruttore gira sul thread UI.
+            _sottoscrizioni.Add(_bus.Sottoscrivi<TabulatoRealtimeImcAggiornato>(evento => ApplicaTabulato(evento.Tabulato)));
+            if (StatoRealtimeImc.Predefinito.Ultimo is { } ultimo) ApplicaTabulato(ultimo);
+            else AggiornaDescrizioneTabulato();
+
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        }
+
+        // ------------------------------------------------------------------------------------------
+        // Confronto con il tabulato REALTIME IMC
+        // ------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Un nuovo tabulato: aggiorna la colonna TABULATO di ogni verifica e, se rispetto al precedente un treno
+        /// con verifiche aperte è entrato in cantiere, lo annuncia sul bus (<c>App</c> ne fa la notifica). Il
+        /// primo tabulato fa solo da riferimento: i treni entrati prima non diventano avvisi. Thread UI.
+        /// </summary>
+        private void ApplicaTabulato(TabulatoRealtimeImc nuovo)
+        {
+            if (_fermato) return;
+
+            var precedente = _tabulato;
+            if (precedente is not null && string.Equals(precedente.Impronta, nuovo.Impronta, StringComparison.Ordinal)) return;
+
+            _tabulato = nuovo;
+            AggiornaPresenze();
+            AggiornaDescrizioneTabulato();
+            if (precedente is null) return;
+
+            var ingressi = ConfrontoTabulatoVerifiche.IngressiDaSegnalare(precedente, nuovo, TutteLeVerifiche.Where(v => !v.IsRimossa))
+                .Where(i => _ingressiSegnalati.Add(i.Chiave))
+                .ToList();
+            if (ingressi.Count > 0) _bus.Pubblica(new TreniConVerificheEntrati(ingressi));
+        }
+
+        private IEnumerable<VerificheModel> TutteLeVerifiche => VerificheList500.Concat(VerificheList700).Concat(VerificheList1000);
+
+        /// <summary>La colonna TABULATO di ogni riga. Thread UI.</summary>
+        private void AggiornaPresenze() => ConfrontoTabulatoVerifiche.AssegnaPresenze(TutteLeVerifiche, _tabulato);
+
+        private void AggiornaDescrizioneTabulato()
+        {
+            var (testo, nonDiOggi) = ConfrontoTabulatoVerifiche.DescriviTabulato(_tabulato, DateTime.Now);
+            DescrizioneTabulato = testo;
+            TabulatoNonDiOggi = nonDiOggi;
         }
 
         /// <summary>
@@ -509,6 +582,10 @@ namespace PersonalAutomationTool.Modules.Verifiche
             }
 
             if (serveConferma) _ = RicaricaDopoAsync(RitardoConferma);
+
+            // Righe nuove, o un treno ETR1000 appena risolto dal database: la colonna TABULATO va ricalcolata.
+            // Nello stesso passaggio sul thread UI, così una riga nuova non compare mai senza.
+            if (applicata) AggiornaPresenze();
             if (!applicata || variazioni.Count == 0) return;
 
             EvidenziazioniDisponibili?.Invoke(this, EventArgs.Empty);
@@ -1020,6 +1097,26 @@ namespace PersonalAutomationTool.Modules.Verifiche
         }
 
         /// <summary>
+        /// Il treno di una loco, da <c>flotte</c>. Nei fogli la colonna LOCO può nominare le due motrici dello stesso
+        /// treno ("161/861", "161-861"), che nel database sono due righe: se la loco intera non c'è si cercano le
+        /// parti, e vale solo se portano tutte allo stesso treno (mai un treno indovinato). Senza, la verifica resta
+        /// "ETR1000" e non si può confrontare con il tabulato (§6.1-quinquagies-octies).
+        /// </summary>
+        internal static string? TrenoDaLoco(string loco, Func<string, string?> cerca)
+        {
+            if (string.IsNullOrWhiteSpace(loco)) return null;
+            if (cerca(loco.Trim()) is { Length: > 0 } treno) return treno;
+
+            var parti = loco.Split(['/', '-', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parti.Length < 2) return null;
+
+            var treni = parti.Select(cerca).ToList();
+            return treni.All(t => !string.IsNullOrEmpty(t)) && treni.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1
+                ? treni[0]
+                : null;
+        }
+
+        /// <summary>
         /// Applica al valore grezzo di una riga le stesse regole di normalizzazione del percorso
         /// originale, comprese la risoluzione del treno da <c>flotte</c> per la sola flotta "1000".
         /// Condivisa fra percorso SAX e percorso ClosedXML, così le due strade non possono divergere.
@@ -1038,7 +1135,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
             {
                 if (model.Treno != null && model.Treno.StartsWith("ETR100"))
                 {
-                    string? trenoFromDb = Core.FlotteCache.FindTrenoByLoco(model.Loco);
+                    string? trenoFromDb = TrenoDaLoco(model.Loco, Core.FlotteCache.FindTrenoByLoco);
                     if (!string.IsNullOrEmpty(trenoFromDb))
                     {
                         model.Treno = trenoFromDb;

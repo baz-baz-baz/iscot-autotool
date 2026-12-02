@@ -19,6 +19,14 @@
         <SolidColorBrush x:Key="RossoRimossa" Color="#D32F2F"/>
         <SolidColorBrush x:Key="RossoRimossaSfondo" Color="#FFEBEE"/>
 
+        <!-- Stati del treno nel tabulato REALTIME IMC (§6.1-quinquagies-octies): etichette piene, mai lo sfondo
+             della riga, che resta alle evidenziazioni verde e rossa delle variazioni. -->
+        <SolidColorBrush x:Key="TabulatoInCantiere" Color="#2E7D32"/>
+        <SolidColorBrush x:Key="TabulatoInArrivo" Color="#1565C0"/>
+        <SolidColorBrush x:Key="TabulatoUscito" Color="#757575"/>
+        <SolidColorBrush x:Key="TabulatoChiuso" Color="#A1887F"/>
+        <SolidColorBrush x:Key="TabulatoAssente" Color="#9E9E9E"/>
+
         <Style x:Key="CenteredBoldTextStyle" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
@@ -98,11 +106,26 @@
             <Setter Property="Margin" Value="0,0,0,20"/>
         </Style>
 
+        <!-- Nel riassunto, accanto al numero, solo gli stati su cui si può agire oggi: in cantiere e in arrivo. -->
         <DataTemplate x:Key="RiassuntoTrenoTemplate">
             <Border x:Name="Riquadro" BorderBrush="#EEEEEE" BorderThickness="0,0,0,1" Padding="6">
-                <TextBlock x:Name="Testo" Text="{Binding Treno}" HorizontalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <TextBlock x:Name="Testo" Text="{Binding Treno}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Border x:Name="Presenza" Visibility="Collapsed" CornerRadius="3" Padding="6,1" Margin="8,0,0,0"
+                            VerticalAlignment="Center" ToolTip="{Binding PresenzaTabulato.Dettaglio}">
+                        <TextBlock Text="{Binding PresenzaTabulato.Titolo}" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                    </Border>
+                </StackPanel>
             </Border>
             <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding PresenzaTabulato.Stato}" Value="InCantiere">
+                    <Setter TargetName="Presenza" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Presenza" Property="Background" Value="{StaticResource TabulatoInCantiere}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PresenzaTabulato.Stato}" Value="InArrivo">
+                    <Setter TargetName="Presenza" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Presenza" Property="Background" Value="{StaticResource TabulatoInArrivo}"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding StatoVisivo}" Value="Aggiunta">
                     <Setter TargetName="Riquadro" Property="Background" Value="{StaticResource VerdeAggiuntaSfondo}"/>
                 </DataTrigger>
@@ -112,9 +135,69 @@
                     <Setter TargetName="Riquadro" Property="BorderThickness" Value="6,0,0,1"/>
                     <Setter TargetName="Testo" Property="TextDecorations" Value="Strikethrough"/>
                     <Setter TargetName="Testo" Property="Foreground" Value="{StaticResource RossoRimossa}"/>
+                    <Setter TargetName="Presenza" Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <!-- Colonna TABULATO (§6.1-quinquagies-octies): dove si trova oggi il treno della verifica secondo il
+             tabulato REALTIME IMC. Etichetta colorata per lo stato, sotto il dettaglio (orari, binario); il
+             suggerimento elenca tutte le righe del treno. Vuota finché il tabulato non è stato letto, e per una
+             riga rimossa, che non è più una verifica. -->
+        <DataTemplate x:Key="TabulatoCellTemplate">
+            <StackPanel x:Name="Contenuto" Margin="4" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        ToolTip="{Binding PresenzaTabulato.Descrizione}" ToolTipService.ShowDuration="60000">
+                <Border x:Name="Etichetta" CornerRadius="3" Padding="8,2" HorizontalAlignment="Center"
+                        Background="{StaticResource TabulatoUscito}">
+                    <TextBlock x:Name="Titolo" Text="{Binding PresenzaTabulato.Titolo}" Foreground="White" FontWeight="Bold" FontSize="12"/>
+                </Border>
+                <TextBlock x:Name="Dettaglio" Text="{Binding PresenzaTabulato.Dettaglio}" FontSize="12" Foreground="#424242"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,3,0,0"/>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding PresenzaTabulato.Stato}" Value="InCantiere">
+                    <Setter TargetName="Etichetta" Property="Background" Value="{StaticResource TabulatoInCantiere}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PresenzaTabulato.Stato}" Value="InArrivo">
+                    <Setter TargetName="Etichetta" Property="Background" Value="{StaticResource TabulatoInArrivo}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PresenzaTabulato.Stato}" Value="Chiuso">
+                    <Setter TargetName="Etichetta" Property="Background" Value="{StaticResource TabulatoChiuso}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PresenzaTabulato.Stato}" Value="NonNelTabulato">
+                    <Setter TargetName="Etichetta" Property="Background" Value="Transparent"/>
+                    <Setter TargetName="Titolo" Property="Foreground" Value="{StaticResource TabulatoAssente}"/>
+                    <Setter TargetName="Dettaglio" Property="Foreground" Value="{StaticResource TabulatoAssente}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PresenzaTabulato.Stato}" Value="NonConfrontabile">
+                    <Setter TargetName="Etichetta" Property="Background" Value="Transparent"/>
+                    <Setter TargetName="Titolo" Property="Foreground" Value="{StaticResource TabulatoAssente}"/>
+                    <Setter TargetName="Dettaglio" Property="Foreground" Value="{StaticResource TabulatoAssente}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PresenzaTabulato}" Value="{x:Null}">
+                    <Setter TargetName="Contenuto" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatoVisivo}" Value="Rimossa">
+                    <Setter TargetName="Contenuto" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Riga sopra il riassunto: di quando è il tabulato confrontato. Arancio se non è di oggi. -->
+        <Style x:Key="DescrizioneTabulatoStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#616161"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding TabulatoNonDiOggi}" Value="True">
+                    <Setter Property="Foreground" Value="#E65100"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
 
         <!-- Colonna "Verifica Eseguita", identica nelle tre tabelle di flotta.
              Il comando sta sul ViewModel mentre il DataContext della cella è la riga: da qui il
@@ -158,6 +241,8 @@
         <StackPanel Margin="20">
 
             <!-- Tabella Riassuntiva (Solo Treni) -->
+            <TextBlock Text="{Binding DescrizioneTabulato}" Style="{StaticResource DescrizioneTabulatoStyle}"/>
+
             <TextBlock Text="RIASSUNTO TRENI CON VERIFICHE" FontWeight="Bold" FontSize="16" Foreground="#333333" Margin="0,0,0,5" HorizontalAlignment="Center"/>
 
             <Border BorderBrush="#9ACD32" BorderThickness="2" Margin="0,0,0,30" Background="White">
@@ -205,6 +290,7 @@
                     <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}" CellStyle="{StaticResource VerificheCellaTrenoStyle}"/>
                     <DataGridTextColumn Header="LOCO" Binding="{Binding Loco}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
                     <DataGridTextColumn Header="Avaria segnalata da ING/SVI" Binding="{Binding Avaria}" Width="*" ElementStyle="{StaticResource CenteredBoldTextWrapStyle}"/>
+                    <DataGridTemplateColumn Header="TABULATO" Width="220" CellTemplate="{StaticResource TabulatoCellTemplate}"/>
                     <DataGridTemplateColumn Header="AZIONE" Width="170" CellTemplate="{StaticResource VerificaEseguitaCellTemplate}"/>
                 </DataGrid.Columns>
             </DataGrid>
@@ -218,6 +304,7 @@
                     <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}" CellStyle="{StaticResource VerificheCellaTrenoStyle}"/>
                     <DataGridTextColumn Header="LOCO" Binding="{Binding Loco}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
                     <DataGridTextColumn Header="Avaria segnalata da ING/SVI" Binding="{Binding Avaria}" Width="*" ElementStyle="{StaticResource CenteredBoldTextWrapStyle}"/>
+                    <DataGridTemplateColumn Header="TABULATO" Width="220" CellTemplate="{StaticResource TabulatoCellTemplate}"/>
                     <DataGridTemplateColumn Header="AZIONE" Width="170" CellTemplate="{StaticResource VerificaEseguitaCellTemplate}"/>
                 </DataGrid.Columns>
             </DataGrid>
@@ -231,6 +318,7 @@
                     <DataGridTextColumn Header="TRENO" Binding="{Binding Treno}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}" CellStyle="{StaticResource VerificheCellaTrenoStyle}"/>
                     <DataGridTextColumn Header="LOCO" Binding="{Binding Loco}" Width="150" ElementStyle="{StaticResource CenteredBoldTextStyle}"/>
                     <DataGridTextColumn Header="Avaria segnalata da ING/SVI" Binding="{Binding Avaria}" Width="*" ElementStyle="{StaticResource CenteredBoldTextWrapStyle}"/>
+                    <DataGridTemplateColumn Header="TABULATO" Width="220" CellTemplate="{StaticResource TabulatoCellTemplate}"/>
                     <DataGridTemplateColumn Header="AZIONE" Width="170" CellTemplate="{StaticResource VerificaEseguitaCellTemplate}"/>
                 </DataGrid.Columns>
             </DataGrid>

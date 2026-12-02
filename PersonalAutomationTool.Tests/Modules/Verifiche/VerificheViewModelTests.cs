@@ -243,5 +243,27 @@ namespace PersonalAutomationTool.Tests.Modules.Verifiche
                 @"C:\Users\tecnico\Hitachi Group\SSB_SST - Interventi ETR500\Censimento ETR500\Verifiche ETR500",
                 risultato);
         }
+
+        /// <summary>Un database delle flotte finto: loco → treno (valori inventati).</summary>
+        private static string? Flotte(string loco) => loco switch
+        {
+            "161" or "861" => "61",
+            "162" => "62",
+            "870" => "70",
+            "171" => "71",
+            _ => null,
+        };
+
+        [Theory]
+        [InlineData("161", "61")]          // una loco sola, come prima
+        [InlineData("161/861", "61")]      // le due motrici dello stesso treno
+        [InlineData("161-861", "61")]
+        [InlineData(" 161 / 861 ", "61")]
+        [InlineData("162/870", null)]      // treni diversi: non si indovina
+        [InlineData("161/899", null)]      // una parte sconosciuta: non si indovina
+        [InlineData("899", null)]
+        [InlineData("", null)]
+        public void TrenoDaLoco_ParteDelleDueMotriciSoloSeConcordano(string loco, string? atteso) =>
+            Assert.Equal(atteso, VerificheViewModel.TrenoDaLoco(loco, Flotte));
     }
 }

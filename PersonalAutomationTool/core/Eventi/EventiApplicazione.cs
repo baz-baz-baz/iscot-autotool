@@ -20,11 +20,13 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <item><term><see cref="ConfigurazioneModificata"/></term>
     /// <description><c>MonitorConfigurazione</c> → DESTINATARI MAIL, VERIFICHE.</description></item>
     /// <item><term><see cref="TabulatoRealtimeImcAggiornato"/></term>
-    /// <description><c>MonitorRealtimeImc</c> → (aggancio pronto per il confronto con VERIFICHE).</description></item>
+    /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere).</description></item>
     /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>
     /// <description><c>MainWindow</c> → HOME (orologio), VERIFICHE.</description></item>
     /// <item><term><c>Modules.Verifiche.VerificheAggiornate</c></term>
     /// <description><c>VerificheViewModel</c> → <c>App</c> (notifica), PASSAGGIO CONSEGNE.</description></item>
+    /// <item><term><c>Modules.Verifiche.TreniConVerificheEntrati</c></term>
+    /// <description><c>VerificheViewModel</c> → <c>App</c> (notifica che apre VERIFICHE).</description></item>
     /// </list>
     /// </summary>
     public static class EventiApplicazione
