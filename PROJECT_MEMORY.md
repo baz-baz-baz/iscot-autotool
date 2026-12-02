@@ -6252,8 +6252,15 @@ pubblica senza credenziali:
 - asset con dimensione e digest identici al file locale;
 - download anonimo con la stessa impronta.
 
+✅ Verificato dopo, sul PC dell'utente (solo date, impronte e finestre del processo): **l'aggiornamento effettivo
+2.0.11 → 2.0.12**. L'utente ha riaperto l'app:
+- l'eseguibile nella radice del repository è stato sostituito sul posto, e mezzo secondo dopo è partita la nuova istanza;
+- la nuova istanza ha `ProductVersion` `2.0.12+f7e564a…` e la stessa sha256 dell'asset;
+- la cartella `updates` è vuota;
+- il tabulato è stato letto: una riga nuova nel registro, lettura riuscita uguale alla precedente a parte l'ora;
+- nessun `crash.log`, e il processo risponde.
+
 ⚠️ Non verificati:
-- l'aggiornamento effettivo 2.0.11 → 2.0.12 sul PC dell'utente (al prossimo avvio della sua app);
 - il clic fisico sulla nuova notifica;
 - un ingresso vero da un tabulato aggiornato in produzione.
 
