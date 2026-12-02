@@ -234,6 +234,14 @@ public partial class App : Application
         {
             if (evento.DaNotificare is { } variazioni) OnVariazioniVerifiche(finestraPrincipale, variazioni);
         }));
+
+        // Treni con verifiche aperte appena entrati in cantiere secondo il tabulato REALTIME IMC
+        // (§6.1-quinquagies-octies): stessa notifica cliccabile, stesso lampeggio in barra.
+        _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<TreniConVerificheEntrati>(evento =>
+        {
+            _trayIcon?.MostraNotifica(evento.Titolo, evento.Testo, contesto: evento);
+            finestraPrincipale.SegnalaInBarra();
+        }));
     }
 
     /// <summary>
@@ -258,6 +266,10 @@ public partial class App : Application
         if (contesto is VerificheVariazioni)
         {
             finestraPrincipale.ApriVerifiche().MostraVariazioni();
+        }
+        else if (contesto is TreniConVerificheEntrati)
+        {
+            finestraPrincipale.ApriVerifiche();
         }
 
         finestraPrincipale.MostraInPrimoPiano();

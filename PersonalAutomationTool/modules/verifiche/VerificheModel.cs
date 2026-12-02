@@ -1,4 +1,5 @@
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Modules.Verifiche
 {
@@ -67,6 +68,18 @@ namespace PersonalAutomationTool.Modules.Verifiche
 
         /// <summary>Vero per la "barra rossa" di una riga che non è più nel file.</summary>
         public bool IsRimossa => _statoVisivo == StatoVisivoVerifica.Rimossa;
+
+        private PresenzaTreno? _presenzaTabulato;
+        /// <summary>
+        /// Dove si trova oggi il treno secondo il tabulato REALTIME IMC (colonna TABULATO); <see langword="null"/>
+        /// finché il tabulato non è stato letto. Assegnata dal modulo a ogni nuovo tabulato e a ogni nuova lettura
+        /// dei file (<see cref="ConfrontoTabulatoVerifiche"/>).
+        /// </summary>
+        public PresenzaTreno? PresenzaTabulato
+        {
+            get => _presenzaTabulato;
+            set => SetProperty(ref _presenzaTabulato, value);
+        }
 
         /// <summary>
         /// Contatore che cambia a ogni nuova evidenziazione della riga. Chi ha avviato un'evidenziazione

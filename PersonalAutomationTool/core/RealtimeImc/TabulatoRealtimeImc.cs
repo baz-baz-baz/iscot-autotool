@@ -133,10 +133,38 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             return numero == 0 ? null : new MaterialeRotabile(flotta, numero);
         }
 
+        /// <summary>
+        /// Il treno di una riga del modulo VERIFICHE: <paramref name="flotta"/> è la sua chiave ("500", "700",
+        /// "1000"), <paramref name="treno"/> la colonna TRENO come la mostra il modulo. Nei fogli il numero è scritto
+        /// da solo ("13", "36"; per ETR1000 il modulo lo ricava dalla loco), a volte con la serie davanti
+        /// ("ETR700 13") o come nel tabulato ("700-013"). <see langword="null"/> se il testo non è un numero di
+        /// treno ("Y05", "ETR1000" non risolto dal database) o se la serie scritta non è quella della flotta.
+        /// </summary>
+        public static MaterialeRotabile? DaVerifica(string? flotta, string? treno)
+        {
+            if (string.IsNullOrWhiteSpace(flotta) || string.IsNullOrWhiteSpace(treno)) return null;
+            string chiave = flotta.Trim().TrimStart('0');
+
+            var materiale = Interpreta(treno);
+            if (materiale is not null) return materiale.Flotta == chiave ? materiale : null;
+
+            var corrispondenza = NumeroTreno().Match(treno.Trim());
+            if (!corrispondenza.Success) return null;
+
+            var serie = corrispondenza.Groups["flotta"];
+            if (serie.Success && serie.Value.TrimStart('0') != chiave) return null;
+
+            int numero = int.Parse(corrispondenza.Groups["numero"].Value, CultureInfo.InvariantCulture);
+            return numero == 0 || chiave.Length == 0 ? null : new MaterialeRotabile(chiave, numero);
+        }
+
         public override string ToString() => Nome;
 
         [GeneratedRegex(@"^(?:ETR\s*)?(?<flotta>\d{3,4})\s*[-–]\s*(?<numero>\d{1,3})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex CodiceMateriale();
+
+        [GeneratedRegex(@"^(?:ETR\s*(?<flotta>\d{3,4})\s+)?(?<numero>\d{1,3})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex NumeroTreno();
     }
 
     /// <summary>
@@ -232,6 +260,20 @@ namespace PersonalAutomationTool.Core.RealtimeImc
 
         /// <summary>Vero per le righe della tabella ingressi (compresi i tagli da servizio).</summary>
         public bool InIngresso => Sezione is SezioneTabulato.Ingressi or SezioneTabulato.TagliDaServizio;
+
+        /// <summary>
+        /// Il nome del treno con la flotta più precisa che la riga conosce: "ETR1000 I-F 84" se il colore lo dice,
+        /// altrimenti <see cref="MaterialeRotabile.Nome"/>. <see langword="null"/> senza materiale.
+        /// </summary>
+        public string? NomeTreno => Materiale is null ? null
+            : FlottaIndicata == FlottaTabulato.Etr1000IF ? $"{FlottaTabulato.Etr1000IF.Nome()} {Materiale.Numero}"
+            : Materiale.Nome;
+
+        /// <summary>L'orario reale della riga: IN REAL per gli ingressi, OUT REAL per le uscite.</summary>
+        public TimeOnly? OrarioReale => InIngresso ? IngressoReale : UscitaReale;
+
+        /// <summary>L'orario previsto della riga: IN PREV per gli ingressi, OUT per le uscite.</summary>
+        public TimeOnly? OrarioPrevisto => InIngresso ? IngressoPrevisto : UscitaPrevista;
 
         /// <summary>
         /// Orario del tabulato: <c>08:42</c>, <c>08.58</c>, <c>4:10</c>, <c>4.51</c>.

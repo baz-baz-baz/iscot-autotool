@@ -5808,7 +5808,7 @@ in background riceve la 2.0.10 solo dopo "Esci definitivamente" (o un riavvio) e
 **Richiesta.** Primi due passi della lettura automatica dei tabulati treni: trovare `REALTIME IMC AV Milano.pdf`
 nella cartella LOG & DUMP **dinamica** (§6.1-quinquagies-quater, punto 3) e leggerlo in tempo reale, con CPU a
 riposo ~0%, mettendo i treni nello stato centrale e su un evento tipizzato. Il confronto con le VERIFICHE è il passo
-successivo: qui resta solo l'aggancio.
+successivo: qui resta solo l'aggancio (fatto poi nello Sprint 49, §6.1-quinquagies-octies).
 
 > ⚠️ Il PDF reale è un documento aziendale e il repository è pubblico: **non** va nel repository, e nemmeno i suoi
 > valori (numeri di servizio, materiali, note). I test usano PDF generati con la stessa impaginazione e valori
@@ -5970,9 +5970,11 @@ rumore dell'host dei test), contro lo 0,4% del riferimento senza monitor.
 > assegnarlo solo se `false` lascia la risoluzione dei font spenta ("No appropriate font found for family name
 > 'Arial'").
 
-⚠️ Non verificati: il programma vero **con il tabulato nella cartella LOG & DUMP reale** (il pacchetto 2.0.11 è stato
-avviato, ma senza il PDF in quella cartella: §6.1-quinquagies-septies); da dove arriva il file in produzione
-(salvataggio da Outlook, copia, sincronizzazione). Un file salvato con un altro nome (es.
+✅ Verificato dopo la release: il programma vero **con il tabulato nella cartella LOG & DUMP reale**. La 2.0.11 avviata
+dall'utente l'ha letto all'avvio e ha scritto la sua riga in `REALTIME IMC AV Milano - letture.log`, con i conteggi
+uguali a quelli del parser sullo stesso file (§6.1-quinquagies-octies).
+
+⚠️ Non verificati: da dove arriva il file in produzione (salvataggio da Outlook, copia, sincronizzazione). Un file salvato con un altro nome (es.
 `REALTIME IMC AV Milano (1).pdf`, come fanno i browser quando il nome esiste già) **non** viene letto, per specifica:
 nome fisso.
 
@@ -6011,9 +6013,186 @@ Poi `git push origin main`, tag annotato `v2.0.11` su `5acfbab`, `gh release cre
 tentativo). Verificato dall'API pubblica senza credenziali: `draft: false`, `prerelease: false`, restituita da
 `/releases/latest`, asset con dimensione e digest identici al file locale, download anonimo con la stessa impronta.
 
-⚠️ Non verificati: il tabulato letto dal programma vero nella LOG & DUMP reale, PC senza runtime .NET, l'aggiornamento
-effettivo 2.0.10 → 2.0.11. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre in background
-riceve la 2.0.11 solo dopo "Esci definitivamente" (o un riavvio) e una nuova apertura.
+✅ Verificati dopo, sul PC dell'utente (senza toccare nulla, solo date e impronte):
+
+- **L'aggiornamento effettivo 2.0.10 → 2.0.11.** L'eseguibile 2.0.10 nella radice del repository, aperto dall'utente, si
+  è aggiornato da solo. In ordine:
+  - è stata creata la cartella `%LOCALAPPDATA%\PersonalAutomationTool\updates`;
+  - due secondi dopo, il file è stato sovrascritto sul posto (la data di creazione è ancora quella della 2.0.10);
+  - un secondo dopo è partita la nuova istanza, e lo script ha cancellato i file temporanei.
+
+  Il file ora ha `ProductVersion` `2.0.11+5acfbab…` e la stessa sha256 dell'asset pubblicato.
+- **Il tabulato letto da quella istanza nella LOG & DUMP reale** (§6.1-quinquagies-sexies).
+
+⚠️ Non verificati: PC senza runtime .NET. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre
+in background riceve la 2.0.11 solo dopo "Esci definitivamente" (o un riavvio) e una nuova apertura.
+
+### 6.1-quinquagies-octies Sprint 49 — Confronto tabulato REALTIME IMC ↔ VERIFICHE: colonna TABULATO e notifica all'ingresso ⭐⭐
+
+**Richiesta.** "Passiamo al confronto con le VERIFICHE", cioè il passo 3 del tabulato (§6.1-quinquagies-sexies).
+L'utente ha scelto fra le opzioni proposte:
+
+- **una colonna in VERIFICHE**: per ogni verifica, dove si trova oggi il suo treno secondo il tabulato; nel riassunto
+  in evidenza i treni in cantiere o in arrivo;
+- **una notifica di Windows all'ingresso** di un treno con verifiche aperte (orario reale scritto o riga diventata
+  grigia), una volta per ingresso.
+
+#### File
+
+| File | Ruolo |
+|---|---|
+| `core/RealtimeImc/PresenzaTreno.cs` (nuovo) | `StatoPresenza` e `PresenzaTreno`: lo stato di un treno dalle sue righe, con titolo, dettaglio e descrizione pronti da mostrare. Senza WPF. |
+| `core/RealtimeImc/TabulatoRealtimeImc.cs` | `MaterialeRotabile.DaVerifica`; per le righe `NomeTreno`, `OrarioPrevisto`, `OrarioReale`. |
+| `modules/verifiche/ConfrontoTabulatoVerifiche.cs` (nuovo) | Il confronto, senza stato: presenza di ogni verifica, ingressi da segnalare, riga del tabulato. Gli eventi `TreniConVerificheEntrati` e `IngressoTrenoConVerifiche`. |
+| `modules/verifiche/VerificheModel.cs` | `PresenzaTabulato`. |
+| `modules/verifiche/VerificheViewModel.cs` | Riceve i tabulati, aggiorna la colonna, pubblica gli ingressi; `TrenoDaLoco`. |
+| `modules/verifiche/VerificheView.xaml` | Colonna TABULATO nelle tre tabelle, etichetta nel riassunto, riga del tabulato. |
+| `main/App.xaml.cs` | Notifica di sistema per `TreniConVerificheEntrati`: il clic apre VERIFICHE. |
+
+#### Quale treno è quello della verifica
+
+`MaterialeRotabile.DaVerifica(flotta, treno)` prende la flotta dalla tabella della verifica ("500", "700", "1000") e il
+treno dalla colonna TRENO.
+
+- **Accettati:**
+  - il numero da solo ("13", " 013 ");
+  - con la serie ("ETR700 13", "ETR 700 13");
+  - come nel tabulato ("700-013", "ETR1000-84").
+- **`null`, cioè cella "treno non riconosciuto":**
+  - testi che non sono un numero (treni speciali con lettere, "ETR1000" non risolto, testo vuoto);
+  - lo zero;
+  - una serie diversa dalla flotta della tabella.
+
+  Mai un confronto indovinato.
+- **ETR1000 e ETR1000 I-F** hanno la stessa chiave "1000", perché il tabulato li distingue solo per colore. Il nome
+  "ETR1000 I-F" compare quando il colore della riga lo dice.
+
+**Loco doppie.** Per la flotta 1000 il numero del treno viene da `flotte` tramite la loco (`BuildModel`).
+- **Problema:** nei fogli reali la colonna LOCO può nominare le due motrici dello stesso treno ("1NN/8NN", "1NN-8NN"),
+  che nel database sono due righe. Così la ricerca della loco intera falliva e la verifica restava "ETR1000", non
+  confrontabile.
+- **Fix:** `TrenoDaLoco` prova prima la loco intera, poi le parti (separatori `/`, `-`, `,`, spazio). Il risultato vale
+  solo se **tutte** le parti portano allo **stesso** treno.
+- **Effetto visibile anche fuori dal confronto:** nella colonna TRENO compare il numero invece di "ETR1000".
+
+#### Gli stati
+
+Le righe del treno (ingressi, tagli da servizio, uscite, ulteriori uscite) si ordinano per orario **nella giornata del
+tabulato**. In fondo al foglio ci sono gli ingressi dopo la mezzanotte, quindi gli orari prima delle 03:00
+(`OraInizioGiornata`) vengono dopo quelli della sera.
+
+| Stato | Quando | Dettaglio |
+|---|---|---|
+| IN ARRIVO (blu) | la prima riga aperta è un ingresso | previsto HH:mm · BIN · uscito HH:mm (se è uscito prima) |
+| IN CANTIERE (verde) | la prima riga aperta è un'uscita; oppure nessuna aperta e l'ultima chiusa con orario è un ingresso | entrato HH:mm · esce HH:mm · BIN |
+| USCITO (grigio) | nessuna riga aperta e l'ultima chiusa con orario è un'uscita | alle HH:mm · per DEST |
+| RIGA CHIUSA (marrone chiaro) | righe tutte grigie senza orario, o una grigia senza orario di tipo diverso dall'ultima con orario | senza orario |
+| — | il treno non è nel tabulato | "non nel tabulato", testo grigio senza etichetta |
+| — | `DaVerifica` restituisce `null` | "treno non riconosciuto", testo grigio senza etichetta |
+
+- **Aperta** vuol dire `Conclusa != true`: il grigio chiude una riga anche senza orario reale (§6.1-quinquagies-sexies).
+- **Perché esiste RIGA CHIUSA:** il grigio dice soltanto "fatto", non se il treno è entrato, ha girato il servizio o è
+  uscito. Meglio dirlo che indovinare.
+- **Il suggerimento della cella** (60 s) elenca tutte le righe del treno: tipo, servizio, previsto, entrato o uscito (o
+  "chiusa senza orario"), PDM, BIN, VIS, destinazione, note.
+
+#### La notifica all'ingresso
+
+`IngressiDaSegnalare(precedente, nuovo, verifiche)` restituisce le righe di ingresso **aperte nel tabulato precedente e
+chiuse nel nuovo** (orario reale scritto o riga ingrigita), solo per treni con almeno una verifica non rimossa.
+
+- **Solo passaggi visti.**
+  - Il primo tabulato della sessione fa da riferimento e non notifica nulla. Così all'avvio, o con un tabulato di un
+    altro giorno, non arriva una raffica per treni entrati ore prima.
+  - Una riga già chiusa quando compare per la prima volta non conta.
+- **Come si riconosce una riga fra due tabulati (`ChiaveIngresso`):** sezione, servizio e ingresso previsto, che non
+  cambiano quando il treno entra; il materiale invece può essere scritto solo all'arrivo. Se manca il servizio si usa il
+  materiale.
+- **Una volta per ingresso.**
+  - Ogni ingresso segnalato entra in un insieme della sessione, con la chiave `data del file|ChiaveIngresso`.
+  - La data serve con l'app sempre aperta: il servizio si ripete ogni giorno con lo stesso numero e lo stesso orario,
+    e l'ingresso di domani va segnalato di nuovo.
+  - Prima ancora, lo stesso tabulato ricevuto due volte (stessa impronta) è ignorato.
+- **Più treni nello stesso tabulato** danno una notifica sola: "N treni con verifiche entrati in cantiere", con una riga
+  per treno.
+- **Con un treno solo:**
+  - titolo "ETR700 31 con verifiche è entrato in cantiere";
+  - testo "ETR700 31 · entrato alle 10:41 · BIN FAP 2 · 2 verifiche aperte";
+  - se la riga è stata ingrigita senza orario, "ingresso chiuso senza orario (entrato o servizio girato)".
+
+  Titolo e testo sono troncati ai limiti di Windows (63/255).
+- **Clic sulla notifica:** apre VERIFICHE, come le notifiche delle variazioni (§6.1-quadragies-novies); in più lampeggia
+  il pulsante nella barra.
+
+#### Interfaccia
+
+- **Colonna TABULATO**, prima di AZIONE nelle tre tabelle.
+  - È vuota finché il tabulato non è letto, e per le righe rimosse.
+  - Usa etichette piene, mai lo sfondo della riga, che resta alle evidenziazioni verde e rossa delle variazioni.
+- **Riassunto dei treni:** accanto al numero, un'etichetta solo per IN CANTIERE e IN ARRIVO (gli stati su cui si può
+  agire oggi), con il dettaglio come suggerimento.
+- **Riga sopra il riassunto:** "Tabulato REALTIME IMC del dd/MM alle HH:mm (letto alle HH:mm)".
+  - In arancio se il tabulato non è di oggi: "…: non è di oggi, gli stati potrebbero non essere aggiornati.".
+  - Prima del primo tabulato spiega dove metterlo.
+  - Si ricalcola a ogni tabulato e a ogni ritorno alla finestra: nessun timer.
+
+#### Scelte da non rompere
+
+- **Nel costruttore, prima la sottoscrizione e poi `StatoRealtimeImc.Ultimo`.** Così un tabulato pubblicato nel mezzo
+  non va perso; lo stesso ricevuto due volte viene scartato per impronta.
+- **La colonna si ricalcola nello stesso passaggio sul thread UI** in cui `ApplicaLetture` applica le righe nuove (anche
+  un ETR1000 appena risolto dal database). Così una riga nuova non compare mai senza stato.
+- **Il modulo fermato (`_fermato`)** ignora i tabulati.
+- **VERIFICHE non legge il PDF:** usa il tabulato già analizzato dal monitor.
+- **Il confronto non scrive nulla**, né nei file VERIFICHE né nella cartella LOG & DUMP.
+
+#### Test
+
+**1125** (erano 1066).
+
+- **`PresenzaTrenoTests`:**
+  - ogni stato;
+  - l'ordine dopo la mezzanotte;
+  - righe grigie senza orario, anche di tipo diverso dall'ultima con orario;
+  - sfondi non leggibili;
+  - nome I-F, descrizione, `NomeTreno`;
+  - `DaVerifica`: forme accettate e rifiutate.
+- **`ConfrontoTabulatoVerificheTests`:**
+  - presenza per flotta (lo stesso numero in tre flotte), treno non riconosciuto, nessun tabulato;
+  - ingressi: aperto→chiuso con orario e grigio; materiale scritto solo all'arrivo; già chiuso prima; riga già chiusa
+    alla prima comparsa; uscita; treno senza verifiche;
+  - stessa chiave per orario e grigio;
+  - stesso servizio il giorno dopo, di nuovo segnalato;
+  - I-F, limiti della notifica, riga del tabulato oggi e non di oggi.
+- **`VerificheViewModelTests`:** `TrenoDaLoco` con un database finto (loco singola, coppia con `/` e `-`, spazi, treni
+  diversi, parte sconosciuta).
+
+Tutti i valori sono inventati e confrontati con quelli reali, sia del tabulato sia delle VERIFICHE.
+
+**Mutazioni:**
+- `OraInizioGiornata = 0` → 1 test rosso;
+- senza il controllo "aperta prima" → 2 rossi;
+- senza la data nella chiave → 1 rosso.
+
+**Prova con i dati reali, solo in locale.** Un programma di prova fuori dal repository, con una **copia** della cartella
+dati in una cartella temporanea e il tabulato del giorno letto in sola lettura; mai la cartella dati reale né la
+LOG & DUMP. Ha disegnato `VerificheView` in un'immagine con il tabulato reale. Risultati:
+- stati coerenti con il PDF;
+- i treni ETR1000 risolti, compresa la riga con la loco doppia (prima restava "ETR1000");
+- le verifiche con treno a lettere o vuoto mostrano "treno non riconosciuto".
+
+Poi un ingresso simulato (tabulato modificato in memoria, pubblicato tre volte):
+- **una** notifica;
+- la colonna passata a IN CANTIERE;
+- nessun `crash.log`.
+
+⚠️ Non verificati:
+- il clic fisico sulla nuova notifica nell'app vera;
+- un ingresso vero, da un tabulato aggiornato in produzione;
+- il cambio di giorno con l'app sempre aperta su tabulati veri (coperto solo con tabulati sintetici).
+
+Le verifiche con TRENO a lettere (treni speciali) o vuoto non si confrontano. Se vanno associate in altro modo (es. dalla
+loco), serve una regola dall'utente.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
