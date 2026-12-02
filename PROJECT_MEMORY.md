@@ -5803,6 +5803,178 @@ tentativo). Verificato dall'API pubblica senza credenziali: `draft: false`, `pre
 spostamento della cartella sui dati reali. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre
 in background riceve la 2.0.10 solo dopo "Esci definitivamente" (o un riavvio) e una nuova apertura.
 
+### 6.1-quinquagies-sexies Sprint 48 — Tabulato REALTIME IMC: sorveglianza e lettura (passi 1 e 2)
+
+**Richiesta.** Primi due passi della lettura automatica dei tabulati treni: trovare `REALTIME IMC AV Milano.pdf`
+nella cartella LOG & DUMP **dinamica** (§6.1-quinquagies-quater, punto 3) e leggerlo in tempo reale, con CPU a
+riposo ~0%, mettendo i treni nello stato centrale e su un evento tipizzato. Il confronto con le VERIFICHE è il passo
+successivo: qui resta solo l'aggancio.
+
+> ⚠️ Il PDF reale è un documento aziendale e il repository è pubblico: **non** va nel repository, e nemmeno i suoi
+> valori (numeri di servizio, materiali, note). I test usano PDF generati con la stessa impaginazione e valori
+> inventati. Prima di chiudere, uno script ha confrontato tutti i codici del file reale con i file nuovi e
+> modificati: le poche coincidenze (esempi nei commenti, dati di teoria) sono state sostituite.
+
+#### Struttura del PDF (esportazione di un foglio Excel)
+
+Una pagina orizzontale (841,68 × 595,2 pt). A sinistra lo **schema dei binari** (codici di treno senza la flotta,
+etichette ruotate): **non** viene letto. Al centro **due tabelle affiancate**, con intestazioni su una o due righe
+alla stessa altezza e una griglia di linee verticali:
+
+| Tabella | Colonne | Stato |
+|---|---|---|
+| Ingressi | SERV, ETR, IN PREV, IN REAL, VIS, BIN, NOTE | `IN REAL` scritto → `Arrivato`, altrimenti `InArrivo` |
+| Uscite | SERV, ETR, PDM, OUT, OUT REAL, C.LE, BIN, PER, NOTE | `OUT REAL` scritto → `Uscito`, altrimenti `InUscita` |
+
+Dentro le tabelle: fasce a tutta larghezza (`TAGLI DA SERVIZIO` negli ingressi, `ULTERIORI USCITE` nelle uscite)
+che aprono una sezione; righe segnaposto di soli trattini (saltate); righe informative a celle unite, che diventano
+**annotazioni** (testo letto sull'intera riga, parti separate da " · "). Orari come `08:42`, `08.58`, `4:10`;
+materiali come `700-0NN`, normalizzati in `MaterialeRotabile("700", NN)` con `Nome` = `ETR700 NN`: `Flotta` è la stessa
+chiave del modulo VERIFICHE, `Nome` è come le cartelle madri di LOG & DUMP chiamano il treno.
+
+**I colori dicono ciò che il testo non dice.** Ogni riga ha uno sfondo (rettangolo pieno disegnato prima del testo),
+riportato tale e quale in `RigaTabulatoRealtimeImc.Sfondo`; il testo non nero di una cella in `TestoColorato` (alcuni
+orari PDM sono in **rosso**).
+
+**La flotta dal colore — convenzione confermata dall'utente** (`FlottaTabulato`, `RigaTabulatoRealtimeImc.FlottaIndicata`):
+
+| Sfondo | Flotta | `Chiave()` (VERIFICHE) | `Nome()` (`flotte.tipo`) |
+|---|---|---|---|
+| bianco / nessuno | `Etr500` | "500" | ETR500 |
+| verde `#CCFF99` | `Etr700` | "700" | ETR700 |
+| blu `#9BC2E6` | `Etr1000` | "1000" | ETR1000 |
+| rosso `#FF9999` | `Etr1000IF` | "1000" | ETR1000 I-F |
+
+Serve a due cose che il testo non dà: distinguere l'**ETR1000 I-F** (il codice `1000-NNN` è lo stesso) e dare la
+flotta prevista alle righe **senza materiale**. Regole:
+- **Colori esatti**, nessuna somiglianza: un verde diverso, il grigio, l'arancio → `null`. Meglio nessuna flotta che
+  una sbagliata.
+- **Vale il testo**: se il colore contraddice il materiale scritto (riga lasciata bianca con un `700-…`) → `null`.
+  Quindi `FlottaIndicata` non contraddice mai `Materiale`; la chiave per VERIFICHE resta
+  `Materiale?.Flotta ?? FlottaIndicata?.Chiave()`.
+- **Il bianco vale ETR500 solo se nella pagina c'è almeno un riempimento** (le intestazioni sono grigie): un PDF
+  stampato senza sfondi renderebbe "bianche" tutte le righe.
+
+**Il grigio `#D9D9D9` è la riga conclusa — confermato dall'utente** (`RigaTabulatoRealtimeImc.Conclusa`): il treno è
+entrato in cantiere, **ha girato il servizio** o è già uscito; il foglio non dice quale dei tre. Testo non in
+grassetto; il grigio **copre** il colore della flotta (resta quella del materiale). Per questo `Stato` (solo dagli
+orari) e `Conclusa` sono due cose diverse: una riga grigia può avere l'orario reale vuoto (servizio girato, orario non
+scritto, `↔` nel binario) e restare `InArrivo`/`InUscita`. `Conclusa` = grigia **oppure** con l'orario reale scritto
+(una riga non ancora ingrigita); `false` per le altre; `null` solo se dal PDF gli sfondi non si leggono e manca
+l'orario reale. **Per il confronto con le VERIFICHE, "ancora atteso" è `Conclusa == false`, non lo `Stato`.**
+
+Sul secondo file reale: ogni riga non grigia ha la flotta che il suo materiale conferma, nessuna contraddizione, la
+riga rossa è un ETR1000 I-F; ogni riga con l'orario reale è grigia, e alcune righe grigie senza orario reale
+risultano concluse. **Ancora senza significato**: l'arancio `#F8CBAD` (una sola riga, senza materiale). Attenzione
+anche agli orari dopo la mezzanotte (`00:30` in fondo agli ingressi): `TimeOnly` non ha la data.
+
+#### File (`core/RealtimeImc/`)
+
+| File | Ruolo |
+|---|---|
+| `TabulatoRealtimeImc.cs` | Modello: `TabulatoRealtimeImc` (nome file, impronta, data del file, `LettoAlle`, righe, annotazioni; `Ingressi`, `Uscite`, `Materiali`, `RighePer`), `RigaTabulatoRealtimeImc` (campi tipizzati + `Celle` grezze, `Sfondo`, `FlottaIndicata`, `Conclusa`, `TestoColorato`), `MaterialeRotabile`, `FlottaTabulato` (+ `Chiave()`, `Nome()`), `SezioneTabulato`, `StatoMovimento` |
+| `ParserTabulatoRealtimeImc.cs` | PdfPig: lettere con la linea di base, linee verticali della griglia, ricostruzione per coordinate. `TabulatoNonRiconosciutoException` se mancano le intestazioni |
+| `MonitorRealtimeImc.cs` | Il watcher, il debounce, la lettura con riprove, l'impronta, lo stato e l'evento |
+| `StatoRealtimeImc.cs` | Lo stato centrale: `StatoRealtimeImc.Predefinito.Ultimo` |
+| `RegistroLettureRealtimeImc.cs` | Una riga per lettura in `LOG & DUMP\REALTIME IMC AV Milano - letture.log` (ruotato oltre 256 KB in `… - letture.old.log`) |
+
+Più: evento `TabulatoRealtimeImcAggiornato(Tabulato)` in `EventiApplicazione.cs`; avvio in `App` (in background, dopo
+i monitor di database e configurazione) e arresto in `OnExit`; sospensione e ripresa nelle operazioni predefinite di
+`MigrazioneCartellaLogDump`. Nuovo pacchetto **PdfPig 0.1.16** (PDFsharp scrive PDF ma non ne estrae il testo).
+
+#### Aggancio alla cartella LOG & DUMP dinamica
+
+- La cartella **non** è mai scritta nel codice: a ogni avvio o ripresa il monitor chiede
+  `LogDumpPathManager.Corrente.GetLogDumpDirectory()`. Il nome del file è fisso e confrontato senza distinzione
+  maiuscole/minuscole.
+- `CartellaLogDumpCambiata` → `Riprendi()`: chiude il watcher sulla vecchia cartella, lo apre sulla nuova e controlla
+  **subito** se il file c'è già (senza aspettare eventi). Sulla stessa cartella non riapre nulla.
+- Durante lo spostamento, `FermaSorveglianza` sospende il monitor insieme ad `AppWatcher` (un watcher aperto
+  impedirebbe di eliminare la vecchia cartella) e `AvviaSorveglianza` lo riprende. L'impronta resta in memoria:
+  il tabulato copiato nella nuova cartella **non** viene ripubblicato.
+
+#### Lettura
+
+- **Zero polling**: un `FileSystemWatcher` filtrato sul nome (Created, Changed, Renamed; il nome nuovo delle rinomine
+  è ricontrollato). Nessun ciclo né timer periodico: l'unico timer è il debounce (600 ms), armato solo da un evento.
+  `Error` del watcher (buffer esaurito, cartella sparita) → si riapre e si rilegge.
+- Copia in memoria con `FileShare.ReadWrite | Delete` (`LetturaFileCondivisa`), fino a 5 tentativi a 300 ms con
+  `Task.Delay` (nessun thread bloccato): file agganciato da chi lo scrive, assente fra due rinomine, PDF troncato.
+- **SHA-256** dei byte: uguale all'ultimo letto → `Invariato`, nessun evento. Un PDF valido ma senza tabelle si
+  rilegge una volta (potrebbe essere a metà scrittura); se i byte non cambiano, è segnalato **una volta** per contenuto
+  (anomalia + riga nel registro) e resta valido l'ultimo tabulato buono.
+- **Copia lenta ≠ errore** (esito `InScrittura`): se il file è cambiato fra un tentativo e l'altro (impronta, oppure
+  dimensione e data quando è bloccato), allo scadere dei tentativi non si scrive nulla, né nel registro né nel log
+  degli errori. Ogni modifica ha già riarmato il debounce, quindi la lettura riparte da sola a file fermo. Solo un file
+  **fermo** e illeggibile diventa `Fallito`. Trovato collaudando il PDF reale: una copia a pezzi con pause di 1 s
+  lasciava un "NON LETTO: PDF danneggiato" e un'anomalia, anche se il file poi arrivava intero.
+- Il PDF **non** viene mai spostato né cancellato. Le letture sono serializzate (semaforo).
+- Il registro sta nella radice di LOG & DUMP e si scrive **solo in coda**: `AppWatcher` guarda nomi di file e cartelle,
+  quindi HOME, CARTELLE ed EXCEL si ricaricano solo alla creazione e alla rotazione del registro, non a ogni lettura.
+  HOME, PDF e CARTELLE elencano solo le cartelle della radice, EXCEL solo i "Report Interventi": né il PDF né il
+  registro compaiono nelle viste; e quando il tabulato viene sostituito per rinomina, la HOME si ricarica
+  mantenendo selezione ed espansioni.
+- **Il registro è scritto per chi lo apre**, in UTF-8 con BOM (il Blocco note dei Windows meno recenti mostrerebbe
+  "Â·" al posto di "·"). Lettura: `… · REALTIME IMC AV Milano.pdf del 02/12 08:15:00 · 12 ingressi (5 arrivati),
+  10 uscite (4 usciti) · 18 treni · impronta 3F2A9C01B7D4` (valori inventati). Errore: `… · NON LETTO: <motivo in
+  parole semplici>. Resta valido il tabulato letto il 02/12 alle 08:15:02.` I motivi (`RegistroLettureRealtimeImc.Motivo`):
+  file bloccato da un altro programma, accesso negato, PDF danneggiato o incompleto, file sparito, altro documento o
+  impaginazione cambiata. Mai il messaggio tecnico (quello di PdfPig è in inglese): va nel log degli errori.
+
+#### Aggancio per le VERIFICHE (passo successivo)
+
+`EventBus.Predefinito.Sottoscrivi<TabulatoRealtimeImcAggiornato>(…, Consegna.ThreadUi)` per reagire a ogni nuova
+versione, `StatoRealtimeImc.Predefinito.Ultimo` per leggere l'ultima all'apertura di una vista; per treno,
+`tabulato.RighePer(new MaterialeRotabile("700", NN))`. La flotta di una riga: `Materiale?.Flotta ??
+FlottaIndicata?.Chiave()`; un ETR1000 I-F ha `FlottaIndicata == FlottaTabulato.Etr1000IF` (per VERIFICHE resta "1000").
+Un treno ancora atteso: `Conclusa == false` (non `Stato`: un servizio girato resta `InArrivo` ma è grigio).
+
+#### Scelte da non rompere
+
+- **Una tabella finisce al SERV successivo sulla stessa riga delle intestazioni**, non al SERV successivo della
+  pagina: un "serv." in una nota ha la stessa chiave e taglierebbe via la colonna NOTE (test per mutazione).
+- **Le parole delle intestazioni si spezzano anche sui bordi della griglia**: con un corpo appena più grande
+  "PREV" e "REAL" si toccano, diventano una parola sola e l'intera tabella degli ingressi sparisce. Solo per le
+  intestazioni: il testo delle celle unite attraversa i bordi di proposito.
+- Confini delle colonne dalle **linee della griglia** (le note sono allineate a sinistra: il punto medio fra le
+  intestazioni ne taglierebbe le prime lettere); senza griglia, punti medi.
+- Il monitor non scrive nulla nella cartella mentre è sospeso; una lettura interrotta dalla sospensione non memorizza
+  l'impronta, così alla ripresa il file si rilegge da capo.
+
+#### Test
+
+**1066** (erano 986). `TabulatoPdfFinto` genera con PDFsharp un tabulato con le coordinate, la griglia e i corpi del
+file reale (intestazioni 4,8 pt, dati 4,5 pt), sfondi e testo colorato, e valori inventati. Parser: campi, stati,
+fasce, annotazioni a celle unite, testo fuori dalle tabelle, note a sinistra, fallback senza griglia, intestazioni a
+contatto, "SERV" nei dati, colori, flotta dal colore (i quattro colori, riga senza materiale, grigio/arancio/verde
+simile → nessuna flotta, colore che contraddice il materiale, PDF senza sfondi), riga grigia conclusa anche senza
+orario reale, PDF di altro formato, PDF troncato,
+teorie su materiali e orari. Monitor, con watcher
+reali su cartelle temporanee: file presente all'avvio, creato dopo, riscritto identico, raffica di scritture (un solo
+evento), maiuscole diverse, file estranei e sottocartelle ignorati, sostituzione per rinomina, file agganciato in
+esclusiva (riprovato, oppure `Fallito` con il motivo nel registro), aperto in un visualizzatore, PDF a metà scrittura,
+copia lenta oltre i tentativi (nessun errore), PDF troncato e fermo (segnalato), formato sbagliato, cambio di cartella,
+sospensione, cartella non disponibile, `Dispose`. Registro: formato, singolari, motivi (anche con un vero errore di
+condivisione di Windows), BOM solo alla creazione, rotazione, scrittura con il file aperto in un editor. Integrazione
+con lo spostamento reale di LOG & DUMP (`MonitorRealtimeImcMigrazioneTests`, collezione "Stato globale LOG & DUMP").
+
+**Collaudo sul PDF reale** (un secondo tabulato, con un test temporaneo poi cancellato e una cartella di prova, mai la
+LOG & DUMP reale): tutte le righe, l'annotazione e i colori confrontati con il rendering della pagina; lettura in
+55–60 ms (27 ms nel pacchetto single-file con ReadyToRun, provato con una console pubblicata con le stesse opzioni);
+monitor con i tempi di produzione: avvio con il file presente → letto in ~0,5 s; riscritto identico → nulla;
+sostituito per rinomina → letto in ~0,7 s; copia a pezzi con pause di 1 s → un solo evento a file completo, registro
+pulito; aperto in un visualizzatore → letto. **CPU a riposo misurata**: 16 ms di CPU in 10 s su 12 core (0,01%, il
+rumore dell'host dei test), contro lo 0,4% del riferimento senza monitor.
+
+> ⚠️ PDFsharp nei test: `GlobalFontSettings.UseWindowsFontsUnderWindows = true` va **assegnato** sempre. Leggerlo e
+> assegnarlo solo se `false` lascia la risoluzione dei font spenta ("No appropriate font found for family name
+> 'Arial'").
+
+⚠️ Non verificati: il programma vero, che scriverebbe il registro nella cartella LOG & DUMP reale; da dove arriva il
+file in produzione (salvataggio da Outlook, copia, sincronizzazione). Un file salvato con un altro nome (es.
+`REALTIME IMC AV Milano (1).pdf`, come fanno i browser quando il nome esiste già) **non** viene letto, per specifica:
+nome fisso.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
