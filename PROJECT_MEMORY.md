@@ -5970,10 +5970,50 @@ rumore dell'host dei test), contro lo 0,4% del riferimento senza monitor.
 > assegnarlo solo se `false` lascia la risoluzione dei font spenta ("No appropriate font found for family name
 > 'Arial'").
 
-⚠️ Non verificati: il programma vero, che scriverebbe il registro nella cartella LOG & DUMP reale; da dove arriva il
-file in produzione (salvataggio da Outlook, copia, sincronizzazione). Un file salvato con un altro nome (es.
+⚠️ Non verificati: il programma vero **con il tabulato nella cartella LOG & DUMP reale** (il pacchetto 2.0.11 è stato
+avviato, ma senza il PDF in quella cartella: §6.1-quinquagies-septies); da dove arriva il file in produzione
+(salvataggio da Outlook, copia, sincronizzazione). Un file salvato con un altro nome (es.
 `REALTIME IMC AV Milano (1).pdf`, come fanno i browser quando il nome esiste già) **non** viene letto, per specifica:
 nome fisso.
+
+### 6.1-quinquagies-septies Release di produzione 2.0.11: tabulato REALTIME IMC
+
+**Richiesta.** "commit e pubblica": distribuire lo Sprint 48 (§6.1-quinquagies-sexies). Commit `53f1589` (codice, test
+e questo file) e `5acfbab` (`Update 2.0.11`, solo `<Version>`).
+
+**Prima del commit**, repository pubblico: nei file del commit nessun indirizzo IP, credenziale, percorso locale;
+nessuno degli 85 numeri di servizio e codici materiale del tabulato reale (cercati anche nella forma senza zeri, es.
+`1000-NN`), né la sua impronta, né il PDF. Esclusi dal commit, come sempre, l'eseguibile della 2.0.10 nella radice e
+`train_software.db-shm`/`-wal`.
+
+**Procedura** come §6.1-quinquagies-quinquies: `<Version>` a **2.0.11**, `dotnet clean` + `dotnet test` →
+**1066/1066**, commit, **poi** `dotnet publish` (`ProductVersion` `2.0.11+5acfbab…` = commit taggato), `.pdb` rimosso.
+`PersonalAutomationTool.exe`, **98 699 130 byte** (+4,2 MB per PdfPig), sha256
+`128f2ad1c13ae899254f014baeabb6b7f9effff58c4036d3e015e26b192e79e1`.
+
+**Prova del pacchetto definitivo** (copia con un altro nome, quindi senza controllo aggiornamenti; chiusa con
+`Stop-Process` dopo la misura), con il confronto con la 2.0.10 rilasciata nelle stesse condizioni:
+
+| | 2.0.10 | 2.0.11 |
+|---|---|---|
+| Finestra principale | 3,9 s | 1,4–4,1 s |
+| CPU in 20 s, finestra aperta, 30 s dopo l'avvio | 422 ms | 266 ms |
+| Memoria | 191 MB | 186–202 MB |
+
+Nessuna regressione: i 16 ms di §6.1-quinquagies-semel erano con l'app **nascosta**, qui la finestra è visibile.
+`crash.log` invariato; `Desktop\LOG & DUMP` (senza il tabulato) e la cartella dati **identiche** prima e dopo
+(impronte di tutti i file). Nessun processo rimasto.
+
+> La prima prova dell'eseguibile è stata bloccata dal controllo dei permessi (avvio e chiusura forzata di un programma
+> sul PC dell'utente): fermata la release prima del push, eseguita dopo il consenso esplicito dell'utente.
+
+Poi `git push origin main`, tag annotato `v2.0.11` su `5acfbab`, `gh release create --verify-tag` (riuscito al primo
+tentativo). Verificato dall'API pubblica senza credenziali: `draft: false`, `prerelease: false`, restituita da
+`/releases/latest`, asset con dimensione e digest identici al file locale, download anonimo con la stessa impronta.
+
+⚠️ Non verificati: il tabulato letto dal programma vero nella LOG & DUMP reale, PC senza runtime .NET, l'aggiornamento
+effettivo 2.0.10 → 2.0.11. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre in background
+riceve la 2.0.11 solo dopo "Esci definitivamente" (o un riavvio) e una nuova apertura.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
