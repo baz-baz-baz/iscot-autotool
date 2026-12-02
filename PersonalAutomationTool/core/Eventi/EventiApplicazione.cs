@@ -1,3 +1,5 @@
+using PersonalAutomationTool.Core.RealtimeImc;
+
 namespace PersonalAutomationTool.Core.Eventi
 {
     /// <summary>
@@ -17,6 +19,8 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <description><c>FlotteCache</c> → HOME, CARTELLE, PDF, EXCEL, VERIFICHE.</description></item>
     /// <item><term><see cref="ConfigurazioneModificata"/></term>
     /// <description><c>MonitorConfigurazione</c> → DESTINATARI MAIL, VERIFICHE.</description></item>
+    /// <item><term><see cref="TabulatoRealtimeImcAggiornato"/></term>
+    /// <description><c>MonitorRealtimeImc</c> → (aggancio pronto per il confronto con VERIFICHE).</description></item>
     /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>
     /// <description><c>MainWindow</c> → HOME (orologio), VERIFICHE.</description></item>
     /// <item><term><c>Modules.Verifiche.VerificheAggiornate</c></term>
@@ -61,6 +65,13 @@ namespace PersonalAutomationTool.Core.Eventi
     /// </summary>
     /// <param name="NomeFile">Nome del file, es. <c>destinatari.json</c>.</param>
     public sealed record ConfigurazioneModificata(string NomeFile);
+
+    /// <summary>
+    /// È stata letta una nuova versione di <c>LOG &amp; DUMP\REALTIME IMC AV Milano.pdf</c>. Pubblicato solo
+    /// se il contenuto è cambiato (impronta SHA-256 diversa dall'ultima letta), da un thread del pool.
+    /// Lo stesso tabulato è in <see cref="StatoRealtimeImc.Ultimo"/> per chi si collega più tardi.
+    /// </summary>
+    public sealed record TabulatoRealtimeImcAggiornato(TabulatoRealtimeImc Tabulato);
 
     /// <summary>
     /// La finestra principale è diventata visibile all'utente (<paramref name="InVista"/> vero) oppure è

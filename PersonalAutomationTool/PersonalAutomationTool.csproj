@@ -87,6 +87,12 @@
     <PackageReference Include="FluentFTP" Version="55.1.0" />
     <PackageReference Include="MaterialDesignThemes" Version="4.9.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
+    <!--
+      Lettura del testo del tabulato "REALTIME IMC AV Milano.pdf" con la posizione di ogni carattere
+      (core/RealtimeImc). PDFsharp scrive PDF ma non ne estrae il testo; PdfPig è .NET puro, senza
+      librerie native, quindi non cambia nulla nella pubblicazione single-file.
+    -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="PDFsharp" Version="6.2.4" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
     <PackageReference Include="SSH.NET" Version="2026.0.1" />

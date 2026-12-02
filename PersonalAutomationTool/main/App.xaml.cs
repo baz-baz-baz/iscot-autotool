@@ -170,8 +170,8 @@ public partial class App : Application
 
         // Sorgenti di variazione (§6.1-quinquagies di PROJECT_MEMORY.md), tutte prima di MainWindow: HOME ed
         // EXCEL si sottoscrivono già nei loro costruttori. FlotteCache ascolta il database e annuncia le
-        // variazioni della tabella flotte; i due monitor sorvegliano database e configurazione. Il loro
-        // avvio legge le firme di partenza dal disco: in background, mai sul thread UI.
+        // variazioni della tabella flotte; i monitor sorvegliano database, configurazione e il tabulato
+        // REALTIME IMC in LOG & DUMP. Il loro avvio legge dal disco: in background, mai sul thread UI.
         AppWatcher.Initialize();
         _sottoscrizioni.Add(FlotteCache.Collega(EventBus.Predefinito));
         _ = Task.Run(() =>
@@ -184,6 +184,16 @@ public partial class App : Application
             catch (Exception ex)
             {
                 CrashReporter.RegistraAnomalia("Avvio della sorveglianza di database e configurazione non riuscito", ex);
+            }
+
+            // Tabulato REALTIME IMC in LOG & DUMP: se il file c'è già viene letto subito.
+            try
+            {
+                Core.RealtimeImc.MonitorRealtimeImc.Avvia(EventBus.Predefinito);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("Avvio della sorveglianza del tabulato REALTIME IMC non riuscito", ex);
             }
         });
 
@@ -345,6 +355,7 @@ public partial class App : Application
         EseguiPassoDiChiusura("sorveglianza dei file VERIFICHE", () => VerificheViewModel.Instance?.FermaMonitoraggio());
         EseguiPassoDiChiusura("sorveglianza dei database", MonitorDatabase.Ferma);
         EseguiPassoDiChiusura("sorveglianza della configurazione", MonitorConfigurazione.Ferma);
+        EseguiPassoDiChiusura("sorveglianza del tabulato REALTIME IMC", Core.RealtimeImc.MonitorRealtimeImc.Ferma);
         EseguiPassoDiChiusura("sorveglianza di LOG & DUMP", AppWatcher.Stop);
         EseguiPassoDiChiusura("connessioni SQLite", Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools);
 

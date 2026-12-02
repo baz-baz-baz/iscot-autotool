@@ -39,10 +39,23 @@ namespace PersonalAutomationTool.Core
         Action<string, string> RimappaStorico,
         Action<string, string> NotificaCambio)
     {
-        /// <summary>Le azioni reali: <see cref="AppWatcher"/>, <see cref="RenamerLog"/>, <see cref="EventBus.Predefinito"/>.</summary>
+        /// <summary>
+        /// Le azioni reali: <see cref="AppWatcher"/> e <see cref="RealtimeImc.MonitorRealtimeImc"/> (entrambi
+        /// tengono aperta la cartella), <see cref="RenamerLog"/>, <see cref="EventBus.Predefinito"/>.
+        /// </summary>
         public static OperazioniMigrazioneLogDump Predefinite { get; } = new(
-            FermaSorveglianza: AppWatcher.Stop,
-            AvviaSorveglianza: AppWatcher.Initialize,
+            FermaSorveglianza: () =>
+            {
+                AppWatcher.Stop();
+                RealtimeImc.MonitorRealtimeImc.SospendiIstanza();
+            },
+            AvviaSorveglianza: cartella =>
+            {
+                AppWatcher.Initialize(cartella);
+                // Non riceve la cartella: la chiede a LogDumpPathManager, che a questo punto restituisce la
+                // nuova (o la vecchia, se lo spostamento è stato annullato).
+                RealtimeImc.MonitorRealtimeImc.RiprendiIstanza();
+            },
             RimappaStorico: (vecchia, nuova) => RenamerLog.RimappaRadice(vecchia, nuova),
             NotificaCambio: (vecchia, nuova) =>
             {
