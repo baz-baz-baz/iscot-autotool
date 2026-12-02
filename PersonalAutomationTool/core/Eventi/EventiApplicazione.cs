@@ -21,6 +21,8 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <description><c>MonitorConfigurazione</c> → DESTINATARI MAIL, VERIFICHE.</description></item>
     /// <item><term><see cref="TabulatoRealtimeImcAggiornato"/></term>
     /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere).</description></item>
+    /// <item><term><see cref="TabulatoRealtimeImcCancellato"/></term>
+    /// <description><c>CancellazioneRealtimeImc</c> ("Cancella Realtime" in VERIFICHE) → VERIFICHE (colonna TABULATO svuotata).</description></item>
     /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>
     /// <description><c>MainWindow</c> → HOME (orologio), VERIFICHE.</description></item>
     /// <item><term><c>Modules.Verifiche.VerificheAggiornate</c></term>
@@ -74,6 +76,14 @@ namespace PersonalAutomationTool.Core.Eventi
     /// Lo stesso tabulato è in <see cref="StatoRealtimeImc.Ultimo"/> per chi si collega più tardi.
     /// </summary>
     public sealed record TabulatoRealtimeImcAggiornato(TabulatoRealtimeImc Tabulato);
+
+    /// <summary>
+    /// Il tabulato REALTIME IMC è stato cancellato con "Cancella Realtime": il PDF non è più in LOG &amp; DUMP e
+    /// <see cref="StatoRealtimeImc.Ultimo"/> è vuoto. Chi mostrava il tabulato lo toglie. Il prossimo PDF, anche
+    /// identico a quello cancellato, sarà letto come nuovo e annunciato con <see cref="TabulatoRealtimeImcAggiornato"/>.
+    /// Pubblicato da un thread del pool.
+    /// </summary>
+    public sealed record TabulatoRealtimeImcCancellato;
 
     /// <summary>
     /// La finestra principale è diventata visibile all'utente (<paramref name="InVista"/> vero) oppure è

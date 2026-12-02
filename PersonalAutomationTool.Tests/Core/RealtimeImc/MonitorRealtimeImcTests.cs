@@ -504,6 +504,55 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             Assert.True(await AttendiEventi(2));
         }
 
+        // ------------------------------------------------------------------------------------------
+        // Cancella Realtime
+        // ------------------------------------------------------------------------------------------
+
+        [Fact]
+        public async Task CancellaRealtime_FileEStatoTolti_LoStessoPdfRimessoVieneRiletto()
+        {
+            byte[] pdf = Tabulato();
+            File.WriteAllBytes(Percorso(_cartellaA), pdf);
+            var monitor = AvviaMonitor();
+            Assert.True(await AttendiEventi(1));
+            var cancellazioni = new ConcurrentQueue<TabulatoRealtimeImcCancellato>();
+            _bus.Sottoscrivi<TabulatoRealtimeImcCancellato>(cancellazioni.Enqueue, Consegna.Immediata);
+
+            var esito = await monitor.CancellaAsync();
+
+            Assert.True(esito.Riuscita, esito.Messaggio);
+            Assert.False(File.Exists(Percorso(_cartellaA)));
+            Assert.False(File.Exists(Path.Combine(_cartellaA, RegistroLettureRealtimeImc.NomeFile)));
+            Assert.Null(_stato.Ultimo);
+            Assert.Single(cancellazioni);
+            Assert.Equal(_cartellaA, monitor.CartellaSorvegliata); // la sorveglianza continua
+
+            // Lo stesso identico PDF di nuovo nella cartella (es. Outlook che salva ancora lo stesso allegato):
+            // senza la cancellazione sarebbe "Invariato", dopo va letto come nuovo.
+            File.WriteAllBytes(Percorso(_cartellaA), pdf);
+            Assert.True(await AttendiEventi(2), "il PDF rimesso dopo la cancellazione non è stato riletto");
+            Assert.Equal(Impronta(pdf), _stato.Ultimo!.Impronta);
+            Assert.Single(File.ReadAllLines(Path.Combine(_cartellaA, RegistroLettureRealtimeImc.NomeFile)));
+        }
+
+        [Fact]
+        public async Task CancellaRealtime_DuranteLoSpostamentoDiLogDump_NienteToccato()
+        {
+            File.WriteAllBytes(Percorso(_cartellaA), Tabulato());
+            var monitor = AvviaMonitor();
+            Assert.True(await AttendiEventi(1));
+            var letto = _stato.Ultimo;
+
+            monitor.Sospendi();
+            var esito = await monitor.CancellaAsync();
+
+            Assert.False(esito.Riuscita);
+            Assert.StartsWith("È in corso lo spostamento della cartella LOG & DUMP", esito.Messaggio);
+            Assert.True(File.Exists(Percorso(_cartellaA)));
+            Assert.True(File.Exists(Path.Combine(_cartellaA, RegistroLettureRealtimeImc.NomeFile)));
+            Assert.Same(letto, _stato.Ultimo);
+        }
+
         [Fact]
         public async Task CartellaNonDisponibile_NessunErrore_RiprendeAlCambioSuccessivo()
         {

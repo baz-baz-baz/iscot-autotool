@@ -193,11 +193,34 @@ namespace PersonalAutomationTool.Modules.Verifiche
             private set => SetProperty(ref _tabulatoNonDiOggi, value);
         }
 
+        /// <summary>Quanto resta a video l'avviso di "Cancella Realtime" riuscito.</summary>
+        private static readonly TimeSpan DurataAvviso = TimeSpan.FromSeconds(4);
+
+        /// <summary>"Cancella Realtime" in corso: il pulsante resta spento. Solo thread UI.</summary>
+        private bool _cancellazioneRealtimeInCorso;
+
+        /// <summary>Numero dell'ultimo avviso mostrato: un avviso più recente non viene nascosto dal timer di uno vecchio. Solo thread UI.</summary>
+        private int _numeroAvviso;
+
+        private string? _avviso;
+        /// <summary>Avviso breve in fondo alla vista (es. l'esito di "Cancella Realtime"); <see langword="null"/> se nascosto.</summary>
+        public string? Avviso
+        {
+            get => _avviso;
+            private set => SetProperty(ref _avviso, value);
+        }
+
         /// <summary>
         /// "Verifica Eseguita": archivia la riga nel foglio storico, la toglie dal foglio principale
         /// e rinomina il file. Il parametro è la <see cref="VerificheModel"/> della riga.
         /// </summary>
         public System.Windows.Input.ICommand VerificaEseguitaCommand { get; }
+
+        /// <summary>
+        /// "Cancella Realtime" (in alto a sinistra): dopo una conferma elimina da LOG &amp; DUMP il PDF del tabulato
+        /// REALTIME IMC e il suo registro delle letture, e svuota la colonna TABULATO.
+        /// </summary>
+        public System.Windows.Input.ICommand CancellaRealtimeCommand { get; }
 
         public VerificheViewModel()
         {
@@ -223,6 +246,23 @@ namespace PersonalAutomationTool.Modules.Verifiche
                     }
                 },
                 _ => !IsBusy);
+
+            CancellaRealtimeCommand = new RelayCommand(
+                async _ =>
+                {
+                    // Come sopra: è un async void, un errore imprevisto non deve arrivare al dispatcher.
+                    try
+                    {
+                        await CancellaRealtimeAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        CrashReporter.RegistraAnomalia("VERIFICHE: Cancella Realtime non riuscito", ex);
+                        MessageBox.Show($"Errore imprevisto durante \"Cancella Realtime\":\n{ex.Message}",
+                            "Cancella Realtime", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                },
+                _ => !_cancellazioneRealtimeInCorso);
 
             _debouncer = new Debouncer(RitardoDebounce, () => _ = RicaricaSenzaEccezioniAsync(),
                 ex => CrashReporter.RegistraAnomalia("VERIFICHE: ricarica dopo una modifica dei file non avviata", ex));
@@ -256,6 +296,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
             // un tabulato pubblicato nel frattempo non va perso (lo stesso ricevuto due volte viene ignorato).
             // Il costruttore gira sul thread UI.
             _sottoscrizioni.Add(_bus.Sottoscrivi<TabulatoRealtimeImcAggiornato>(evento => ApplicaTabulato(evento.Tabulato)));
+            _sottoscrizioni.Add(_bus.Sottoscrivi<TabulatoRealtimeImcCancellato>(_ => TogliTabulato()));
             if (StatoRealtimeImc.Predefinito.Ultimo is { } ultimo) ApplicaTabulato(ultimo);
             else AggiornaDescrizioneTabulato();
 
@@ -287,6 +328,74 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 .Where(i => _ingressiSegnalati.Add(i.Chiave))
                 .ToList();
             if (ingressi.Count > 0) _bus.Pubblica(new TreniConVerificheEntrati(ingressi));
+        }
+
+        /// <summary>
+        /// Il tabulato è stato cancellato ("Cancella Realtime"): colonna TABULATO vuota, etichette del riassunto tolte,
+        /// la riga in cima spiega come riempirla di nuovo. Il prossimo tabulato riparte da riferimento, come il primo
+        /// della sessione: niente avvisi di ingresso confrontandolo con quello cancellato. Gli ingressi già segnalati
+        /// restano ricordati, così lo stesso ingresso non viene annunciato due volte. Thread UI.
+        /// </summary>
+        private void TogliTabulato()
+        {
+            if (_fermato) return;
+
+            _tabulato = null;
+            AggiornaPresenze();
+            AggiornaDescrizioneTabulato();
+        }
+
+        /// <summary>
+        /// "Cancella Realtime": conferma, eliminazione fuori dal thread UI (<see cref="MonitorRealtimeImc.CancellaTabulatoAsync"/>),
+        /// poi un avviso che sparisce da solo se è andata bene, una finestra con file e motivi se qualcosa è rimasto. La
+        /// colonna TABULATO si svuota per l'evento <see cref="TabulatoRealtimeImcCancellato"/>, non qui: così vale anche
+        /// per chi altro mostra il tabulato.
+        /// </summary>
+        private async Task CancellaRealtimeAsync()
+        {
+            if (_cancellazioneRealtimeInCorso) return;
+
+            var risposta = MessageBox.Show(
+                "Vuoi eliminare il file PDF Realtime e il relativo file di testo?\n\n" +
+                $"• {MonitorRealtimeImc.NomeFile}\n" +
+                $"• {RegistroLettureRealtimeImc.NomeFile} (il registro delle letture)\n\n" +
+                $"Se ci sono, anche {RegistroLettureRealtimeImc.NomeFilePrecedente} e {CancellazioneRealtimeImc.NomeFileTesto}. " +
+                "L'eliminazione è definitiva: i file non vanno nel Cestino.\n\n" +
+                "La colonna TABULATO resterà vuota finché non arriva un nuovo PDF.",
+                "Cancella Realtime", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (risposta != MessageBoxResult.Yes) return;
+
+            EsitoCancellazioneRealtimeImc esito;
+            _cancellazioneRealtimeInCorso = true;
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            try
+            {
+                esito = await MonitorRealtimeImc.CancellaTabulatoAsync(_bus).ConfigureAwait(true);
+            }
+            finally
+            {
+                _cancellazioneRealtimeInCorso = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+
+            if (esito.Riuscita)
+                MostraAvviso(esito.Messaggio);
+            else
+                MessageBox.Show(esito.Messaggio, "Cancella Realtime", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        /// <summary>Mostra <paramref name="testo"/> in fondo alla vista per <see cref="DurataAvviso"/>. Un solo timer, solo mentre l'avviso è visibile. Thread UI.</summary>
+        private void MostraAvviso(string testo)
+        {
+            int numero = ++_numeroAvviso;
+            Avviso = testo;
+            _ = NascondiAvvisoAsync(numero);
+        }
+
+        private async Task NascondiAvvisoAsync(int numero)
+        {
+            await Task.Delay(DurataAvviso).ConfigureAwait(true);
+            if (numero == _numeroAvviso) Avviso = null;
         }
 
         private IEnumerable<VerificheModel> TutteLeVerifiche => VerificheList500.Concat(VerificheList700).Concat(VerificheList1000);
