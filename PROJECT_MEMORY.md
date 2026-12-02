@@ -5761,8 +5761,47 @@ riquadro LOG & DUMP (480 px) si restringe sulle finestre strette grazie a `core/
 - Test per mutazione: senza il riavvio del watcher il test d'integrazione fallisce; con la vecchia barra rigida
   fallisce il test di layout.
 
-⚠️ Non verificati: invio verso un server SFTP/FTPS reale, spostamento verso un percorso di rete reale, la HOME nel
-programma vero (verificata con render della vista a 1300, 800, 600 e 480 px).
+⚠️ Non verificati: invio verso un server SFTP/FTPS reale, spostamento verso un percorso di rete reale. La HOME è stata
+poi provata anche nel programma vero, sul pacchetto della 2.0.10 (§6.1-quinquagies-quinquies).
+
+### 6.1-quinquagies-quinquies Release di produzione 2.0.10: HOME (ZIP, invio in rete, cartella LOG & DUMP, barra)
+
+**Richiesta.** "Fai il commit di tutte le modifiche e pubblica la nuova versione": distribuire lo Sprint 47
+(§6.1-quinquagies-quater). Commit `b86a554` (codice e questo file) e `32b9c86` (`Update 2.0.10`).
+
+**Prima del commit**, visto che il repository è pubblico: uno script ha estratto dal prompt abortito i valori di IP,
+utente e password e li ha cercati in tutti i file tracciati e non ignorati, stampando solo conteggi e mai i valori:
+**nessuna corrispondenza**. Nessun indirizzo IP nelle modifiche.
+
+**Procedura** come §6.1-quinquagies-semel: `<Version>` a **2.0.10** (`Version.TryParse` confronta per numero: 2.0.10 >
+2.0.9), `dotnet clean` + `dotnet test` → **986/986**, commit, **poi** `dotnet publish` (`ProductVersion`
+`2.0.10+32b9c863…` = commit taggato), `.pdb` rimosso. `PersonalAutomationTool.exe`, **94 507 036 byte** (+9 MB per
+SSH.NET e FluentFTP), sha256 `990ce7bee10d52136329d02cf96765acb961022933019c12c43da8e9ce31bb6e`.
+
+Provato il single-file **definitivo**, pilotato con UI Automation e messaggi Win32:
+- **Nome diverso** e **nome reale** (controllo aggiornamenti attivo): finestra principale in 1,6–3,8 s; nella HOME ci
+  sono tutti i pulsanti nuovi; "Applica / Sposta" è disattivato senza un percorso nuovo.
+- **Barra**: a finestra massimizzata (2578 px fisici) su una riga, con la tabella sotto ben visibile; a 1000 px su due
+  righe; a 760 px su due, a 700 px su tre. In nessun caso un pulsante esce dal bordo destro.
+- **Uscita** con "Esci definitivamente" (menu dell'icona aperto con `WM_APP+1`/`WM_CONTEXTMENU`, poi `WM_CHAR 'e'`):
+  codice 0, nessun processo rimasto, eseguibile non sostituito.
+- Cartella dati e `Desktop\LOG & DUMP` **identiche** prima e dopo (impronte di tutti i file), nessun `crash.log`.
+
+> ⚠️ Per chi scrive script di prova in PowerShell: passare `$null` a un parametro `string` di un metodo .NET lo
+> trasforma in `""`. Per un `null` vero serve `[NullString]::Value`. Il primo giro non trovava la finestra
+> dell'icona per questo.
+
+> ⚠️ Con una finestra piccola in entrambe le direzioni (760 px fisici di altezza e 760 o meno di larghezza) la HOME non
+> sta tutta in altezza: anche i riquadri in alto vanno a capo, e le ultime righe della barra finiscono sotto il bordo
+> inferiore. A 1000 × 760 e a finestra massimizzata tutto è visibile. Non corretto in questa release.
+
+Poi `git push origin main`, tag annotato `v2.0.10` su `32b9c86`, `gh release create --verify-tag` (riuscito al primo
+tentativo). Verificato dall'API pubblica senza credenziali: `draft: false`, `prerelease: false`, restituita da
+`/releases/latest`, asset con dimensione e digest identici al file locale, download anonimo con la stessa impronta.
+
+⚠️ Non verificati: PC senza runtime .NET, l'aggiornamento effettivo 2.0.9 → 2.0.10, invio verso un server reale,
+spostamento della cartella sui dati reali. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre
+in background riceve la 2.0.10 solo dopo "Esci definitivamente" (o un riavvio) e una nuova apertura.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
