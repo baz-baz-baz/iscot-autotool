@@ -81,8 +81,9 @@ namespace PersonalAutomationTool.Core.RealtimeImc
     /// memoria con la condivisione più ampia (<see cref="LetturaFileCondivisa"/>: chi lo sta scrivendo non
     /// riceve mai "file in uso"). Un file ancora agganciato o a metà scrittura (PDF troncato, illeggibile)
     /// si riprova dopo una breve attesa asincrona. L'impronta SHA-256 dei byte ferma subito un file uguale
-    /// all'ultimo già elaborato: un doppio evento non ricalcola nulla. Il file non viene mai spostato né
-    /// cancellato: chi lo produce lo sovrascrive sempre con lo stesso nome.
+    /// all'ultimo già elaborato: un doppio evento non ricalcola nulla. Il monitor non sposta né cancella mai il
+    /// file: chi lo produce lo sovrascrive sempre con lo stesso nome. Solo l'utente lo elimina, con "Cancella
+    /// Realtime" (<see cref="CancellaTabulatoAsync"/>).
     /// </para>
     ///
     /// <para>
@@ -141,6 +142,37 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             lock (_lockIstanza) return _istanza;
         }
 
+        /// <summary>
+        /// "Cancella Realtime": elimina da LOG &amp; DUMP il tabulato e i suoi file di testo e toglie il tabulato
+        /// dall'applicazione (<see cref="CancellazioneRealtimeImc"/>). Passa dal monitor dell'applicazione, che prima
+        /// lascia finire una lettura in corso; senza monitor attivo agisce sulla cartella LOG &amp; DUMP attuale e
+        /// sullo stato dell'applicazione. Gira su un thread del pool: si può attendere dal thread UI.
+        /// </summary>
+        public static Task<EsitoCancellazioneRealtimeImc> CancellaTabulatoAsync(EventBus bus)
+        {
+            ArgumentNullException.ThrowIfNull(bus);
+
+            var monitor = IstanzaCorrente();
+            if (monitor is not null) return Task.Run(() => monitor.CancellaAsync());
+
+            return Task.Run(() => CancellazioneRealtimeImc.CancellaAsync(
+                RisolviSenzaEccezioni(() => LogDumpPathManager.Corrente?.GetLogDumpDirectory()),
+                StatoRealtimeImc.Predefinito, bus));
+        }
+
+        private static string? RisolviSenzaEccezioni(Func<string?> risolviCartella)
+        {
+            try
+            {
+                return risolviCartella();
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("REALTIME IMC: cartella LOG & DUMP non risolta", ex);
+                return null;
+            }
+        }
+
         // ── Monitor ──────────────────────────────────────────────────────────────
 
         private readonly Func<string?> _risolviCartella;
@@ -149,7 +181,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         private readonly OpzioniMonitorRealtimeImc _opzioni;
         private readonly Debouncer _debouncer;
 
-        /// <summary>Una elaborazione alla volta; protegge anche le impronte qui sotto.</summary>
+        /// <summary>Una elaborazione (o una cancellazione) alla volta; protegge anche le impronte qui sotto.</summary>
         private readonly SemaphoreSlim _elaborazione = new(1, 1);
         private string? _ultimaImpronta;
         private string? _ultimaImprontaNonRiconosciuta;
@@ -524,6 +556,45 @@ namespace PersonalAutomationTool.Core.RealtimeImc
                 // Cartella sparita o irraggiungibile: come un file assente.
             }
             return null;
+        }
+
+        // ── Cancella Realtime ────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Elimina i file del Realtime (<see cref="CancellazioneRealtimeImc"/>) in mezzo alle elaborazioni, mai durante
+        /// una: con <see cref="_elaborazione"/> acquisito il PDF non è aperto dal parser e il registro non viene
+        /// scritto. Se il tabulato viene tolto, si dimenticano anche le impronte: lo stesso PDF rimesso nella cartella
+        /// sarà letto come nuovo. Durante lo spostamento di LOG &amp; DUMP non tocca nulla.
+        /// </summary>
+        internal async Task<EsitoCancellazioneRealtimeImc> CancellaAsync(
+            int tentativi = CancellazioneRealtimeImc.TentativiEliminazione,
+            int attesaInizialeMs = CancellazioneRealtimeImc.AttesaInizialeMs)
+        {
+            await _elaborazione.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                lock (_lock)
+                {
+                    if (_disposto)
+                        return new EsitoCancellazioneRealtimeImc { Impedimento = "La sorveglianza del Realtime è chiusa: nessun file è stato eliminato." };
+                    if (_sospeso)
+                        return new EsitoCancellazioneRealtimeImc { Impedimento = "È in corso lo spostamento della cartella LOG & DUMP: riprova quando è terminato. Nessun file è stato eliminato." };
+                }
+
+                return await CancellazioneRealtimeImc.CancellaAsync(
+                    RisolviSenzaEccezioni(_risolviCartella), _stato, _bus, DimenticaImpronte, tentativi, attesaInizialeMs).ConfigureAwait(false);
+            }
+            finally
+            {
+                _elaborazione.Release();
+            }
+        }
+
+        /// <summary>Chiamato con <see cref="_elaborazione"/> acquisito.</summary>
+        private void DimenticaImpronte()
+        {
+            _ultimaImpronta = null;
+            _ultimaImprontaNonRiconosciuta = null;
         }
 
         private void ScriviRegistro(string riga)

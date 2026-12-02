@@ -5908,7 +5908,8 @@ i monitor di database e configurazione) e arresto in `OnExit`; sospensione e rip
   degli errori. Ogni modifica ha già riarmato il debounce, quindi la lettura riparte da sola a file fermo. Solo un file
   **fermo** e illeggibile diventa `Fallito`. Trovato collaudando il PDF reale: una copia a pezzi con pause di 1 s
   lasciava un "NON LETTO: PDF danneggiato" e un'anomalia, anche se il file poi arrivava intero.
-- Il PDF **non** viene mai spostato né cancellato. Le letture sono serializzate (semaforo).
+- Il monitor **non** sposta né cancella mai il PDF. Le letture sono serializzate (semaforo). Solo l'utente lo elimina, con
+  "Cancella Realtime" in VERIFICHE (Sprint 50, §6.1-sexagies).
 - Il registro sta nella radice di LOG & DUMP e si scrive **solo in coda**: `AppWatcher` guarda nomi di file e cartelle,
   quindi HOME, CARTELLE ed EXCEL si ricaricano solo alla creazione e alla rotazione del registro, non a ogni lettura.
   HOME, PDF e CARTELLE elencano solo le cartelle della radice, EXCEL solo i "Report Interventi": né il PDF né il
@@ -6263,6 +6264,79 @@ pubblica senza credenziali:
 ⚠️ Non verificati:
 - il clic fisico sulla nuova notifica;
 - un ingresso vero da un tabulato aggiornato in produzione.
+
+### 6.1-sexagies Sprint 50 — VERIFICHE: pulsante "Cancella Realtime"
+
+**Richiesta.** Un pulsante "Cancella Realtime" in alto a sinistra in VERIFICHE che, dopo una conferma, elimini il PDF del
+Realtime e "il relativo file .txt", azzeri lo stato del tabulato (impronta compresa, così lo stesso file rimesso nella
+cartella viene riletto), aggiorni subito la vista e mostri un avviso di conferma.
+
+**Il ".txt".** Il programma non crea nessun `.txt`: l'unico file di testo del Realtime è il registro delle letture
+(§6.1-quinquagies-sexies). Quindi vengono eliminati, nella cartella LOG & DUMP attuale (da `LogDumpPathManager`, mai
+scritta nel codice), confrontando i nomi senza maiuscole/minuscole:
+1. `REALTIME IMC AV Milano.pdf`;
+2. `REALTIME IMC AV Milano - letture.log` e la sua rotazione `… - letture.old.log`;
+3. `REALTIME IMC AV Milano.txt`, se qualcuno ne ha salvato uno (il nome citato nella richiesta).
+
+Nessun altro file: una copia come `REALTIME IMC AV Milano (1).pdf` resta. L'eliminazione è definitiva (non nel Cestino),
+e la conferma lo dice.
+
+#### File
+
+| File | Ruolo |
+|---|---|
+| `core/RealtimeImc/CancellazioneRealtimeImc.cs` (nuovo) | Elimina i file, decide se togliere il tabulato, compone il messaggio. `EsitoCancellazioneRealtimeImc`, `FileRealtimeCancellato`, `EsitoFileCancellato`. |
+| `core/RealtimeImc/MonitorRealtimeImc.cs` | `CancellaTabulatoAsync` (statico, per la vista) e `CancellaAsync` (sul monitor, con il semaforo delle letture). |
+| `core/RealtimeImc/StatoRealtimeImc.cs` | `Svuota`. |
+| `core/Eventi/EventiApplicazione.cs` | Evento `TabulatoRealtimeImcCancellato`. |
+| `modules/verifiche/VerificheViewModel.cs` | `CancellaRealtimeCommand`, conferma, `TogliTabulato`, avviso `Avviso` che sparisce da solo. |
+| `modules/verifiche/VerificheView.xaml` | Pulsante nella riga in cima (a sinistra della descrizione del tabulato, che resta centrata), avviso in fondo alla vista. |
+
+#### Come funziona
+
+- **Conferma:** `MessageBox` Sì/No con "No" predefinito, che elenca i file.
+- **Mai sul thread UI:** `CancellaTabulatoAsync` gira su un thread del pool. Con il monitor attivo passa da lui:
+  - attende il semaforo delle letture, quindi nessuno stream del parser è aperto sul PDF e il registro non viene scritto
+    mentre lo si elimina;
+  - durante lo spostamento di LOG & DUMP (monitor sospeso) rifiuta senza toccare nulla.
+- **File bloccati:** `FileOperationRetry` riprova le violazioni di condivisione (3 tentativi, attese 200 e 400 ms), poi
+  l'esito dice quale file e perché; nessuna eccezione. Un file in sola lettura viene reso scrivibile prima di eliminarlo.
+  Un file già assente non è un errore.
+- **Il PDF va per primo.** Se non si può eliminare (aperto in esclusiva da un visualizzatore), non si tocca nient'altro
+  e il tabulato resta: corrisponde ancora al file. Se il PDF non c'è più (eliminato o già assente):
+  - il monitor dimentica le impronte (`_ultimaImpronta`, `_ultimaImprontaNonRiconosciuta`);
+  - `StatoRealtimeImc.Svuota()`;
+  - evento `TabulatoRealtimeImcCancellato` → VERIFICHE svuota la colonna TABULATO e le etichette del riassunto, e la riga
+    in cima torna a spiegare dove mettere il tabulato.
+- **Esito:** se è andata bene, un avviso scuro in fondo alla vista per 4 s ("Realtime cancellato: PDF e registro delle
+  letture eliminati."), con un solo `Task.Delay` mentre è visibile. Altrimenti una finestra con file e motivi.
+- **Il tabulato successivo** riparte da riferimento, come il primo della sessione: nessun avviso di ingresso calcolato
+  contro quello cancellato. Gli ingressi già segnalati restano ricordati.
+- **CPU a riposo** invariata: nessun timer, nessun watcher in più.
+
+#### Test
+
+**1141** (erano 1125).
+- **`CancellazioneRealtimeImcTests`** (cartelle temporanee, contenuti finti):
+  - tutti i file eliminati, gli altri intatti;
+  - maiuscole diverse;
+  - file già assenti e cartella inesistente → nessun errore, tabulato tolto;
+  - cartella non risolta → niente toccato;
+  - PDF aperto in esclusiva → niente eliminato, tabulato resta, messaggio;
+  - PDF aperto con condivisione della cancellazione → eliminato;
+  - registro bloccato → esito parziale, tabulato tolto;
+  - blocco rilasciato durante le riprove;
+  - sola lettura.
+- **`MonitorRealtimeImcTests`**: dopo la cancellazione lo **stesso** PDF rimesso nella cartella viene riletto; con il
+  monitor sospeso nulla viene toccato.
+
+**Mutazioni:**
+- senza dimenticare le impronte → 2 rossi;
+- senza fermarsi quando il PDF resta → 2 rossi;
+- senza togliere la sola lettura → 1 rosso.
+
+⚠️ Non verificati: l'aspetto del pulsante e dell'avviso nell'app vera, e la cancellazione sulla LOG & DUMP reale (mai
+toccata durante lo sviluppo).
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

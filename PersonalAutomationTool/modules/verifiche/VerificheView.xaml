@@ -240,8 +240,29 @@
     <ScrollViewer x:Name="Scorrimento" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20">
 
+            <!-- Riga in cima: "Cancella Realtime" a sinistra, la descrizione del tabulato al centro. La terza colonna,
+                 vuota, è larga quanto la prima (SharedSizeGroup): la descrizione resta centrata sulla pagina. -->
+            <Grid Grid.IsSharedSizeScope="True" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="LatiRigaTabulato"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="LatiRigaTabulato"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Content="Cancella Realtime"
+                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Padding="10,5"
+                        Background="#FFEBEE" BorderBrush="#EF9A9A" Foreground="#B71C1C"
+                        FontWeight="SemiBold" FontSize="12" Cursor="Hand"
+                        Command="{Binding CancellaRealtimeCommand}"
+                        ToolTip="Elimina da LOG &amp; DUMP il PDF Realtime (REALTIME IMC AV Milano.pdf) e il suo registro delle letture, e svuota la colonna TABULATO. Chiede conferma."/>
+
+                <TextBlock Grid.Column="1" Text="{Binding DescrizioneTabulato}" Style="{StaticResource DescrizioneTabulatoStyle}"
+                           VerticalAlignment="Center" Margin="12,0"/>
+            </Grid>
+
             <!-- Tabella Riassuntiva (Solo Treni) -->
-            <TextBlock Text="{Binding DescrizioneTabulato}" Style="{StaticResource DescrizioneTabulatoStyle}"/>
 
             <TextBlock Text="RIASSUNTO TRENI CON VERIFICHE" FontWeight="Bold" FontSize="16" Foreground="#333333" Margin="0,0,0,5" HorizontalAlignment="Center"/>
 
@@ -327,6 +348,33 @@
 
         <!-- Overlay di attesa durante l'archiviazione: copia di backup, riscrittura del pacchetto
              OpenXML e rinomina avvengono su cartelle OneDrive e possono richiedere qualche secondo. -->
+        <!-- Avviso breve in fondo alla vista (es. "Realtime cancellato: PDF e registro delle letture eliminati."):
+             compare in dissolvenza e sparisce da solo dopo qualche secondo (VerificheViewModel.MostraAvviso). Non
+             intercetta i clic: la pagina sotto resta utilizzabile. -->
+        <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,24"
+                Padding="16,10" CornerRadius="4" Background="#323232" IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.3"/>
+            </Border.Effect>
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Avviso}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding Avviso}" Foreground="White" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        </Border>
+
         <controls:ProgressOverlay IsBusy="{Binding IsBusy}" Message="{Binding StatoOperazione}"/>
     </Grid>
 </UserControl>
