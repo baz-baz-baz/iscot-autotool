@@ -93,11 +93,15 @@ namespace PersonalAutomationTool.Modules.Home
         public ICommand AggiornaTicketCommand { get; }
         public ICommand ZipCommand { get; }
         public ICommand LogDumpReteCommand { get; }
+        public ICommand ImpostazioniReteCommand { get; }
         public ICommand EliminaCommand { get; }
         public ICommand AggiornaDataCommand { get; }
         public ICommand AnnullaRinominaCommand { get; }
         public ICommand VerificaPercorsiCommand { get; }
         public ICommand ResetFabbricaCommand { get; }
+
+        /// <summary>Riquadro in alto a sinistra: posizione della cartella LOG &amp; DUMP.</summary>
+        public CartellaLogDumpViewModel CartellaLogDump { get; }
 
         public HomeViewModel()
         {
@@ -112,11 +116,19 @@ namespace PersonalAutomationTool.Modules.Home
             AggiornaTicketCommand = new RelayCommand(OnAggiornaTicket);
             ZipCommand = new RelayCommand(OnZip);
             LogDumpReteCommand = new RelayCommand(OnLogDumpRete);
+            ImpostazioniReteCommand = new RelayCommand(_ => ApriImpostazioniRete(null));
             EliminaCommand = new RelayCommand(OnElimina);
             AggiornaDataCommand = new RelayCommand(OnAggiornaData);
             AnnullaRinominaCommand = new RelayCommand(OnAnnullaRinomina);
             VerificaPercorsiCommand = new RelayCommand(OnVerificaPercorsi);
             ResetFabbricaCommand = new RelayCommand(OnResetFabbrica);
+
+            // Lo spostamento di LOG & DUMP usa lo stesso overlay di attesa di Zip e invio in rete.
+            CartellaLogDump = new CartellaLogDumpViewModel((attesa, messaggio) =>
+            {
+                LoadingMessage = messaggio;
+                IsLoading = attesa;
+            });
 
             _ = LoadPendingItemsAsync();
 
@@ -149,6 +161,7 @@ namespace PersonalAutomationTool.Modules.Home
         public void Dispose()
         {
             _timer.Stop();
+            CartellaLogDump.Dispose();
             foreach (var sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
             _sottoscrizioni.Clear();
             _ricaricaDaEventi.Dispose();
@@ -482,22 +495,33 @@ namespace PersonalAutomationTool.Modules.Home
                 IProgress<(int Current, int Total)> progress = new Progress<(int Current, int Total)>(p =>
                     LoadingMessage = $"Archiviazione {p.Current} di {p.Total}...");
 
-                await System.Threading.Tasks.Task.Run(() =>
+                int cartelleArchiviabili = await System.Threading.Tasks.Task.Run(() =>
                 {
-                    var subDirs = Directory.GetDirectories(path);
-                    for (int i = 0; i < subDirs.Length; i++)
+                    // Solo le cartelle "SR{ticket} LOG ..." / "SR{ticket} DUMP ...": qualunque altra
+                    // sottocartella (es. "ETR1000-117") resta fuori dallo ZIP.
+                    var cartelle = LogDumpZipArchiver.TrovaCartelleDaArchiviare(path);
+                    for (int i = 0; i < cartelle.Count; i++)
                     {
-                        var dirInfo = new DirectoryInfo(subDirs[i]);
-                        string zipFilePath = Path.Combine(dirInfo.Parent?.FullName ?? string.Empty, dirInfo.Name + ".zip");
+                        string zipFilePath = LogDumpZipArchiver.PercorsoArchivio(cartelle[i]);
 
                         // Se il file zip non esiste già, crealo
                         if (!File.Exists(zipFilePath))
                         {
-                            System.IO.Compression.ZipFile.CreateFromDirectory(subDirs[i], zipFilePath);
+                            LogDumpZipArchiver.CreaArchivio(cartelle[i], zipFilePath);
                         }
-                        progress.Report((i + 1, subDirs.Length));
+                        progress.Report((i + 1, cartelle.Count));
                     }
+                    return cartelle.Count;
                 });
+
+                if (cartelleArchiviabili == 0)
+                {
+                    IsLoading = false;
+                    System.Windows.MessageBox.Show(
+                        $"Nessuna cartella LOG o DUMP da archiviare in:\n{path}\n\nVengono archiviate solo le cartelle il cui nome inizia con \"SR<ticket> LOG\" o \"SR<ticket> DUMP\". Nessun file ZIP è stato creato.",
+                        "Attenzione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                    return;
+                }
 
                 System.Windows.MessageBox.Show("Archiviazione Zip completata con successo!", "Successo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             }
@@ -511,6 +535,12 @@ namespace PersonalAutomationTool.Modules.Home
             }
         }
 
+        /// <summary>
+        /// "LOG e DUMP in rete": invia al server configurato in locale i file <c>.zip</c> presenti
+        /// direttamente nella cartella madre selezionata (sottocartelle e altri file ignorati), nella
+        /// sola directory iniziale del server, senza mai sovrascrivere, rinominare o eliminare nulla
+        /// sul server. Le copie locali degli archivi restano dove sono.
+        /// </summary>
         private async void OnLogDumpRete(object? parameter)
         {
             if (SelectedItem == null)
@@ -520,142 +550,148 @@ namespace PersonalAutomationTool.Modules.Home
             if (!Directory.Exists(path))
                 return;
 
+            var store = Rete.ConfigurazioneReteStore.Predefinito();
+            if (!store.TryCarica(out var salvata, out var erroreLettura) || salvata is null || !salvata.Completa)
+            {
+                string avviso = erroreLettura
+                    ?? "La connessione al server non è ancora configurata su questo PC. Inserisci i dati e premi \"Salva localmente\", poi l'invio partirà.";
+                if (!ApriImpostazioniRete(avviso))
+                    return;
+
+                if (!store.TryCarica(out salvata, out _) || salvata is null || !salvata.Completa)
+                    return;
+            }
+
+            Rete.ConfigurazioneRete configurazione = salvata;
+
+            IReadOnlyList<string> zip;
             try
             {
-                // Estrai il Tipo Treno dal nome della riga selezionata (es: "E404P 30" -> "E404P", "ETR700 12" -> "ETR700")
-                string rawTrainType = SelectedItem.TipoTreno.Split(' ').FirstOrDefault()?.ToUpper() ?? string.Empty;
-                if (string.IsNullOrEmpty(rawTrainType))
-                    return;
-
-                // Risoluzione dei percorsi di rete spostata sul thread pool (criticità G di
-                // PROJECT_MEMORY.md §6.4). GetLogDumpReteBasePath e ResolveTrainTypePath fanno
-                // Directory.Exists/GetDirectories su percorsi OneDrive o di rete: su una connessione
-                // lenta o disconnessa ognuna può bloccare per secondi, e prima giravano tutte sul
-                // dispatcher prima ancora di entrare nel Task.Run sottostante — la finestra restava
-                // congelata già al clic del pulsante.
-                IsLoading = true;
-                LoadingMessage = "Ricerca cartelle di rete...";
-
-                var (basePath, trainTypePath, zipFiles) = await System.Threading.Tasks.Task.Run<(string BasePath, string? TrainTypePath, string[]? ZipFiles)>(() =>
-                {
-                    string baseP = GetLogDumpReteBasePath();
-                    if (!Directory.Exists(baseP)) return (baseP, null, null);
-
-                    string? trainP = ResolveTrainTypePath(baseP, rawTrainType);
-                    if (string.IsNullOrEmpty(trainP) || !Directory.Exists(trainP)) return (baseP, null, null);
-
-                    return (baseP, trainP, Directory.GetFiles(path, "*.zip"));
-                });
-
-                if (!Directory.Exists(basePath))
-                {
-                    IsLoading = false;
-                    System.Windows.MessageBox.Show($"La cartella di rete di base non esiste:\n{basePath}", "Attenzione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                    return;
-                }
-
-                if (string.IsNullOrEmpty(trainTypePath))
-                {
-                    IsLoading = false;
-                    System.Windows.MessageBox.Show($"La cartella del tipo treno ({rawTrainType}) non è stata trovata nei percorsi di rete esistenti.", "Attenzione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                    return;
-                }
-
-                if (zipFiles == null || zipFiles.Length == 0)
-                {
-                    IsLoading = false;
-                    System.Windows.MessageBox.Show("Nessun file ZIP trovato. Esegui prima l'operazione di ZIP.", "Informazione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                    return;
-                }
-
-                int movedCount = 0;
-                var skippedLog = new System.Collections.Generic.List<string>();
-
-                IsLoading = true;
-                LoadingMessage = $"Spostamento 0 di {zipFiles.Length}...";
-                IProgress<(int Current, int Total)> progress = new Progress<(int Current, int Total)>(p =>
-                    LoadingMessage = $"Spostamento {p.Current} di {p.Total}...");
-
-                await System.Threading.Tasks.Task.Run(() =>
-                {
-                    for (int fi = 0; fi < zipFiles.Length; fi++)
-                    {
-                        progress.Report((fi + 1, zipFiles.Length));
-
-                        var zipFile = zipFiles[fi];
-                        string fileName = Path.GetFileNameWithoutExtension(zipFile);
-                        var parts = fileName.Split(' ');
-
-                        // Ci aspettiamo un nome del tipo: [Ticket] [LOG/DUMP] [Treno] [Loco] ...
-                        // Es: "1247654 DUMP ETR700 117 04.02HR 300526 Todde"
-                        if (parts.Length >= 4)
-                        {
-                            string logOrDump = parts[1].ToUpper(); // "LOG" o "DUMP"
-                            string fileTrainType = parts[2].ToUpper(); // "ETR700", "E404P", "1000FH"
-                            string loco = parts[3]; // "117", "627"
-
-                            if ((logOrDump == "LOG" || logOrDump == "DUMP") && AreTrainTypesCompatible(fileTrainType, rawTrainType))
-                            {
-                                // Cerca la cartella della loco ESISTENTE (es. "ETR700-117", "E404P_627", "117", ecc.)
-                                string? locoFolderPath = FindExistingLocoFolder(trainTypePath, loco, rawTrainType, fileTrainType);
-                                if (string.IsNullOrEmpty(locoFolderPath))
-                                {
-                                    skippedLog.Add($"File {Path.GetFileName(zipFile)}: Cartella per loco '{loco}' non trovata in rete in '{Path.GetFileName(trainTypePath)}'.");
-                                    continue;
-                                }
-
-                                // Cerca la sottocartella ESISTENTE ("Log", "Dump", "LOG", "DUMP")
-                                string? targetDir = FindExistingTargetSubfolder(locoFolderPath, logOrDump);
-                                if (string.IsNullOrEmpty(targetDir))
-                                {
-                                    skippedLog.Add($"File {Path.GetFileName(zipFile)}: Sottocartella '{logOrDump}' non trovata in '{Path.GetFileName(locoFolderPath)}'.");
-                                    continue;
-                                }
-
-                                string destFile = Path.Combine(targetDir, Path.GetFileName(zipFile));
-                                
-                                // Spostiamo il file (sovrascrivendo se esiste già)
-                                if (File.Exists(destFile))
-                                    File.Delete(destFile);
-                                    
-                                File.Move(zipFile, destFile);
-                                movedCount++;
-                            }
-                        }
-                    }
-                });
-
-                if (movedCount > 0)
-                {
-                    string msg = $"Operazione completata! {movedCount} file ZIP sono stati spostati in rete nelle cartelle esistenti.";
-                    if (skippedLog.Count > 0)
-                    {
-                        msg += "\n\nFile non spostati:\n" + string.Join("\n", skippedLog);
-                    }
-                    System.Windows.MessageBox.Show(msg, "Esito Spostamento", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                else
-                {
-                    string msg = "Nessun file ZIP è stato spostato.";
-                    if (skippedLog.Count > 0)
-                    {
-                        msg += "\n\nDettagli:\n" + string.Join("\n", skippedLog);
-                    }
-                    else
-                    {
-                        msg += "\nVerifica che il nome del file ZIP rispetti la convenzione '[Ticket] [LOG/DUMP] [Treno] [Loco]...'.";
-                    }
-                    System.Windows.MessageBox.Show(msg, "Attenzione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                }
+                zip = await System.Threading.Tasks.Task.Run(() => Rete.CaricamentoReteService.TrovaZipDaInviare(path));
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"Errore durante lo spostamento in rete:\n{ex.Message}", "Errore", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                System.Windows.MessageBox.Show($"Impossibile leggere la cartella:\n{ex.Message}", "Errore", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                return;
+            }
+
+            if (zip.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    $"Nessun file .zip nella cartella:\n{path}\n\nEsegui prima \"Zip\". Non è stata aperta alcuna connessione al server.",
+                    "Attenzione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
+            var conferma = System.Windows.MessageBox.Show(
+                $"Verranno inviati {zip.Count} file .zip nella cartella iniziale del server ({Rete.ConfigurazioneRete.Etichetta(configurazione.Protocollo)}):\n\n" +
+                ElencoPuntato(zip.Select(Path.GetFileName).OfType<string>().ToList(), 15) +
+                "\n\nI file già presenti sul server verranno saltati: sul server nessun file viene sovrascritto, rinominato o eliminato.\n\nProcedere?",
+                "Conferma invio", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+            if (conferma != System.Windows.MessageBoxResult.Yes)
+                return;
+
+            var log = Rete.CaricamentoReteLog.Predefinito();
+            var servizio = new Rete.CaricamentoReteService(log);
+            var dispatcher = System.Windows.Application.Current.Dispatcher;
+            var finestra = System.Windows.Application.Current.MainWindow;
+
+            // Chiamata dal thread della connessione quando il server presenta un'identità non ancora
+            // approvata: la domanda va sul thread UI, e un "Sì" viene ricordato nel file locale.
+            bool Approva(Rete.IdentitaServer identita) => dispatcher.Invoke(() =>
+            {
+                bool approvata = Rete.ApprovazioneIdentitaServer.Chiedi(finestra, configurazione, identita);
+                if (approvata)
+                {
+                    try
+                    {
+                        store.Salva(configurazione with { ImprontaServer = identita.Impronta });
+                    }
+                    catch (Exception ex)
+                    {
+                        log.Scrivi($"IMPRONTA NON SALVATA | {ex.Message}");
+                    }
+                }
+                return approvata;
+            });
+
+            IProgress<Rete.AvanzamentoInvio> avanzamento = new Progress<Rete.AvanzamentoInvio>(a =>
+                LoadingMessage = $"Invio {a.Indice} di {a.Totale}: {a.Nome} ({a.Percentuale}%)");
+
+            IsLoading = true;
+            LoadingMessage = "Connessione al server...";
+            Rete.RiepilogoInvio riepilogo;
+            try
+            {
+                riepilogo = await System.Threading.Tasks.Task.Run(() => servizio.Invia(configurazione, zip, Approva, avanzamento));
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Errore durante l'invio:\n{ex.Message}", "Errore", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                return;
             }
             finally
             {
                 IsLoading = false;
             }
+
+            MostraRiepilogoInvio(riepilogo, log.Percorso);
+        }
+
+        private static void MostraRiepilogoInvio(Rete.RiepilogoInvio riepilogo, string percorsoRegistro)
+        {
+            if (riepilogo.ErroreConnessione is not null)
+            {
+                System.Windows.MessageBox.Show(
+                    $"Connessione al server non riuscita:\n{riepilogo.ErroreConnessione}\n\nNessun file è stato inviato.",
+                    "Errore di connessione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                return;
+            }
+
+            var testo = new System.Text.StringBuilder();
+            testo.AppendLine($"Inviati al server: {riepilogo.Inviati.Count} di {riepilogo.Totale}");
+
+            if (riepilogo.GiaPresenti.Count > 0)
+            {
+                testo.AppendLine();
+                testo.AppendLine($"Già presenti sul server, saltati e lasciati intatti: {riepilogo.GiaPresenti.Count}");
+                testo.AppendLine(ElencoPuntato(riepilogo.GiaPresenti, 10));
+            }
+
+            if (riepilogo.Errori.Count > 0)
+            {
+                testo.AppendLine();
+                testo.AppendLine($"Non inviati per errore: {riepilogo.Errori.Count}");
+                testo.AppendLine(ElencoPuntato(riepilogo.Errori.Select(e => $"{e.Nome}: {e.Motivo}").ToList(), 10));
+            }
+
+            testo.AppendLine();
+            testo.Append($"Registro: {percorsoRegistro}");
+
+            System.Windows.MessageBox.Show(
+                testo.ToString(),
+                "Esito LOG e DUMP in rete",
+                System.Windows.MessageBoxButton.OK,
+                riepilogo.Errori.Count > 0 ? System.Windows.MessageBoxImage.Warning : System.Windows.MessageBoxImage.Information);
+        }
+
+        private static string ElencoPuntato(IReadOnlyList<string> voci, int massimo)
+        {
+            string elenco = string.Join("\n", voci.Take(massimo).Select(v => "• " + v));
+            return voci.Count > massimo ? $"{elenco}\n… e altri {voci.Count - massimo}" : elenco;
+        }
+
+        /// <summary>
+        /// Apre la finestra delle impostazioni di connessione. Restituisce <see langword="true"/> se
+        /// l'utente ha salvato.
+        /// </summary>
+        private static bool ApriImpostazioniRete(string? avviso)
+        {
+            var dialog = new Rete.ImpostazioniReteDialog(Rete.ConfigurazioneReteStore.Predefinito(), avviso)
+            {
+                Owner = System.Windows.Application.Current?.MainWindow
+            };
+            return dialog.ShowDialog() == true;
         }
 
         /// <summary>
@@ -720,73 +756,6 @@ namespace PersonalAutomationTool.Modules.Home
             System.Windows.Application.Current?.Shutdown();
         }
 
-        private static string? FindExistingLocoFolder(string trainTypePath, string loco, string rawTrainType, string fileTrainType)
-        {
-            if (!Directory.Exists(trainTypePath))
-                return null;
-
-            var existingDirs = Directory.GetDirectories(trainTypePath);
-            
-            string[] exactCandidates = [
-                $"{rawTrainType}-{loco}",
-                $"{fileTrainType}-{loco}",
-                $"{rawTrainType}_{loco}",
-                $"{fileTrainType}_{loco}",
-                $"{rawTrainType} {loco}",
-                $"{fileTrainType} {loco}",
-                loco
-            ];
-
-            foreach (var dir in existingDirs)
-            {
-                string dirName = Path.GetFileName(dir);
-                if (exactCandidates.Any(c => dirName.Equals(c, StringComparison.OrdinalIgnoreCase)))
-                {
-                    return dir;
-                }
-            }
-
-            string cleanLoco = loco.Trim();
-            foreach (var dir in existingDirs)
-            {
-                string dirName = Path.GetFileName(dir);
-                var tokens = dirName.Split(['-', '_', ' '], StringSplitOptions.RemoveEmptyEntries);
-                if (tokens.Contains(cleanLoco, StringComparer.OrdinalIgnoreCase))
-                {
-                    return dir;
-                }
-            }
-
-            foreach (var dir in existingDirs)
-            {
-                string dirName = Path.GetFileName(dir);
-                if (dirName.EndsWith(cleanLoco, StringComparison.OrdinalIgnoreCase))
-                {
-                    return dir;
-                }
-            }
-
-            return null;
-        }
-
-        private static string? FindExistingTargetSubfolder(string locoFolderPath, string logOrDump)
-        {
-            if (!Directory.Exists(locoFolderPath))
-                return null;
-
-            var existingSubDirs = Directory.GetDirectories(locoFolderPath);
-            foreach (var subDir in existingSubDirs)
-            {
-                string subDirName = Path.GetFileName(subDir);
-                if (subDirName.Equals(logOrDump, StringComparison.OrdinalIgnoreCase))
-                {
-                    return subDir;
-                }
-            }
-
-            return null;
-        }
-
         /// <summary>
         /// <c>internal</c> (era <c>private</c>) solo perché <see cref="PathHealthCheckService"/> la
         /// riusa per verificare la stessa cartella di rete invece di duplicarne la logica di
@@ -821,82 +790,6 @@ namespace PersonalAutomationTool.Modules.Home
             }
 
             return Path.Combine(userProfile, "Hitachi Group", "SSB_SST - LOG_DUMP_per_Reale");
-        }
-
-        private static readonly string[] Etr1000Candidates = ["ETR1001", "ETR1000", "1000FH", "ETR1000_1001"];
-        private static readonly string[] Etr500Candidates = ["E404P", "ETR500", "E404"];
-        private static readonly string[] Etr700Candidates = ["ETR700", "700"];
-        private static readonly string[] Etr421Candidates = ["ETR421", "421"];
-        private static readonly string[] Etr521Candidates = ["ETR521", "521"];
-        private static readonly string[] Etr522Candidates = ["ETR522", "522"];
-
-        private static string? ResolveTrainTypePath(string basePath, string rawTrainType)
-        {
-            string primaryName = rawTrainType == "1000FH" ? "ETR1001" : rawTrainType;
-            var candidateNames = new System.Collections.Generic.List<string> { primaryName, rawTrainType };
-
-            if (rawTrainType.Contains("1000") || rawTrainType.Contains("1001") || rawTrainType == "1000FH")
-            {
-                candidateNames.AddRange(Etr1000Candidates);
-            }
-            else if (rawTrainType.Contains("500") || rawTrainType.Contains("404") || rawTrainType == "E404P")
-            {
-                candidateNames.AddRange(Etr500Candidates);
-            }
-            else if (rawTrainType.Contains("700"))
-            {
-                candidateNames.AddRange(Etr700Candidates);
-            }
-            else if (rawTrainType.Contains("421"))
-            {
-                candidateNames.AddRange(Etr421Candidates);
-            }
-            else if (rawTrainType.Contains("521"))
-            {
-                candidateNames.AddRange(Etr521Candidates);
-            }
-            else if (rawTrainType.Contains("522"))
-            {
-                candidateNames.AddRange(Etr522Candidates);
-            }
-
-            if (Directory.Exists(basePath))
-            {
-                var existingDirs = Directory.GetDirectories(basePath);
-                foreach (var candidate in candidateNames.Distinct())
-                {
-                    foreach (var dir in existingDirs)
-                    {
-                        string dirName = Path.GetFileName(dir);
-                        if (dirName.Equals(candidate, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return dir;
-                        }
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        private static bool AreTrainTypesCompatible(string type1, string type2)
-        {
-            if (string.Equals(type1, type2, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            static string Normalize(string t)
-            {
-                t = t.ToUpper();
-                if (t.Contains("1000") || t.Contains("1001") || t == "1000FH") return "ETR1000";
-                if (t.Contains("500") || t.Contains("404") || t == "E404P") return "ETR500";
-                if (t.Contains("700")) return "ETR700";
-                if (t.Contains("421")) return "ETR421";
-                if (t.Contains("521")) return "ETR521";
-                if (t.Contains("522")) return "ETR522";
-                return t;
-            }
-
-            return Normalize(type1) == Normalize(type2);
         }
 
         private async void OnElimina(object? parameter)

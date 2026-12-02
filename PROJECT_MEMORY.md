@@ -294,7 +294,8 @@ Ibrido, **non uniforme** — è importante saperlo prima di intervenire:
 ### 2.4 Il perno del sistema: la cartella `LOG & DUMP`
 
 ```
-%USERPROFILE%\Desktop\LOG & DUMP\        ← AppConfig.LogAndDumpFolder (creata all'avvio)
+%USERPROFILE%\Desktop\LOG & DUMP\        ← AppConfig.LogAndDumpFolder (predefinita; la cartella base è
+                                           configurabile dalla HOME, §6.1-quinquagies-quater; ricreata se manca)
 └── {TIPO} {TRENO}\                      ← "cartella madre" (es. "ETR700 12")
     ├── SR1247654 LOG ETR700 117 04.02HR 300526 Todde\
     ├── SR1247654 DUMP ETR700 117 04.02HR 300526 Todde\
@@ -365,6 +366,9 @@ pulsante "Aggiorna da VERIFICHE".
 | `hitachi_paths.json` | `AppPaths.DataFolder` | cartella Hitachi base per treno, usata da `ExcelViewModel` (Sposta/Riporta Report); auto-generato al primo avvio — vedi §6.1 |
 | `verifiche_paths.json` | `AppPaths.DataFolder` | cartelle principale/OLD per flotta del modulo VERIFICHE (§6.1-quindecies); auto-generato al primo avvio |
 | `crash.log` | `AppPaths.DataFolder` (`CrashReporter.PercorsoLog`) | log degli errori di `Core.CrashReporter`: eccezioni non gestite con stack trace completo e "anomalie gestite" (es. watcher non avviabile); ruotato in `crash.old.log` oltre 1 MB. **È la prima cosa da chiedere al committente dopo un crash** (§6.1-tricies-semel) |
+| `log_dump_path.json` | `AppPaths.DataFolder` (`LogDumpPathManager`) | cartella **base** scelta per `LOG & DUMP` dal riquadro della HOME; assente = Desktop (§6.1-quinquagies-quater) |
+| `network_config.dat` | `AppPaths.DataFolder` (`ConfigurazioneReteStore`) | configurazione di "LOG e DUMP in rete" (protocollo, host, porta, utente, password, impronta del server), **cifrata per intero con DPAPI** (utente Windows corrente). Mai nel repository (`.gitignore`) |
+| `network_upload.log` | `AppPaths.DataFolder` (`CaricamentoReteLog`) | registro degli invii in rete, senza host, utente né password; ruotato in `network_upload.log.1` oltre 1 MB |
 
 `DatabaseManager` incapsula SQLite (`Microsoft.Data.Sqlite`) e serializza gli accessi con un `lock`
 **per istanza** (era statico e condiviso fra tutte le istanze fino al §6.1-bis: si veda lì per il
@@ -5649,6 +5653,116 @@ con impronta identica al file locale.
 ⚠️ Non verificati: PC senza runtime .NET, l'aggiornamento effettivo 2.0.8 → 2.0.9, "Riporta report" su un report
 ETR500 reale. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre in background riceve la
 2.0.9 solo dopo "Esci definitivamente" (o un riavvio) e una nuova apertura.
+
+### 6.1-quinquagies-quater Sprint 47 — HOME: ZIP mirato, "LOG e DUMP in rete", cartella LOG & DUMP configurabile, barra che va a capo
+
+> ⚠️⚠️ **Il repository `baz-baz-baz/iscot-autotool` è PUBBLICO.** Nessun host, IP, porta, utente o password va
+> scritto nel codice, nei commenti, negli esempi, nei test o in questo file. Un primo prompt di questo sprint
+> conteneva le credenziali reali di un server di produzione: è stato **abortito** dal committente, quei valori non
+> sono stati scritti né usati e il server non è stato contattato. Prima del commit si è verificato, con uno script
+> che stampa solo conteggi, che nessuno di quei valori compare in alcun file del repository.
+
+#### 1. ZIP: solo le cartelle `SR<numero> LOG|DUMP …`
+
+Il pulsante comprimeva **ogni** sottocartella della cartella madre, comprese cartelle estranee (nell'esempio del
+committente `ETR1000-117` ed `ETR1000-817`). `modules/home/LogDumpZipArchiver.cs`:
+- filtro sul **pattern** `^SR\d+\s+(LOG|DUMP)\b`, senza distinzione maiuscole/minuscole (non su nomi specifici);
+- file letti con `FileShare.ReadWrite | Delete` (un log aperto da un altro programma non blocca l'archivio);
+- stesso nome e percorso degli zip di prima; archivio scritto su `.tmp` e poi rinominato senza sovrascrivere;
+- nessuna cartella valida → avviso "Nessuna cartella LOG o DUMP da archiviare…" e **nessun** archivio vuoto.
+
+#### 2. "LOG e DUMP in rete" (cartella `modules/home/rete/`)
+
+Invia gli `.zip` della cartella madre a un server configurato **solo in locale**, da una finestra stile FileZilla
+(pulsante ⚙ accanto). Protocolli SFTP (predefinito), FTP, FTPS esplicito; tutti i campi nascono **vuoti**; porta
+vuota = standard (22 / 21).
+
+| File | Ruolo |
+|---|---|
+| `ConfigurazioneRete.cs` | Il record della configurazione, `Valida()`; `ToString()` non espone i segreti |
+| `ConfigurazioneReteStore.cs` | `network_config.dat` in `AppPaths.DataFolder`, cifrato **per intero** con DPAPI (`CurrentUser` + entropia non segreta), scrittura atomica; "Cancella dati salvati" |
+| `IClientCaricamento.cs` | L'interfaccia verso il server: **solo** connetti, elenca la directory iniziale, esiste, carica-se-nuovo, disconnetti |
+| `SftpClientCaricamento.cs` | SSH.NET: `UploadFile(…, canOverride: false)` (flag `CREATE_NEW`), impronta SHA-256 della chiave dell'host |
+| `FtpClientCaricamento.cs` | FluentFTP: **sempre** `FtpRemoteExists.Skip` — il default di `UploadStream` è Overwrite, che cancella il file remoto |
+| `CaricamentoReteService.cs` | Sceglie i file (solo `.zip` del **primo livello** della cartella madre), controlla i nomi, invia, chiude sempre la sessione; `Ripulisci` toglie host/utente/password dai messaggi |
+| `CaricamentoReteLog.cs` | `network_upload.log`, ruotato oltre 1 MB |
+| `ApprovazioneIdentitaServer.cs` | Primo collegamento: l'utente approva l'impronta del server (chiave SSH o certificato FTPS), che viene salvata; se cambia, un avviso mostra le due impronte e si prosegue solo con un Sì esplicito |
+| `ImpostazioniReteDialog` | La finestra, con "Testa connessione" |
+
+**Invarianti.**
+- Solo la **directory iniziale** del server: niente cambio di directory, eliminazione, rinomina o sovrascrittura.
+  Un file già presente viene **saltato** e segnalato nel riepilogo. `SoloAggiuntaSorgentiTests` fallisce se nei
+  sorgenti di `rete/` compare una chiamata distruttiva.
+- Nessuno zip → avviso **senza** aprire alcuna connessione. Configurazione mancante → si apre la finestra.
+- L'invio gira in background; la HOME mostra l'overlay di caricamento e poi un riepilogo.
+
+Verificato: FTP reale (FluentFTP) contro un server FTP finto in memoria (`ServerFtpFinto`), che registra i comandi
+ricevuti (`USER, PASS, FEAT, OPTS, SYST, PWD, SIZE, TYPE, EPSV, STOR, QUIT`: nessun `DELE`, `RNFR`, `CWD`). ⚠️ **SFTP
+e FTPS solo con il client finto**: mai provati contro un server reale.
+
+#### 3. Cartella LOG & DUMP configurabile
+
+Riquadro in alto a sinistra della HOME (`CartellaLogDumpViewModel`): percorso base, "Sfoglia…", "Applica / Sposta"
+(attivo solo con un percorso diverso da quello attuale), "Apri". La cartella si chiama **sempre** `LOG & DUMP`: si
+sceglie solo dove sta.
+
+| File | Ruolo |
+|---|---|
+| `core/LogDumpPathManager.cs` | **Unica fonte** del percorso. `GetLogDumpDirectory()` ricrea la cartella se manca; `CartellaLogDump` restituisce il percorso **senza** toccare il disco; `log_dump_path.json` in `AppPaths.DataFolder` (assente = Desktop, con il fallback di `AppConfig.RisolviDesktop`) |
+| `core/MigrazioneCartellaLogDump.cs` | Lo spostamento: validazione, copia verificata, eliminazione protetta |
+| `core/Eventi/EventiApplicazione.cs` | Nuovo evento `CartellaLogDumpCambiata(Vecchia, Nuova)` |
+| `core/RenamerLog.cs` | `RimappaRadice`: lo storico delle rinomine segue la cartella, così "Annulla ultima rinomina" funziona dopo lo spostamento |
+
+`AppConfig.LogAndDumpFolder` ora delega a `GetLogDumpDirectory()`. `CrashReporter` e `PathHealthCheckService` usano
+invece `CartellaLogDump`: non devono **creare** cartelle.
+
+**Ordine dello spostamento** (`MigrazioneCartellaLogDump.Esegui`): valida → ferma `AppWatcher` → copia → salva il nuovo
+percorso (se fallisce, la copia viene annullata) → rimappa lo storico → elimina la vecchia cartella → riavvia il
+watcher sulla nuova → pubblica `CartellaLogDumpCambiata` e `LogDumpModificato`. HOME, EXCEL (riallinea **solo** il
+percorso del file aperto, senza perdere i campi) e il riquadro si aggiornano senza riavvio. Durante lo spostamento la
+finestra principale è disattivata.
+
+**Scelte da non rompere.**
+- **Copia verificata**: ogni file va su `.iscot-copia-<guid>.tmp`, si confronta lo SHA-256, poi `File.Move` senza
+  sovrascrittura. Dopo un'interruzione la ripresa accetta i file già presenti **e identici**, rimuove i temporanei
+  rimasti e segnala come conflitto solo i file diversi.
+- **File aperti**: un file aperto in scrittura (Excel) **ferma** lo spostamento prima di copiare; un file aperto in
+  sola lettura (un visualizzatore) viene copiato e segnalato.
+- ⚠️ **I collegamenti si riconoscono con `FileSystemInfo.LinkTarget`, non con l'attributo `ReparsePoint`.** I
+  segnaposto cloud di OneDrive sono reparse point: in PowerShell 296 voci su 300 del Desktop aziendale hanno
+  l'attributo, in un processo .NET 10 nessuna. Usare l'attributo bloccherebbe lo spostamento di ogni cartella su
+  OneDrive. Una giunzione reale (`mklink /J`) è rifiutata e coperta da un test.
+- **Eliminazione della vecchia cartella** solo se si chiama **esattamente** `LOG & DUMP`, non è una radice di
+  disco e non si sovrappone alla nuova; solo i file copiati e non modificati nel frattempo, con nuovi tentativi.
+  Ciò che resta viene elencato all'utente.
+- `GetLogDumpDirectory()` tiene in cache l'esito per 2 s **anche se fallito**: un percorso di rete irraggiungibile
+  non deve bloccare ogni lettura. I controlli del riquadro girano in background.
+
+⚠️ La migrazione **non** è mai stata eseguita sui dati reali del committente: `Desktop\LOG & DUMP` intatta,
+`log_dump_path.json` reale assente.
+
+#### 4. Barra dei pulsanti della HOME che si tagliava
+
+Sotto "Manutenzioni in sospeso" la barra era una riga rigida: già a 900 px l'ultimo pulsante usciva di 16 px. Ora è
+un `WrapPanel` con quattro gruppi che non si spezzano (Cambio ticket + caselle; Aggiorna ticket/Data; Zip, LOG e DUMP
+in rete, ⚙; Elimina, Annulla ultima rinomina). Con spazio sufficiente resta su una riga, identica a prima. Il
+riquadro LOG & DUMP (480 px) si restringe sulle finestre strette grazie a `core/Converters/LarghezzaDisponibileConverter`
+(in WPF `MaxWidth` prevale su `Width`).
+
+#### Test
+
+**986** (erano 820). Novità utili per chi scrive test:
+- `AmbienteWpfTest.Esegui(...)`: thread STA condiviso con una `Application` e i dizionari MaterialDesign. WPF ammette
+  **una sola** `Application` per processo: i test che caricano viste devono passare da qui.
+- La collezione `"Stato globale LOG & DUMP"` (`DisableParallelization = true`) raccoglie i test che toccano
+  `LogDumpPathManager.Corrente`, `AppWatcher` ed `EventBus.Predefinito`.
+- `SpostamentoLogDumpIntegrazioneTests`: integrazione reale (watcher, bus, `HomeViewModel`) dello spostamento.
+- `HomeViewLayoutTests`: la HOME misurata a 1300, 900, 700, 560 e 440 px; nessun pulsante o riquadro oltre il bordo.
+- Test per mutazione: senza il riavvio del watcher il test d'integrazione fallisce; con la vecchia barra rigida
+  fallisce il test di layout.
+
+⚠️ Non verificati: invio verso un server SFTP/FTPS reale, spostamento verso un percorso di rete reale, la HOME nel
+programma vero (verificata con render della vista a 1300, 800, 600 e 480 px).
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

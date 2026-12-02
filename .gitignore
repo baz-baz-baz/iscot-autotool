@@ -95,3 +95,22 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# ── Configurazione di rete e dati locali: mai nel repository ──
+# La connessione del pulsante "LOG e DUMP in rete" vive solo in %LOCALAPPDATA%\iscot-autotool
+# (network_config.dat, cifrato con DPAPI). Queste regole sono una rete di sicurezza nel caso
+# qualcuno copi per errore file locali, credenziali, registri o dump dentro il repository.
+network_config*.dat
+log_dump_path*.json
+*.dat
+network_upload*.log
+*.log
+*.log.1
+*.dmp
+*.pfx
+*.p12
+*.pem
+*.ppk
+id_rsa*
+id_ed25519*
+LOG & DUMP/

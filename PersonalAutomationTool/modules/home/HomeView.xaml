@@ -5,11 +5,13 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:PersonalAutomationTool.Modules.Home"
              xmlns:controls="clr-namespace:PersonalAutomationTool.Core.Controls"
+             xmlns:converters="clr-namespace:PersonalAutomationTool.Core.Converters"
              mc:Ignorable="d"
              d:DesignHeight="700" d:DesignWidth="1200"
              Background="White">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+        <converters:LarghezzaDisponibileConverter x:Key="LarghezzaDisponibile"/>
     </UserControl.Resources>
     <UserControl.DataContext>
         <local:HomeViewModel/>
@@ -20,9 +22,81 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Sezione Orologio + Verifica Percorsi -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,20">
-            <Border BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="8" Padding="20" HorizontalAlignment="Left" MinWidth="250">
+        <!-- Sezione Cartella LOG & DUMP + Orologio + Verifica Percorsi. WrapPanel: su schermi stretti
+             i riquadri vanno a capo invece di uscire dalla finestra. -->
+        <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,20">
+
+            <!-- Posizione della cartella LOG & DUMP (in alto a sinistra). Larga 480, ma su finestre più
+                 strette si restringe (MaxWidth prevale su Width) invece di essere tagliata: 16 è il suo
+                 margine destro. -->
+            <Border DataContext="{Binding CartellaLogDump}" BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="8"
+                    Padding="14,10" Width="480" Margin="0,0,16,8" VerticalAlignment="Top"
+                    MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}, Converter={StaticResource LarghezzaDisponibile}, ConverterParameter=16}">
+                <Border.Resources>
+                    <!-- Come lo stile di sistema (Style=x:Null negli altri pulsanti), più una resa visibile dello
+                     stato disattivato: con sfondo e colore impostati qui, "Applica / Sposta" disattivato
+                     sarebbe identico a quello attivo. -->
+                    <Style x:Key="PulsanteRiquadro" TargetType="Button">
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Resources>
+                <StackPanel>
+                    <TextBlock Text="Cartella LOG &amp; DUMP" FontWeight="Bold" FontSize="14" Foreground="#333333"/>
+
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding PercorsoInserito, UpdateSourceTrigger=PropertyChanged}"
+                                 VerticalContentAlignment="Center" Padding="4,3" FontSize="12"
+                                 ToolTip="Cartella in cui creare LOG &amp; DUMP (scrivibile o scelta con Sfoglia...)"/>
+                        <Button Grid.Column="1" Content="Sfoglia..." Command="{Binding SfogliaCommand}" Margin="6,0,0,0" Padding="10,3"
+                                Style="{StaticResource PulsanteRiquadro}" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
+                    </Grid>
+
+                    <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="#555555" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding CartellaRisultante}">
+                        <Run Text="Cartella risultante:" FontWeight="SemiBold"/>
+                        <Run Text="{Binding CartellaRisultante, Mode=OneWay}"/>
+                    </TextBlock>
+                    <TextBlock Margin="0,2,0,0" FontSize="11" Foreground="#888888" TextTrimming="CharacterEllipsis" ToolTip="{Binding CartellaAttiva}">
+                        <Run Text="In uso:"/>
+                        <Run Text="{Binding CartellaAttiva, Mode=OneWay}"/>
+                    </TextBlock>
+                    <!-- Su una riga propria: con un percorso lungo, in coda alla riga sopra verrebbe
+                         troncato proprio l'avviso di cartella non raggiungibile. -->
+                    <TextBlock Margin="0,1,0,0" FontSize="11" Text="{Binding Descrizione}" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#888888"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NonRaggiungibile}" Value="True">
+                                        <Setter Property="Foreground" Value="#B91C1C"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Applica / Sposta" Command="{Binding ApplicaCommand}" Padding="12,4"
+                                Style="{StaticResource PulsanteRiquadro}" Background="#EFF6FF" Foreground="#1D4ED8" BorderBrush="#BFDBFE" FontWeight="SemiBold"
+                                ToolTip="Sposta LOG &amp; DUMP nella cartella indicata: copia e verifica tutto, poi elimina la vecchia cartella"/>
+                        <Button Content="Apri" Command="{Binding ApriCommand}" Margin="8,0,0,0" Padding="14,4"
+                                Style="{StaticResource PulsanteRiquadro}" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"
+                                ToolTip="Apri la cartella LOG &amp; DUMP in Esplora File"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="8" Padding="20" HorizontalAlignment="Left" MinWidth="250" Margin="0,0,0,8">
                 <StackPanel HorizontalAlignment="Center">
                     <TextBlock Text="{Binding CurrentTime}" FontSize="48" FontWeight="Bold" Foreground="#333333" HorizontalAlignment="Center"/>
                     <TextBlock Text="{Binding CurrentDate}" FontSize="16" Foreground="#666666" HorizontalAlignment="Center" Margin="0,5,0,0"/>
@@ -40,7 +114,7 @@
                     Padding="16,10" Background="#FEF2F2" Foreground="#B91C1C" BorderBrush="#FECACA" BorderThickness="1"
                     FontWeight="SemiBold" FontSize="14"
                     ToolTip="Rimuove i dati locali (destinatari, percorsi, database, storico rinomine) e riavvia l'applicazione come al primo avvio su un PC nuovo. La cartella attuale resta come copia di sicurezza."/>
-        </StackPanel>
+        </WrapPanel>
 
         <!-- Sezione Manutenzioni in sospeso -->
         <Border Grid.Row="1" BorderBrush="#DDDDDD" BorderThickness="1" CornerRadius="8" Padding="15">
@@ -54,19 +128,36 @@
                 <!-- Header / Title -->
                 <TextBlock Grid.Row="0" Text="Manutenzioni in sospeso" FontWeight="Bold" FontSize="18" Foreground="#333333" Margin="0,0,0,15" Padding="5,0"/>
 
-                <!-- Toolbar -->
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="5,0,0,15">
-                    <TextBlock Text="Cambio ticket" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
-                    <TextBox Width="120" Margin="0,0,10,0" VerticalAlignment="Center" Padding="2" Text="{Binding OldTicket, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBox Width="120" Margin="0,0,10,0" VerticalAlignment="Center" Padding="2" Text="{Binding NewTicket, UpdateSourceTrigger=PropertyChanged}"/>
-                    <Button Content="Aggiorna ticket" Command="{Binding AggiornaTicketCommand}" Padding="10,5" Margin="0,0,10,0" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
-                    <Button Content="Aggiorna Data" Command="{Binding AggiornaDataCommand}" Padding="10,5" Margin="0,0,10,0" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
-                    
-                    <Button Content="Zip" Command="{Binding ZipCommand}" Padding="15,5" Margin="20,0,10,0" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
-                    <Button Content="Log Dump in rete" Command="{Binding LogDumpReteCommand}" Padding="10,5" Margin="0,0,10,0" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
-                    <Button Content="Elimina" Command="{Binding EliminaCommand}" Padding="10,5" Margin="0,0,10,0" Background="#FFEBEE" Foreground="#D32F2F" BorderBrush="#FFCDD2" FontWeight="SemiBold"/>
-                    <Button Content="Annulla ultima rinomina" Command="{Binding AnnullaRinominaCommand}" Padding="10,5" Background="#FFF7ED" Foreground="#C2410C" BorderBrush="#FED7AA"/>
-                </StackPanel>
+                <!-- Toolbar. WrapPanel: su finestre strette i gruppi vanno a capo invece di essere tagliati
+                     fuori dal bordo. Ogni gruppo resta intero (StackPanel), così un'etichetta non si separa
+                     dalle sue caselle. Lo spazio fra i gruppi è un margine DESTRO: a fine riga non si vede, e
+                     una riga andata a capo non parte rientrata. Il margine inferiore dei gruppi separa le
+                     righe; quello del WrapPanel (9 + 6 = 15) lascia invariato lo spazio con una riga sola. -->
+                <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="5,0,0,9">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,6">
+                        <TextBlock Text="Cambio ticket" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                        <TextBox Width="120" Margin="0,0,10,0" VerticalAlignment="Center" Padding="2" Text="{Binding OldTicket, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBox Width="120" VerticalAlignment="Center" Padding="2" Text="{Binding NewTicket, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,30,6">
+                        <Button Content="Aggiorna ticket" Command="{Binding AggiornaTicketCommand}" Padding="10,5" Margin="0,0,10,0" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
+                        <Button Content="Aggiorna Data" Command="{Binding AggiornaDataCommand}" Padding="10,5" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,6">
+                        <Button Content="Zip" Command="{Binding ZipCommand}" Padding="15,5" Margin="0,0,10,0" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"/>
+                        <Button Content="LOG e DUMP in rete" Command="{Binding LogDumpReteCommand}" Padding="10,5" Margin="0,0,4,0" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"
+                                ToolTip="Invia al server i file .zip della cartella selezionata"/>
+                        <Button Content="&#x2699;" Command="{Binding ImpostazioniReteCommand}" Padding="8,5" Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"
+                                FontFamily="Segoe UI Symbol" ToolTip="Impostazioni connessione (salvate solo su questo PC)"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,6">
+                        <Button Content="Elimina" Command="{Binding EliminaCommand}" Padding="10,5" Margin="0,0,10,0" Background="#FFEBEE" Foreground="#D32F2F" BorderBrush="#FFCDD2" FontWeight="SemiBold"/>
+                        <Button Content="Annulla ultima rinomina" Command="{Binding AnnullaRinominaCommand}" Padding="10,5" Background="#FFF7ED" Foreground="#C2410C" BorderBrush="#FED7AA"/>
+                    </StackPanel>
+                </WrapPanel>
 
                 <!-- DataGrid -->
                 <!-- CanContentScroll="True" (era "False") abilita la virtualizzazione nativa delle

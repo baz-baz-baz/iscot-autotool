@@ -334,7 +334,9 @@ namespace PersonalAutomationTool.Modules.Home
                 }
             }
 
-            risultati.Add(CheckDirectory("LOG & DUMP Radice", AppConfig.LogAndDumpFolder));
+            // Percorso senza verifica su disco: AppConfig.LogAndDumpFolder ricreerebbe la cartella, e
+            // questo controllo è in sola lettura.
+            risultati.Add(CheckDirectory("LOG & DUMP Radice", LogDumpPathManager.Corrente?.CartellaLogDump ?? string.Empty));
             risultati.Add(CheckDirectory("LOG & DUMP in rete", HomeViewModel.GetLogDumpReteBasePath()));
 
             return risultati;

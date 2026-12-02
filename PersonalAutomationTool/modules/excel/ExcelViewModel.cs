@@ -115,9 +115,37 @@ namespace PersonalAutomationTool.Modules.Excel
 
             // Variazioni di LOG & DUMP dal bus (§6.1-quinquagies): rilasciata in Dispose.
             _sottoscrizioneLogDump = EventBus.Predefinito.Sottoscrivi<LogDumpModificato>(_ => AppWatcher_OnLogDumpFolderChanged());
+
+            // LOG & DUMP spostata dalla HOME: il report aperto è ancora indicato con il percorso vecchio,
+            // che non esiste più. Le cartelle hanno gli stessi nomi, quindi UpdateFolders da solo non se ne
+            // accorgerebbe: il percorso viene riportato nella nuova posizione.
+            _sottoscrizioneCartellaSpostata = EventBus.Predefinito.Sottoscrivi<CartellaLogDumpCambiata>(OnCartellaLogDumpCambiata);
         }
 
         private readonly IDisposable _sottoscrizioneLogDump;
+        private readonly IDisposable _sottoscrizioneCartellaSpostata;
+
+        private void OnCartellaLogDumpCambiata(CartellaLogDumpCambiata cambio)
+        {
+            string? attuale = _currentExcelFilePath;
+            string? rimappato = attuale is null ? null : LogDumpPathManager.Rimappa(attuale, cambio.VecchiaCartella, cambio.NuovaCartella);
+
+            if (rimappato is not null && File.Exists(rimappato))
+            {
+                // Stesso file, nuova posizione: si aggiorna solo il percorso, senza ricaricare il
+                // modulo (i campi compilati e non ancora scritti nel report restano).
+                _currentExcelFilePath = rimappato;
+            }
+            else if (rimappato is not null)
+            {
+                // Il report non è arrivato nella nuova cartella: lo si cerca da capo.
+                _currentExcelFilePath = null;
+                _ = CheckAndLoadExistingReportAsync();
+            }
+            // rimappato nullo: nessun report aperto, o report fuori da LOG & DUMP (percorso ancora valido).
+
+            UpdateFolders();
+        }
 
         private bool CanExecuteSpostaReport(object? parameter)
         {
@@ -1494,6 +1522,7 @@ namespace PersonalAutomationTool.Modules.Excel
         public void Dispose()
         {
             _sottoscrizioneLogDump.Dispose();
+            _sottoscrizioneCartellaSpostata.Dispose();
             GC.SuppressFinalize(this);
         }
 
