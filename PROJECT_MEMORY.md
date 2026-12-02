@@ -6194,6 +6194,69 @@ Poi un ingresso simulato (tabulato modificato in memoria, pubblicato tre volte):
 Le verifiche con TRENO a lettere (treni speciali) o vuoto non si confrontano. Se vanno associate in altro modo (es. dalla
 loco), serve una regola dall'utente.
 
+### 6.1-quinquagies-novies Release di produzione 2.0.12: confronto tabulato ↔ VERIFICHE
+
+**Richiesta.** "Sì, pubblica": distribuire lo Sprint 49 (§6.1-quinquagies-octies). Due commit:
+- `ec8cc05`: codice, test e questo file;
+- `f7e564a` (`Update 2.0.12`): solo `<Version>`.
+
+**Prima del commit**, repository pubblico. Controllo sulle righe aggiunte del commit, con un controllo positivo per
+essere sicuri che la ricerca trovi davvero (un valore reale messo apposta in un file di prova viene trovato). Nessuna
+corrispondenza per:
+- i valori del tabulato reale, anche nella forma senza zeri;
+- la sua impronta;
+- i treni, le loco e i testi delle avarie delle VERIFICHE reali (le avarie confrontate in un programma di prova fuori dal
+  repository, che stampava solo conteggi);
+- indirizzi IP, credenziali, percorsi locali.
+
+Il controllo ha trovato anche valori presi dalle VERIFICHE reali nei test e nei commenti, sostituiti prima del commit.
+Esclusi dal commit, come sempre, l'eseguibile nella radice e `train_software.db-shm`/`-wal`.
+
+**Procedura** come §6.1-quinquagies-quinquies:
+- `<Version>` a **2.0.12**, poi `dotnet clean` + `dotnet test` → **1125/1125**;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.12+f7e564a…` = commit taggato), `.pdb` rimosso;
+- `PersonalAutomationTool.exe`: **98 733 164 byte** (+34 KB), sha256
+  `06fd035f9ec91c48af5146358c8dfc2d8fbbbb57e88b22385ea60153c136bdc7`.
+
+**Prova del pacchetto definitivo**: copia con un altro nome (quindi senza controllo aggiornamenti), chiusa con
+`Stop-Process` dopo la misura.
+
+- **Due differenze rispetto alla 2.0.11:**
+  - **L'app dell'utente non deve essere aperta.** Il mutex dell'istanza singola ha un nome fisso: con l'app aperta, la
+    copia di prova porterebbe in primo piano la finestra dell'utente e si chiuderebbe, senza provare nulla. Controllato
+    prima con `Get-Process`.
+  - **Il tabulato ora è nella LOG & DUMP reale**, quindi la copia lo legge all'avvio e scrive una riga nel registro delle
+    letture, come l'app a ogni avvio. Per questo è stato chiesto il consenso all'utente prima della prova.
+
+| | 2.0.11 (senza il PDF) | 2.0.12 (con il PDF) |
+|---|---|---|
+| Finestra principale | 1,4–4,1 s | 4,1 s |
+| CPU in 20 s, finestra aperta | 266 ms | 406 ms |
+| Memoria | 186–202 MB | 216 MB |
+
+**Lettura dei numeri:**
+- La CPU è nella variabilità delle misure: la 2.0.10 nelle stesse condizioni faceva 422 ms, e il codice nuovo non ha
+  timer, lavora solo su eventi.
+- La memoria in più è il tabulato letto, che nella prova della 2.0.11 non c'era.
+
+**Esito della prova:**
+- `crash.log` invariato;
+- LOG & DUMP identica a parte il registro, che ha **una** riga nuova: lettura riuscita, uguale alla precedente a parte
+  l'ora; le righe precedenti sono invariate;
+- cartella dati identica (impronte di tutti i file);
+- nessun processo rimasto.
+
+Poi `git push origin main`, tag annotato `v2.0.12` su `f7e564a`, `gh release create --verify-tag`. Verificato dall'API
+pubblica senza credenziali:
+- `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
+- asset con dimensione e digest identici al file locale;
+- download anonimo con la stessa impronta.
+
+⚠️ Non verificati:
+- l'aggiornamento effettivo 2.0.11 → 2.0.12 sul PC dell'utente (al prossimo avvio della sua app);
+- il clic fisico sulla nuova notifica;
+- un ingresso vero da un tabulato aggiornato in produzione.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
