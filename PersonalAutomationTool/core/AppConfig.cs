@@ -6,9 +6,12 @@ namespace PersonalAutomationTool.Core
     public static class AppConfig
     {
         /// <summary>
-        /// Percorso assoluto alla cartella "LOG & DUMP" sul desktop dell'utente.
+        /// Percorso assoluto della cartella "LOG &amp; DUMP", letto ogni volta da
+        /// <see cref="LogDumpPathManager"/>: dopo che l'utente l'ha spostata dal riquadro della HOME,
+        /// tutti i moduli ottengono subito quella nuova. Se la cartella è stata eliminata a mano viene
+        /// ricreata. Stringa vuota finché <see cref="Initialize"/> non è stato chiamato (test, design).
         /// </summary>
-        public static string LogAndDumpFolder { get; private set; } = string.Empty;
+        public static string LogAndDumpFolder => LogDumpPathManager.Corrente?.GetLogDumpDirectory() ?? string.Empty;
 
         public static void Initialize()
         {
@@ -18,12 +21,9 @@ namespace PersonalAutomationTool.Core
             // passano da AppPaths.
             AppPaths.Initialize();
 
-            LogAndDumpFolder = Path.Combine(RisolviDesktop(), "LOG & DUMP");
-
-            if (!Directory.Exists(LogAndDumpFolder))
-            {
-                Directory.CreateDirectory(LogAndDumpFolder);
-            }
+            // La posizione di LOG & DUMP scelta dall'utente (o il Desktop, se non l'ha mai cambiata).
+            LogDumpPathManager.Initialize(AppPaths.DataFile(LogDumpPathManager.NomeFileConfigurazione));
+            LogDumpPathManager.Corrente!.GetLogDumpDirectory();
         }
 
         /// <summary>
@@ -32,6 +32,7 @@ namespace PersonalAutomationTool.Core
         /// Desktop reindirizzato su OneDrive non ancora sincronizzato — e <c>Path.Combine("", "LOG &amp; DUMP")</c>
         /// diventerebbe un percorso relativo alla cartella corrente: LOG &amp; DUMP creata accanto
         /// all'eseguibile, lo stesso difetto corretto nello Sprint 29 (§6.1-tricies-semel di PROJECT_MEMORY.md).
+        /// È la cartella base predefinita di LOG &amp; DUMP (<see cref="LogDumpPathManager"/>).
         /// </summary>
         internal static string RisolviDesktop()
         {

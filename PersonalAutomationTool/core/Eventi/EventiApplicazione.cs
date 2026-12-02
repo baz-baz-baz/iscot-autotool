@@ -8,7 +8,9 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <list type="table">
     /// <listheader><term>Evento</term><description>Chi lo pubblica → chi lo ascolta</description></listheader>
     /// <item><term><see cref="LogDumpModificato"/></term>
-    /// <description><c>AppWatcher</c> → HOME, CARTELLE, PDF, EXCEL.</description></item>
+    /// <description><c>AppWatcher</c>, <c>MigrazioneCartellaLogDump</c> → HOME, CARTELLE, PDF, EXCEL.</description></item>
+    /// <item><term><see cref="CartellaLogDumpCambiata"/></term>
+    /// <description><c>MigrazioneCartellaLogDump</c> → HOME (riquadro della cartella), EXCEL (report aperto).</description></item>
     /// <item><term><see cref="DatabaseModificato"/></term>
     /// <description><c>MonitorDatabase</c> → <c>FlotteCache</c>, DATABASE, rubrica.</description></item>
     /// <item><term><see cref="FlotteAggiornate"/></term>
@@ -30,6 +32,14 @@ namespace PersonalAutomationTool.Core.Eventi
     /// cancellati, a qualunque profondità). Una raffica di modifiche arriva come un evento solo.
     /// </summary>
     public sealed record LogDumpModificato;
+
+    /// <summary>
+    /// La cartella LOG &amp; DUMP è stata spostata dall'utente (riquadro in HOME): il contenuto è già
+    /// nella nuova posizione e <see cref="AppConfig.LogAndDumpFolder"/> la restituisce. Chi conserva
+    /// percorsi completi sotto la vecchia cartella deve riallinearli. Viene sempre seguito da un
+    /// <see cref="LogDumpModificato"/>, così chi ricarica soltanto non deve sottoscrivere anche questo.
+    /// </summary>
+    public sealed record CartellaLogDumpCambiata(string VecchiaCartella, string NuovaCartella);
 
     /// <summary>
     /// Un database SQLite dell'applicazione è stato modificato — da questa applicazione o da un altro

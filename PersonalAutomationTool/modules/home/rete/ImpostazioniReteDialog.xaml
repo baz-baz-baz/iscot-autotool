@@ -1,0 +1,126 @@
+<Window x:Class="PersonalAutomationTool.Modules.Home.Rete.ImpostazioniReteDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PersonalAutomationTool.Core.Controls"
+        Title="LOG e DUMP in rete - Impostazioni connessione" Width="600" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="#F8FAFC">
+    <Window.Resources>
+        <Style x:Key="Etichetta" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+        </Style>
+        <Style x:Key="Campo" TargetType="Control">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="4,0"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Connessione al server" FontSize="20" FontWeight="Bold" Foreground="#1E293B"/>
+            <TextBlock Text="Usata dal pulsante &quot;LOG e DUMP in rete&quot; per inviare i file .zip della cartella selezionata."
+                       FontSize="13" Foreground="#64748B" Margin="0,4,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- Avviso mostrato quando la finestra si apre da sola perché la connessione non è configurata
+             o le impostazioni salvate non sono leggibili. -->
+        <Border Grid.Row="1" x:Name="PannelloAvviso" Visibility="Collapsed" Background="#FFFBEB" BorderBrush="#FCD34D"
+                BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,12">
+            <TextBlock x:Name="TxtAvviso" TextWrapping="Wrap" Foreground="#92400E" FontSize="13"/>
+        </Border>
+
+        <Border Grid.Row="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Protocollo:" Style="{StaticResource Etichetta}"/>
+                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="CmbProtocollo" Style="{StaticResource Campo}"
+                          DisplayMemberPath="Value" SelectedValuePath="Key"
+                          SelectionChanged="CmbProtocollo_SelectionChanged"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Host:" Style="{StaticResource Etichetta}"/>
+                <Grid Grid.Row="2" Grid.Column="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="80"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" x:Name="TxtHost" Style="{StaticResource Campo}"/>
+                    <TextBlock Grid.Column="1" Text="Porta:" Style="{StaticResource Etichetta}" Margin="12,0,8,0"/>
+                    <TextBox Grid.Column="2" x:Name="TxtPorta" Style="{StaticResource Campo}" MaxLength="5"
+                             PreviewTextInput="TxtPorta_PreviewTextInput" DataObject.Pasting="TxtPorta_Pasting"/>
+                </Grid>
+                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="TxtSuggerimentoPorta" FontSize="11" Foreground="#94A3B8"
+                           HorizontalAlignment="Right" Margin="0,3,0,0"/>
+
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Tipo di accesso:" Style="{StaticResource Etichetta}"/>
+                <ComboBox Grid.Row="5" Grid.Column="1" x:Name="CmbTipoAccesso" Style="{StaticResource Campo}" SelectedIndex="0">
+                    <ComboBoxItem Content="Normale"/>
+                </ComboBox>
+
+                <TextBlock Grid.Row="7" Grid.Column="0" Text="Utente:" Style="{StaticResource Etichetta}"/>
+                <TextBox Grid.Row="7" Grid.Column="1" x:Name="TxtUtente" Style="{StaticResource Campo}"/>
+
+                <TextBlock Grid.Row="9" Grid.Column="0" Text="Password:" Style="{StaticResource Etichetta}"/>
+                <PasswordBox Grid.Row="9" Grid.Column="1" x:Name="PwdPassword" Style="{StaticResource Campo}"/>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="3" Margin="0,12,0,0">
+            <TextBlock x:Name="TxtAvvisoFtp" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#B91C1C" FontSize="12" Margin="0,0,0,6"
+                       Text="Attenzione: con FTP non cifrato password e file viaggiano in chiaro sulla rete. Se il server lo consente, preferire SFTP o FTPS."/>
+            <TextBlock TextWrapping="Wrap" Foreground="#64748B" FontSize="12"
+                       Text="I dati vengono salvati solo su questo PC, cifrati per l'utente Windows corrente (cartella dati del programma in %LOCALAPPDATA%). Non fanno parte del programma né del codice sorgente."/>
+        </StackPanel>
+
+        <Grid Grid.Row="4" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="Cancella dati salvati" Click="BtnCancella_Click" Height="35" Padding="12,0"
+                    Background="#FFEBEE" Foreground="#D32F2F" BorderBrush="#FFCDD2" BorderThickness="1"
+                    Style="{x:Null}" Cursor="Hand"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Content="Testa connessione" Click="BtnTesta_Click" Height="35" Padding="12,0" Margin="0,0,10,0"
+                        Background="White" Foreground="#1E293B" BorderBrush="#E2E8F0" BorderThickness="1"
+                        Style="{x:Null}" Cursor="Hand"/>
+                <Button Content="Salva localmente" Click="BtnSalva_Click" Height="35" Padding="12,0" Margin="0,0,10,0" IsDefault="True"
+                        Background="#3B82F6" Foreground="White" BorderThickness="0" Style="{x:Null}" Cursor="Hand"/>
+                <Button Content="Chiudi" Click="BtnChiudi_Click" Height="35" Width="80" IsCancel="True"
+                        Background="White" Foreground="#1E293B" BorderBrush="#E2E8F0" BorderThickness="1"
+                        Style="{x:Null}" Cursor="Hand"/>
+            </StackPanel>
+        </Grid>
+
+        <controls:ProgressOverlay x:Name="Overlay" Grid.RowSpan="5" Message="Test di connessione in corso..."/>
+    </Grid>
+</Window>

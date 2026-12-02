@@ -118,6 +118,53 @@ namespace PersonalAutomationTool.Core
         /// <summary>Overload comoda per il caso comune di un'unica categoria (o poche, elencate direttamente) — vedi <see cref="GetLastBatch(RenameBatchKind[], string?)"/>.</summary>
         public static RenameLogBatch? GetLastBatch(params RenameBatchKind[] kinds) => GetLastBatch(kinds, dbPath: null);
 
+        /// <summary>
+        /// Dopo lo spostamento della cartella LOG &amp; DUMP: riscrive i percorsi registrati sotto
+        /// <paramref name="vecchiaRadice"/> perché puntino sotto <paramref name="nuovaRadice"/>, così
+        /// "Annulla ultima rinomina" continua a funzionare sui file spostati. Restituisce le righe aggiornate.
+        /// </summary>
+        public static int RimappaRadice(string vecchiaRadice, string nuovaRadice, string? dbPath = null)
+        {
+            string path = dbPath ?? DefaultDbPath;
+            if (!File.Exists(path)) return 0;
+
+            string vecchia = Path.TrimEndingDirectorySeparator(vecchiaRadice);
+            string nuova = Path.TrimEndingDirectorySeparator(nuovaRadice);
+
+            try
+            {
+                using var db = new PersonalAutomationTool.Modules.Database.DatabaseManager(path);
+                var righe = db.Query(
+                    "SELECT id, old_path, new_path FROM renamer_log",
+                    static r => (Id: r.GetInt64(0), Old: r.GetString(1), New: r.GetString(2)));
+
+                int aggiornate = 0;
+                foreach (var riga in righe)
+                {
+                    string? oldRimappato = LogDumpPathManager.Rimappa(riga.Old, vecchia, nuova);
+                    string? newRimappato = LogDumpPathManager.Rimappa(riga.New, vecchia, nuova);
+                    if (oldRimappato is null && newRimappato is null) continue;
+
+                    db.ExecuteNonQuery(
+                        "UPDATE renamer_log SET old_path = @old, new_path = @new WHERE id = @id",
+                        new Dictionary<string, object?>
+                        {
+                            ["@old"] = oldRimappato ?? riga.Old,
+                            ["@new"] = newRimappato ?? riga.New,
+                            ["@id"] = riga.Id
+                        });
+                    aggiornate++;
+                }
+
+                return aggiornate;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Errore rimappatura renamer_log: {ex.Message}");
+                return 0;
+            }
+        }
+
         public static void DeleteBatch(string ts, string? dbPath = null)
         {
             string path = dbPath ?? DefaultDbPath;
