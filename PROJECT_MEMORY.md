@@ -6338,6 +6338,51 @@ e la conferma lo dice.
 ⚠️ Non verificati: l'aspetto del pulsante e dell'avviso nell'app vera, e la cancellazione sulla LOG & DUMP reale (mai
 toccata durante lo sviluppo).
 
+### 6.1-sexagies-semel Release di produzione 2.0.13: "Cancella Realtime"
+
+**Richiesta.** "Pubblica la versione": distribuire lo Sprint 50 (§6.1-sexagies). Due commit:
+- `12e7187`: codice, test e §6.1-sexagies (già su `origin/main` prima della release);
+- `f2cdaaa` (`Update 2.0.13`): solo `<Version>`.
+
+**Prima del commit della funzione**, repository pubblico: nelle righe aggiunte nessuna corrispondenza con i valori del
+tabulato reale (anche senza zeri), nessun indirizzo IP né percorso locale. I numeri rimasti sono date dei test e misure
+dell'interfaccia. Esclusi come sempre l'eseguibile nella radice e `train_software.db-shm`/`-wal`.
+
+**Procedura** come §6.1-quinquagies-quinquies:
+- `<Version>` a **2.0.13**, poi `dotnet clean` + `dotnet test` → **1141/1141**;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.13+f2cdaaa…` = commit taggato), `.pdb` rimosso;
+- `PersonalAutomationTool.exe`: **98 759 221 byte** (+26 KB), sha256
+  `aad1814a79a52d98281419f251347860701e8fe4c48224ffe65d5b3015e30b11`.
+
+**Prova del pacchetto definitivo**, con il consenso dell'utente e l'app dell'utente chiusa (controllato prima con
+`Get-Process`): copia con un altro nome, quindi senza controllo degli aggiornamenti, chiusa con `Stop-Process` dopo la misura.
+
+| | 2.0.12 (con il PDF) | 2.0.13 (senza il PDF) |
+|---|---|---|
+| Finestra principale | 4,1 s | 3,9 s |
+| CPU in 20 s, finestra aperta | 406 ms | 438 ms |
+| Memoria | 216 MB | 187 MB |
+
+- La CPU è nella variabilità già vista (2.0.10: 422 ms). Il codice nuovo lavora solo al clic del pulsante.
+- La memoria più bassa è il tabulato che non c'era: nella radice di LOG & DUMP reale non c'erano più né il PDF né il
+  registro (presenti la sera prima). La copia quindi non ha letto tabulati e non ha scritto il registro.
+- **Esito:**
+  - `crash.log` invariato;
+  - LOG & DUMP identica (impronte);
+  - nessun file della cartella dati modificato durante la prova (controllo per data di modifica: lo script si è fermato
+    prima del confronto delle impronte, perché cercava il registro che non c'era);
+  - nessun processo rimasto.
+
+Poi `git push origin main`, tag annotato `v2.0.13` su `f2cdaaa`, `gh release create --verify-tag`. Verificato dall'API
+pubblica senza credenziali:
+- `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
+- asset con dimensione e digest identici al file locale;
+- download anonimo con la stessa impronta.
+
+⚠️ Non verificati:
+- l'aggiornamento effettivo 2.0.12 → 2.0.13 sul PC dell'utente (avviene alla prossima apertura dell'app);
+- il pulsante nell'app vera: aspetto, conferma, avviso, cancellazione sulla LOG & DUMP reale.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
