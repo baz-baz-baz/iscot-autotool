@@ -21,8 +21,6 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <description><c>MonitorConfigurazione</c> → DESTINATARI MAIL, VERIFICHE.</description></item>
     /// <item><term><see cref="TabulatoRealtimeImcAggiornato"/></term>
     /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere), PANORAMICA.</description></item>
-    /// <item><term><see cref="TabulatoRealtimeImcCancellato"/></term>
-    /// <description><c>CancellazioneRealtimeImc</c> ("Cancella Realtime" in VERIFICHE) → VERIFICHE (colonna TABULATO svuotata), PANORAMICA.</description></item>
     /// <item><term><see cref="VerificaRealtimeOutlookConclusa"/></term>
     /// <description><c>ScaricatoreRealtimeImc</c> → <c>App</c> (notifica di una nuova versione scaricata da Outlook), PANORAMICA (attività recenti).</description></item>
     /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>
@@ -85,16 +83,8 @@ namespace PersonalAutomationTool.Core.Eventi
     public sealed record TabulatoRealtimeImcAggiornato(TabulatoRealtimeImc Tabulato);
 
     /// <summary>
-    /// Il tabulato REALTIME IMC è stato cancellato con "Cancella Realtime": il PDF non è più in LOG &amp; DUMP e
-    /// <see cref="StatoRealtimeImc.Ultimo"/> è vuoto. Chi mostrava il tabulato lo toglie. Il prossimo PDF, anche
-    /// identico a quello cancellato, sarà letto come nuovo e annunciato con <see cref="TabulatoRealtimeImcAggiornato"/>.
-    /// Pubblicato da un thread del pool.
-    /// </summary>
-    public sealed record TabulatoRealtimeImcCancellato;
-
-    /// <summary>
-    /// Conclusa una verifica su Outlook di <c>ScaricatoreRealtimeImc</c> (automatica ogni 30 minuti, o "Aggiorna
-    /// Realtime"), con qualunque esito. Se <see cref="EsitoVerificaRealtimeOutlook.NuovaVersione"/> il nuovo PDF è già
+    /// Conclusa una verifica su Outlook di <c>ScaricatoreRealtimeImc</c> (automatica, ogni 30 minuti e dopo
+    /// uno spostamento di LOG &amp; DUMP), con qualunque esito. Se <see cref="EsitoVerificaRealtimeOutlook.NuovaVersione"/> il nuovo PDF è già
     /// in LOG &amp; DUMP: la lettura e <see cref="TabulatoRealtimeImcAggiornato"/> arrivano dal monitor, come sempre.
     /// Pubblicato da un thread del pool.
     /// </summary>

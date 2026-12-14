@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,6 +18,12 @@ namespace PersonalAutomationTool.Core.RealtimeImc
 
         /// <summary>Fra una verifica automatica e la successiva.</summary>
         public TimeSpan Intervallo { get; init; } = TimeSpan.FromMinutes(30);
+
+        /// <summary>
+        /// Dopo una verifica che non ha trovato il Realtime, fino alla successiva: ogni quanto guardare le cartelle aperte
+        /// nelle finestre di Outlook (il gruppo in cui arriva, appena l'utente lo apre). Una manciata di chiamate a Outlook.
+        /// </summary>
+        public TimeSpan IntervalloCartelleAperte { get; init; } = TimeSpan.FromMinutes(2);
 
         /// <summary>Dopo lo spostamento di LOG &amp; DUMP: il tempo che la migrazione notifichi tutti i moduli.</summary>
         public TimeSpan RitardoDopoCambioCartella { get; init; } = TimeSpan.FromSeconds(5);
@@ -43,10 +52,14 @@ namespace PersonalAutomationTool.Core.RealtimeImc
     /// versione nuova (§6.1-sexagies-ter di PROJECT_MEMORY.md). Da lì lo legge <see cref="MonitorRealtimeImc"/>, come
     /// un file salvato a mano: questo servizio non tocca né il parser né lo stato del tabulato.
     /// <list type="bullet">
-    /// <item><b>Quando</b>: una prima verifica <see cref="OpzioniScaricatoreRealtimeImc.PrimaVerifica"/> dopo l'avvio, poi
-    /// ogni <see cref="OpzioniScaricatoreRealtimeImc.Intervallo"/> con un <see cref="PeriodicTimer"/> (nessun thread
-    /// occupato fra una verifica e l'altra: CPU a riposo ≈ 0); poco dopo uno spostamento di LOG &amp; DUMP; a richiesta
-    /// con "Aggiorna Realtime". Mai due verifiche insieme: quella chiesta mentre un'altra è in corso non parte.</item>
+    /// <item><b>Quando</b>: solo da sé, senza pulsanti (§6.1-sexagies-octies). Una prima verifica
+    /// <see cref="OpzioniScaricatoreRealtimeImc.PrimaVerifica"/> dopo l'avvio, poi ogni
+    /// <see cref="OpzioniScaricatoreRealtimeImc.Intervallo"/> (nessun thread occupato fra una verifica e l'altra: CPU a
+    /// riposo ≈ 0); poco dopo uno spostamento di LOG &amp; DUMP. Se una verifica non trova il Realtime, fino alla successiva
+    /// si dà un'occhiata alle cartelle aperte in Outlook ogni <see cref="OpzioniScaricatoreRealtimeImc.IntervalloCartelleAperte"/>:
+    /// così un gruppo appena aperto dall'utente viene imparato subito. Mai due verifiche insieme.</item>
+    /// <item><b>Mai cancellato</b>: se Outlook non ha niente di nuovo, è chiuso o non risponde, il Realtime già in LOG &amp;
+    /// DUMP resta com'è; lo sostituisce solo una versione nuova e valida.</item>
     /// <item><b>Outlook</b>: su un thread STA creato per la sola ricerca (<see cref="ISorgenteRealtimeOutlook"/>), che
     /// termina subito dopo; un Outlook che non risponde entro <see cref="OpzioniScaricatoreRealtimeImc.AttesaMassimaOutlook"/>
     /// non blocca nulla.</item>
@@ -101,17 +114,6 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             servizio?.Dispose();
         }
 
-        /// <summary>"Aggiorna Realtime": una verifica subito. Si può attendere dal thread UI (il lavoro è altrove).</summary>
-        public static Task<EsitoVerificaRealtimeOutlook> AggiornaOraAsync()
-        {
-            ScaricatoreRealtimeImc? servizio;
-            lock (_lockIstanza) servizio = _istanza;
-            return servizio is not null
-                ? servizio.VerificaAsync(manuale: true)
-                : Task.FromResult(new EsitoVerificaRealtimeOutlook(StatoVerificaRealtimeOutlook.Errore,
-                    "Lo scaricamento automatico da Outlook non è attivo.", DateTime.Now, Manuale: true));
-        }
-
         /// <summary>Durante lo spostamento di LOG &amp; DUMP (<see cref="OperazioniMigrazioneLogDump"/>): nessuna scrittura nella cartella.</summary>
         internal static void SospendiIstanza()
         {
@@ -136,8 +138,14 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         private readonly EventBus _bus;
         private readonly OpzioniScaricatoreRealtimeImc _opzioni;
 
-        /// <summary>1 mentre una verifica è in corso (<c>isScanning</c>): la seconda non parte.</summary>
+        /// <summary>1 mentre una verifica (o un'occhiata alle cartelle aperte) è in corso (<c>isScanning</c>): la seconda non parte.</summary>
         private int _inCorso;
+
+        /// <summary>
+        /// Cartelle aperte in Outlook già guardate senza trovarci il Realtime, per non riguardarle a ogni occhiata. Si
+        /// svuota a ogni verifica completa: nel frattempo in un gruppo può essere arrivato.
+        /// </summary>
+        private readonly ConcurrentDictionary<string, byte> _cartelleGuardate = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Protegge la sola scrittura in LOG &amp; DUMP, così la sospensione può attenderne la fine.</summary>
         private readonly SemaphoreSlim _scrittura = new(1, 1);
@@ -191,12 +199,11 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             try
             {
                 await Task.Delay(_opzioni.PrimaVerifica, token).ConfigureAwait(false);
-                using var timer = new PeriodicTimer(_opzioni.Intervallo);
-                do
+                while (true)
                 {
-                    await VerificaAsync(manuale: false).ConfigureAwait(false);
+                    var esito = await VerificaAsync().ConfigureAwait(false);
+                    await AttendiProssimaVerificaAsync(esito, token).ConfigureAwait(false);
                 }
-                while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false));
             }
             catch (OperationCanceledException)
             {
@@ -209,12 +216,90 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             }
         }
 
+        /// <summary>
+        /// Fino alla prossima verifica: <see cref="OpzioniScaricatoreRealtimeImc.Intervallo"/>. Se l'ultima non ha trovato il
+        /// Realtime, nel frattempo ogni <see cref="OpzioniScaricatoreRealtimeImc.IntervalloCartelleAperte"/> si guardano le
+        /// cartelle aperte in Outlook: appena il Realtime compare in una nuova (l'utente ha aperto il gruppo in cui
+        /// arriva), la si ricorda e la verifica parte subito. Fra un'attesa e l'altra nessun thread resta occupato.
+        /// </summary>
+        private async Task AttendiProssimaVerificaAsync(EsitoVerificaRealtimeOutlook esito, CancellationToken token)
+        {
+            bool guardaCartelleAperte = esito.Stato == StatoVerificaRealtimeOutlook.NessunAllegato &&
+                _opzioni.IntervalloCartelleAperte > TimeSpan.Zero && _opzioni.IntervalloCartelleAperte < _opzioni.Intervallo;
+            if (!guardaCartelleAperte)
+            {
+                await Task.Delay(_opzioni.Intervallo, token).ConfigureAwait(false);
+                return;
+            }
+
+            TimeSpan resto = _opzioni.Intervallo;
+            while (resto > TimeSpan.Zero)
+            {
+                TimeSpan pausa = resto < _opzioni.IntervalloCartelleAperte ? resto : _opzioni.IntervalloCartelleAperte;
+                await Task.Delay(pausa, token).ConfigureAwait(false);
+                resto -= pausa;
+                if (resto > TimeSpan.Zero && await GuardaCartelleAperteAsync().ConfigureAwait(false)) return;
+            }
+        }
+
+        /// <summary>
+        /// Un'occhiata alle cartelle aperte nelle finestre di Outlook (<see cref="ISorgenteRealtimeOutlook.CercaCartelleAperte"/>).
+        /// Vero se ne ha trovata, e ricordata, una nuova con il Realtime. Non parte durante una verifica e non lancia mai.
+        /// </summary>
+        internal async Task<bool> GuardaCartelleAperteAsync()
+        {
+            if (_sospeso || Interlocked.CompareExchange(ref _inCorso, 1, 0) != 0) return false;
+            try
+            {
+                var parametri = Parametri(_archivio.Carica());
+                // Le cartelle ricordate le guarda già ogni verifica; le altre una volta sola fino alla verifica successiva.
+                Func<CartellaOutlook, bool> daGuardare = cartella =>
+                    !parametri.CartelleRicordate.Any(r => r.Stessa(cartella)) &&
+                    _cartelleGuardate.TryAdd(cartella.StoreId + "|" + cartella.EntryId, 0);
+
+                var (stato, trovate) = await SuThreadStaAsync(() => _sorgente.CercaCartelleAperte(parametri, daGuardare)).ConfigureAwait(false);
+                if (stato != EsitoThreadSta.Concluso || trovate is not { Count: > 0 }) return false;
+                return RicordaCartelle(trovate, []);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("REALTIME IMC: occhiata alle cartelle aperte in Outlook non riuscita", ex);
+                return false;
+            }
+            finally
+            {
+                Volatile.Write(ref _inCorso, 0);
+            }
+        }
+
+        private ParametriRicercaOutlook Parametri(DatiRealtimeOutlook dati) =>
+            new(MonitorRealtimeImc.NomeFile, _opzioni.Adesso() - _opzioni.Finestra, _opzioni.ElementiMassimi)
+            {
+                CartelleRicordate = dati.Cartelle,
+            };
+
+        /// <summary>Aggiorna le cartelle ricordate; vero se ne è stata aggiunta almeno una. Un archivio non scrivibile non ferma nulla.</summary>
+        private bool RicordaCartelle(IReadOnlyList<CartellaOutlook> scoperte, IReadOnlyList<CartellaOutlook> sparite)
+        {
+            if (scoperte.Count == 0 && sparite.Count == 0) return false;
+            try
+            {
+                return _archivio.AggiornaCartelle(scoperte, sparite) && scoperte.Count > 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _registro.Scrivi(Esito(StatoVerificaRealtimeOutlook.Errore,
+                    $"{ArchivioRealtimeOutlook.NomeFile} non aggiornato con le cartelle dei gruppi.", dettaglio: ex.Message));
+                return false;
+            }
+        }
+
         private async Task VerificaDopoCambioCartellaAsync(CancellationToken token)
         {
             try
             {
                 await Task.Delay(_opzioni.RitardoDopoCambioCartella, token).ConfigureAwait(false);
-                await VerificaAsync(manuale: false).ConfigureAwait(false);
+                await VerificaAsync().ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -235,23 +320,23 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         /// Una verifica completa. Non lancia mai; l'esito va nel registro locale e sul bus
         /// (<see cref="VerificaRealtimeOutlookConclusa"/>). Il lavoro gira fuori dal thread chiamante.
         /// </summary>
-        internal async Task<EsitoVerificaRealtimeOutlook> VerificaAsync(bool manuale)
+        internal async Task<EsitoVerificaRealtimeOutlook> VerificaAsync()
         {
             if (Interlocked.CompareExchange(ref _inCorso, 1, 0) != 0)
             {
                 return new EsitoVerificaRealtimeOutlook(StatoVerificaRealtimeOutlook.InCorso,
-                    "È già in corso una verifica su Outlook: il risultato arriva fra poco.", _opzioni.Adesso(), manuale);
+                    "È già in corso una verifica su Outlook: il risultato arriva fra poco.", _opzioni.Adesso());
             }
 
             EsitoVerificaRealtimeOutlook esito;
             try
             {
-                esito = await Task.Run(() => VerificaInternaAsync(manuale)).ConfigureAwait(false);
+                esito = await Task.Run(VerificaInternaAsync).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 CrashReporter.RegistraAnomalia("REALTIME IMC: verifica su Outlook non riuscita", ex);
-                esito = Esito(StatoVerificaRealtimeOutlook.Errore, manuale,
+                esito = Esito(StatoVerificaRealtimeOutlook.Errore,
                     "Verifica su Outlook non riuscita per un errore imprevisto.", dettaglio: ex.GetType().Name + ": " + ex.Message);
             }
             finally
@@ -272,55 +357,63 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             return esito;
         }
 
-        private async Task<EsitoVerificaRealtimeOutlook> VerificaInternaAsync(bool manuale)
+        private async Task<EsitoVerificaRealtimeOutlook> VerificaInternaAsync()
         {
-            if (_sospeso) return CartellaInSpostamento(manuale);
+            if (_sospeso) return CartellaInSpostamento();
 
             string? cartella = RisolviCartella(out string? errore);
             if (cartella is null)
-                return Esito(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile, manuale,
+                return Esito(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile,
                     "La cartella LOG & DUMP non è disponibile: si riprova alla prossima verifica.", dettaglio: errore);
 
             bool filePresente = File.Exists(Path.Combine(cartella, MonitorRealtimeImc.NomeFile));
             DatiRealtimeOutlook dati = _archivio.Carica();
-            var parametri = new ParametriRicercaOutlook(
-                MonitorRealtimeImc.NomeFile, dati.Sottocartella, _opzioni.Adesso() - _opzioni.Finestra, _opzioni.ElementiMassimi);
+            var parametri = Parametri(dati);
+            _cartelleGuardate.Clear();
 
             Directory.CreateDirectory(_opzioni.CartellaTemporanea);
             PulisciTemporanei();
             string scaricato = Path.Combine(_opzioni.CartellaTemporanea, $"realtime-{Guid.NewGuid():N}.pdf");
+            bool richiesto = false;
             try
             {
-                RicercaOutlook? ricerca = await CercaSuThreadStaAsync(parametri,
-                    trovato => DeduplicaRealtimeOutlook.Decidi(trovato, dati.UltimaVersione, filePresente) == DecisioneAllegatoRealtime.Scarica,
-                    scaricato).ConfigureAwait(false);
+                var (stato, ricerca) = await SuThreadStaAsync(() => _sorgente.Cerca(parametri,
+                    trovato => richiesto = DeduplicaRealtimeOutlook.Decidi(trovato, dati.UltimaVersione, filePresente) == DecisioneAllegatoRealtime.Scarica,
+                    scaricato)).ConfigureAwait(false);
 
+                if (stato == EsitoThreadSta.Occupato)
+                    return Esito(StatoVerificaRealtimeOutlook.OutlookNonDisponibile,
+                        "Outlook non risponde: si riprova alla prossima verifica.",
+                        dettaglio: "la ricerca precedente aspetta ancora una risposta da Outlook");
                 if (ricerca is null)
-                    return Esito(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, manuale,
+                    return Esito(StatoVerificaRealtimeOutlook.OutlookNonDisponibile,
                         "Outlook non risponde: si riprova alla prossima verifica.",
                         dettaglio: $"nessuna risposta entro {_opzioni.AttesaMassimaOutlook.TotalSeconds:0} s");
 
+                RicordaCartelle(ricerca.Scoperte, ricerca.Sparite);
+
                 return ricerca.Stato switch
                 {
-                    StatoRicercaOutlook.OutlookNonDisponibile => Esito(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, manuale,
+                    StatoRicercaOutlook.OutlookNonDisponibile => Esito(StatoVerificaRealtimeOutlook.OutlookNonDisponibile,
                         "Outlook non è aperto o non risponde: aprilo per scaricare il Realtime. Si riprova alla prossima verifica.",
                         dettaglio: ricerca.Dettaglio),
-                    StatoRicercaOutlook.SoloNuovoOutlook => Esito(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, manuale,
+                    StatoRicercaOutlook.SoloNuovoOutlook => Esito(StatoVerificaRealtimeOutlook.OutlookNonDisponibile,
                         "È aperto solo il nuovo Outlook, che non lascia leggere la posta ad altri programmi: per scaricare il Realtime " +
                         "serve Outlook classico aperto. Si riprova alla prossima verifica.",
                         dettaglio: ricerca.Dettaglio),
-                    StatoRicercaOutlook.CartellaNonTrovata => Esito(StatoVerificaRealtimeOutlook.CartellaOutlookNonTrovata, manuale,
-                        $"In Posta in arrivo non c'è la cartella «{dati.Sottocartella}» indicata in {ArchivioRealtimeOutlook.NomeFile}.",
+                    StatoRicercaOutlook.NessunAllegato => Esito(StatoVerificaRealtimeOutlook.NessunAllegato,
+                        $"Nessuna mail delle ultime {_opzioni.Finestra.TotalHours:0} ore con {MonitorRealtimeImc.NomeFile} in Outlook. " +
+                        "Se arriva in un gruppo, basta aprire il gruppo in Outlook: il programma lo ricorda e da lì in poi lo controlla da solo.",
                         dettaglio: ricerca.Dettaglio),
-                    StatoRicercaOutlook.NessunAllegato => Esito(StatoVerificaRealtimeOutlook.NessunAllegato, manuale,
-                        $"Nessuna mail delle ultime {_opzioni.Finestra.TotalHours:0} ore con {MonitorRealtimeImc.NomeFile}.",
-                        dettaglio: ricerca.Dettaglio),
-                    _ when ricerca.Allegato is null => Esito(StatoVerificaRealtimeOutlook.Errore, manuale,
+                    _ when ricerca.Allegato is null => Esito(StatoVerificaRealtimeOutlook.Errore,
                         "Risposta di Outlook incompleta: si riprova alla prossima verifica.", dettaglio: ricerca.Dettaglio),
-                    _ when !ricerca.Salvato => Esito(StatoVerificaRealtimeOutlook.GiaAggiornato, manuale,
+                    _ when !ricerca.Salvato && richiesto => Esito(StatoVerificaRealtimeOutlook.Errore,
+                        $"La mail del {DeduplicaRealtimeOutlook.Quando(ricerca.Allegato.Ricevuta)} non si è lasciata salvare: si riprova alla prossima verifica.",
+                        ricerca.Allegato.Ricevuta, ricerca.Dettaglio),
+                    _ when !ricerca.Salvato => Esito(StatoVerificaRealtimeOutlook.GiaAggiornato,
                         $"Il Realtime in LOG & DUMP è già l'ultimo arrivato (mail del {DeduplicaRealtimeOutlook.Quando(ricerca.Allegato.Ricevuta)}).",
                         ricerca.Allegato.Ricevuta, ricerca.Dettaglio),
-                    _ => Installa(ricerca.Allegato, scaricato, manuale),
+                    _ => Installa(ricerca.Allegato, scaricato, ricerca.Dettaglio),
                 };
             }
             finally
@@ -333,7 +426,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         /// Allegato appena salvato da Outlook in <paramref name="scaricato"/>: controllo che sia un PDF, impronta, confronto
         /// con il PDF presente e, se è diverso, sostituzione atomica in LOG &amp; DUMP.
         /// </summary>
-        private EsitoVerificaRealtimeOutlook Installa(AllegatoRealtimeOutlook allegato, string scaricato, bool manuale)
+        private EsitoVerificaRealtimeOutlook Installa(AllegatoRealtimeOutlook allegato, string scaricato, string? provenienza)
         {
             string quando = DeduplicaRealtimeOutlook.Quando(allegato.Ricevuta);
             byte[] contenuto;
@@ -343,13 +436,13 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return Esito(StatoVerificaRealtimeOutlook.Errore, manuale,
+                return Esito(StatoVerificaRealtimeOutlook.Errore,
                     "Outlook non ha salvato l'allegato: si riprova alla prossima verifica.", allegato.Ricevuta, ex.Message);
             }
 
             if (!EPdf(contenuto))
             {
-                return Esito(StatoVerificaRealtimeOutlook.Errore, manuale,
+                return Esito(StatoVerificaRealtimeOutlook.Errore,
                     $"L'allegato della mail del {quando} non è un PDF valido: il Realtime in LOG & DUMP resta quello di prima.",
                     allegato.Ricevuta, $"{contenuto.Length} byte");
             }
@@ -360,19 +453,19 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             _scrittura.Wait();
             try
             {
-                if (_sospeso) return CartellaInSpostamento(manuale);
+                if (_sospeso) return CartellaInSpostamento();
 
                 // Di nuovo, sotto il semaforo: se LOG & DUMP è stata spostata durante la ricerca, si scrive nella nuova.
                 string? cartella = RisolviCartella(out string? errore);
                 if (cartella is null)
-                    return Esito(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile, manuale,
+                    return Esito(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile,
                         "La cartella LOG & DUMP non è disponibile: si riprova alla prossima verifica.", allegato.Ricevuta, errore);
 
                 string destinazione = Path.Combine(cartella, MonitorRealtimeImc.NomeFile);
                 if (ImprontaFile(destinazione) == impronta)
                 {
                     SalvaVersione(versione);
-                    return Esito(StatoVerificaRealtimeOutlook.StessoContenuto, manuale,
+                    return Esito(StatoVerificaRealtimeOutlook.StessoContenuto,
                         $"La mail del {quando} contiene lo stesso Realtime già presente in LOG & DUMP: file non riscritto.",
                         allegato.Ricevuta, $"SHA-256 {impronta[..12]}…");
                 }
@@ -387,7 +480,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     EliminaSenzaErrori(temporaneo);
-                    return Esito(StatoVerificaRealtimeOutlook.Errore, manuale,
+                    return Esito(StatoVerificaRealtimeOutlook.Errore,
                         "Scrittura in LOG & DUMP non riuscita: si riprova alla prossima verifica.", allegato.Ricevuta, ex.Message);
                 }
 
@@ -401,13 +494,13 @@ namespace PersonalAutomationTool.Core.RealtimeImc
                     string motivo = EBloccato(ex)
                         ? $"{MonitorRealtimeImc.NomeFile} in LOG & DUMP è aperto in un altro programma: chiudilo, si riprova alla prossima verifica."
                         : "Scrittura in LOG & DUMP non riuscita: si riprova alla prossima verifica.";
-                    return Esito(StatoVerificaRealtimeOutlook.Errore, manuale, motivo, allegato.Ricevuta, ex.Message);
+                    return Esito(StatoVerificaRealtimeOutlook.Errore, motivo, allegato.Ricevuta, ex.Message);
                 }
 
                 SalvaVersione(versione);
-                return Esito(StatoVerificaRealtimeOutlook.Scaricato, manuale,
+                return Esito(StatoVerificaRealtimeOutlook.Scaricato,
                     $"Nuovo {MonitorRealtimeImc.NomeFile} scaricato da Outlook (mail del {quando}).",
-                    allegato.Ricevuta, $"{contenuto.Length} byte, SHA-256 {impronta[..12]}…");
+                    allegato.Ricevuta, $"{provenienza}; {contenuto.Length} byte, SHA-256 {impronta[..12]}…");
             }
             finally
             {
@@ -441,19 +534,30 @@ namespace PersonalAutomationTool.Core.RealtimeImc
 
         private static bool EBloccato(Exception ex) => ex is UnauthorizedAccessException || FileOperationRetry.IsSharingViolation(ex);
 
-        /// <summary>
-        /// Esegue la ricerca su un thread STA creato apposta (in background, priorità bassa). Null se Outlook non risponde
-        /// entro il tempo massimo: il thread resta in attesa da solo e, finché non finisce, non se ne apre un altro.
-        /// </summary>
-        private async Task<RicercaOutlook?> CercaSuThreadStaAsync(
-            ParametriRicercaOutlook parametri, Func<AllegatoRealtimeOutlook, bool> daScaricare, string percorsoFile)
+        private enum EsitoThreadSta
         {
-            var risultato = new TaskCompletionSource<RicercaOutlook>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Concluso,
+
+            /// <summary>Il thread di una ricerca precedente aspetta ancora Outlook: non se ne apre un secondo.</summary>
+            Occupato,
+
+            /// <summary>Outlook non ha risposto entro il tempo massimo: il thread resta in attesa da solo.</summary>
+            Scaduto,
+        }
+
+        /// <summary>
+        /// Esegue <paramref name="lavoro"/> su un thread STA creato apposta (in background, priorità bassa), che finisce
+        /// subito dopo. Se Outlook non risponde entro il tempo massimo il thread resta in attesa da solo e, finché non
+        /// finisce, non se ne apre un altro.
+        /// </summary>
+        private async Task<(EsitoThreadSta Stato, T? Risultato)> SuThreadStaAsync<T>(Func<T> lavoro) where T : class
+        {
+            var risultato = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             var thread = new Thread(() =>
             {
                 try
                 {
-                    risultato.TrySetResult(_sorgente.Cerca(parametri, daScaricare, percorsoFile));
+                    risultato.TrySetResult(lavoro());
                 }
                 catch (Exception ex)
                 {
@@ -469,20 +573,18 @@ namespace PersonalAutomationTool.Core.RealtimeImc
 
             lock (_lock)
             {
-                if (_threadOutlook is { IsAlive: true })
-                    return new RicercaOutlook(StatoRicercaOutlook.OutlookNonDisponibile,
-                        Dettaglio: "la ricerca precedente aspetta ancora una risposta da Outlook");
+                if (_threadOutlook is { IsAlive: true }) return (EsitoThreadSta.Occupato, null);
                 _threadOutlook = thread;
             }
 
             thread.Start();
             try
             {
-                return await risultato.Task.WaitAsync(_opzioni.AttesaMassimaOutlook).ConfigureAwait(false);
+                return (EsitoThreadSta.Concluso, await risultato.Task.WaitAsync(_opzioni.AttesaMassimaOutlook).ConfigureAwait(false));
             }
             catch (TimeoutException)
             {
-                return null;
+                return (EsitoThreadSta.Scaduto, null);
             }
         }
 
@@ -542,7 +644,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Senza archivio la prossima mail uguale viene riscaricata e confrontata: nessun danno, solo lavoro in più.
-                _registro.Scrivi(Esito(StatoVerificaRealtimeOutlook.Errore, manuale: false,
+                _registro.Scrivi(Esito(StatoVerificaRealtimeOutlook.Errore,
                     $"{ArchivioRealtimeOutlook.NomeFile} non aggiornato.", versione.Ricevuta, ex.Message));
             }
         }
@@ -554,13 +656,13 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             return contenuto.Length > firma.Length && contenuto[..Math.Min(contenuto.Length, 1024)].IndexOf(firma) >= 0;
         }
 
-        private EsitoVerificaRealtimeOutlook CartellaInSpostamento(bool manuale) =>
-            Esito(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile, manuale,
+        private EsitoVerificaRealtimeOutlook CartellaInSpostamento() =>
+            Esito(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile,
                 "È in corso lo spostamento della cartella LOG & DUMP: si riprova quando è terminato.");
 
         private EsitoVerificaRealtimeOutlook Esito(
-            StatoVerificaRealtimeOutlook stato, bool manuale, string messaggio, DateTime? ricevuta = null, string? dettaglio = null) =>
-            new(stato, messaggio, _opzioni.Adesso(), manuale, ricevuta, dettaglio);
+            StatoVerificaRealtimeOutlook stato, string messaggio, DateTime? ricevuta = null, string? dettaglio = null) =>
+            new(stato, messaggio, _opzioni.Adesso(), ricevuta, dettaglio);
 
         private static void EliminaSenzaErrori(string percorso)
         {

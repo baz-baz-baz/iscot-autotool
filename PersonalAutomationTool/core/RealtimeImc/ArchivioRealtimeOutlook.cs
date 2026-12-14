@@ -1,33 +1,39 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
 namespace PersonalAutomationTool.Core.RealtimeImc
 {
     /// <summary>Contenuto di <c>realtime_outlook.json</c>.</summary>
-    /// <param name="Sottocartella">
-    /// Dove cercare, sotto Posta in arrivo: vuoto per Posta in arrivo stessa, altrimenti il nome di una sua
-    /// sottocartella o un percorso di sottocartelle separate da <c>\</c> (es. <c>Report\Realtime</c>).
-    /// Si imposta a mano nel file, che resta su questo PC.
+    /// <param name="Cartelle">
+    /// Le cartelle fuori dalla casella personale in cui il Realtime è già stato visto (i gruppi di Microsoft 365): il
+    /// programma le impara da solo quando l'utente le apre in Outlook (§6.1-sexagies-octies).
     /// </param>
-    public sealed record DatiRealtimeOutlook(string Sottocartella, VersioneRealtimeScaricata? UltimaVersione)
+    public sealed record DatiRealtimeOutlook(IReadOnlyList<CartellaOutlook> Cartelle, VersioneRealtimeScaricata? UltimaVersione)
     {
-        public static DatiRealtimeOutlook Vuoti { get; } = new(string.Empty, null);
+        public static DatiRealtimeOutlook Vuoti { get; } = new([], null);
     }
 
     /// <summary>
     /// <c>realtime_outlook.json</c> nella cartella dati (<see cref="AppPaths.DataFolder"/>, cioè
-    /// <c>%LOCALAPPDATA%\iscot-autotool</c>: fuori dal repository e per utente Windows). Contiene la sottocartella di
-    /// Outlook da usare e l'ultima versione scaricata (EntryID della mail, ricezione, dimensione, SHA-256): nessun
-    /// indirizzo, mittente o oggetto. Sparisce con "Reset a fabbrica" come gli altri dati locali.
+    /// <c>%LOCALAPPDATA%\iscot-autotool</c>: fuori dal repository e per utente Windows). Contiene l'ultima versione
+    /// scaricata (EntryID della mail, ricezione, dimensione, SHA-256) e le cartelle dei gruppi in cui arriva il Realtime
+    /// (identificativi e nome). Nessun mittente, oggetto o testo di mail; gli identificativi di Outlook contengono, in forma
+    /// codificata, la casella dell'utente, come il profilo di Outlook stesso, e restano su questo PC. Sparisce con "Reset a
+    /// fabbrica" come gli altri dati locali. Una chiave <c>sottocartellaPostaInArrivo</c> delle versioni precedenti viene
+    /// ignorata: ora si cerca in tutta la casella.
     /// </summary>
     public sealed class ArchivioRealtimeOutlook
     {
         public const string NomeFile = "realtime_outlook.json";
 
-        private const string ChiaveSottocartella = "sottocartellaPostaInArrivo";
+        private const string ChiaveCartelle = "cartelleGruppi";
+        private const string ChiaveStoreId = "storeId";
+        private const string ChiaveNome = "nome";
         private const string ChiaveUltima = "ultimaVersione";
         private const string ChiaveEntryId = "entryId";
         private const string ChiaveRicevuta = "ricevuta";
@@ -52,7 +58,8 @@ namespace PersonalAutomationTool.Core.RealtimeImc
 
         /// <summary>
         /// Il contenuto del file. Assente, illeggibile o rovinato: dati vuoti, senza errori — al peggio il prossimo
-        /// allegato viene scaricato e confrontato con il PDF già presente, che non viene riscritto se è uguale.
+        /// allegato viene scaricato e confrontato con il PDF già presente, che non viene riscritto se è uguale, e un gruppo
+        /// va riaperto una volta in Outlook perché il programma lo reimpari.
         /// </summary>
         public DatiRealtimeOutlook Carica()
         {
@@ -60,8 +67,8 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         }
 
         /// <summary>
-        /// Ricorda <paramref name="versione"/> come ultima scaricata, lasciando com'è la sottocartella (che l'utente
-        /// può aver scritto a mano nel file). Scrittura atomica: file temporaneo, poi sostituzione.
+        /// Ricorda <paramref name="versione"/> come ultima scaricata, lasciando com'è il resto. Scrittura atomica: file
+        /// temporaneo, poi sostituzione.
         /// </summary>
         public void SalvaUltimaVersione(VersioneRealtimeScaricata versione)
         {
@@ -73,22 +80,26 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             }
         }
 
-        /// <summary>Imposta la sottocartella di Posta in arrivo (vuota: Posta in arrivo stessa).</summary>
-        public void SalvaSottocartella(string? sottocartella)
+        /// <summary>
+        /// Aggiunge le cartelle <paramref name="nuove"/> che non c'erano e toglie le <paramref name="sparite"/>. Il file si
+        /// riscrive solo se cambia qualcosa; vero in quel caso.
+        /// </summary>
+        public bool AggiornaCartelle(IEnumerable<CartellaOutlook> nuove, IEnumerable<CartellaOutlook> sparite)
         {
+            ArgumentNullException.ThrowIfNull(nuove);
+            ArgumentNullException.ThrowIfNull(sparite);
             lock (_lock)
             {
                 var attuali = CaricaInterno();
-                Scrivi(attuali with { Sottocartella = NormalizzaSottocartella(sottocartella) });
-            }
-        }
+                var tolte = sparite.ToList();
+                var cartelle = attuali.Cartelle.Where(c => !tolte.Any(s => s.Stessa(c))).ToList();
+                foreach (var nuova in nuove)
+                    if (!cartelle.Any(c => c.Stessa(nuova))) cartelle.Add(nuova);
 
-        /// <summary>Spazi tolti, separatori uniformati a <c>\</c>, nessun separatore in testa o in coda.</summary>
-        public static string NormalizzaSottocartella(string? sottocartella)
-        {
-            if (string.IsNullOrWhiteSpace(sottocartella)) return string.Empty;
-            var parti = sottocartella.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            return string.Join('\\', parti);
+                if (cartelle.Count == attuali.Cartelle.Count && cartelle.All(c => attuali.Cartelle.Any(a => a.Stessa(c)))) return false;
+                Scrivi(attuali with { Cartelle = cartelle });
+                return true;
+            }
         }
 
         private DatiRealtimeOutlook CaricaInterno()
@@ -101,7 +112,18 @@ namespace PersonalAutomationTool.Core.RealtimeImc
                 var radice = documento.RootElement;
                 if (radice.ValueKind != JsonValueKind.Object) return DatiRealtimeOutlook.Vuoti;
 
-                string sottocartella = NormalizzaSottocartella(LeggiStringa(radice, ChiaveSottocartella));
+                var cartelle = new List<CartellaOutlook>();
+                if (radice.TryGetProperty(ChiaveCartelle, out var elenco) && elenco.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var c in elenco.EnumerateArray())
+                    {
+                        if (c.ValueKind != JsonValueKind.Object) continue;
+                        var cartella = new CartellaOutlook(LeggiStringa(c, ChiaveStoreId), LeggiStringa(c, ChiaveEntryId), LeggiStringa(c, ChiaveNome));
+                        if (cartella.StoreId.Length > 0 && cartella.EntryId.Length > 0 && !cartelle.Any(x => x.Stessa(cartella)))
+                            cartelle.Add(cartella);
+                    }
+                }
+
                 VersioneRealtimeScaricata? ultima = null;
                 if (radice.TryGetProperty(ChiaveUltima, out var u) && u.ValueKind == JsonValueKind.Object)
                 {
@@ -115,7 +137,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
                             LeggiData(u, ChiaveScaricataIl) ?? DateTime.MinValue);
                     }
                 }
-                return new DatiRealtimeOutlook(sottocartella, ultima);
+                return new DatiRealtimeOutlook(cartelle, ultima);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
             {
@@ -135,7 +157,16 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             using (var json = new Utf8JsonWriter(flusso, new JsonWriterOptions { Indented = true }))
             {
                 json.WriteStartObject();
-                json.WriteString(ChiaveSottocartella, dati.Sottocartella);
+                json.WriteStartArray(ChiaveCartelle);
+                foreach (var c in dati.Cartelle)
+                {
+                    json.WriteStartObject();
+                    json.WriteString(ChiaveNome, c.Nome);
+                    json.WriteString(ChiaveStoreId, c.StoreId);
+                    json.WriteString(ChiaveEntryId, c.EntryId);
+                    json.WriteEndObject();
+                }
+                json.WriteEndArray();
                 if (dati.UltimaVersione is { } v)
                 {
                     json.WriteStartObject(ChiaveUltima);
@@ -153,7 +184,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
 
         private static string LeggiStringa(JsonElement oggetto, string chiave) =>
             oggetto.TryGetProperty(chiave, out var valore) && valore.ValueKind == JsonValueKind.String
-                ? valore.GetString() ?? string.Empty
+                ? valore.GetString()?.Trim() ?? string.Empty
                 : string.Empty;
 
         private static DateTime? LeggiData(JsonElement oggetto, string chiave) =>
@@ -165,7 +196,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
     /// <summary>
     /// Registro locale delle verifiche su Outlook: <c>realtime_outlook.log</c> nella cartella dati, una riga per
     /// verifica, ruotato oltre <see cref="DimensioneMassima"/> (cioè dopo mesi). Fuori da LOG &amp; DUMP e fuori dal
-    /// repository; nessun dato della mail oltre alla sua ora di ricezione. Non lancia mai.
+    /// repository; della mail solo l'ora di ricezione e il nome della cartella in cui è stata trovata. Non lancia mai.
     /// </summary>
     public sealed class RegistroRealtimeOutlook
     {
@@ -191,7 +222,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             ArgumentNullException.ThrowIfNull(esito);
             var riga = new StringBuilder()
                 .Append(esito.Quando.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
-                .Append(esito.Manuale ? "  [manuale]     " : "  [automatica]  ")
+                .Append("  ")
                 .Append(esito.Stato)
                 .Append(" — ")
                 .Append(esito.Messaggio);

@@ -70,7 +70,6 @@ namespace PersonalAutomationTool
             _sottoscrizioni.Add(bus.Sottoscrivi<ProfiloUtenteCambiato>(e => Profilo = e.Nuovo));
             _sottoscrizioni.Add(bus.Sottoscrivi<VerificheAggiornate>(OnVerificheAggiornate));
             _sottoscrizioni.Add(bus.Sottoscrivi<TabulatoRealtimeImcAggiornato>(_ => AggiornaStatoTabulato()));
-            _sottoscrizioni.Add(bus.Sottoscrivi<TabulatoRealtimeImcCancellato>(_ => AggiornaStatoTabulato()));
 
             AggiornaStatoLogDump();
             AggiornaStatoTabulato();

@@ -5913,8 +5913,8 @@ i monitor di database e configurazione) e arresto in `OnExit`; sospensione e rip
   degli errori. Ogni modifica ha già riarmato il debounce, quindi la lettura riparte da sola a file fermo. Solo un file
   **fermo** e illeggibile diventa `Fallito`. Trovato collaudando il PDF reale: una copia a pezzi con pause di 1 s
   lasciava un "NON LETTO: PDF danneggiato" e un'anomalia, anche se il file poi arrivava intero.
-- Il monitor **non** sposta né cancella mai il PDF. Le letture sono serializzate (semaforo). Solo l'utente lo elimina, con
-  "Cancella Realtime" in VERIFICHE (Sprint 50, §6.1-sexagies).
+- Il monitor **non** sposta né cancella mai il PDF. Le letture sono serializzate (semaforo). Fino allo Sprint 55 lo eliminava solo
+  "Cancella Realtime" in VERIFICHE (Sprint 50, §6.1-sexagies), rimosso nello Sprint 56 (§6.1-sexagies-octies).
 - Il registro sta nella radice di LOG & DUMP e si scrive **solo in coda**: `AppWatcher` guarda nomi di file e cartelle,
   quindi HOME, CARTELLE ed EXCEL si ricaricano solo alla creazione e alla rotazione del registro, non a ogni lettura.
   HOME, PDF e CARTELLE elencano solo le cartelle della radice, EXCEL solo i "Report Interventi": né il PDF né il
@@ -6272,6 +6272,8 @@ pubblica senza credenziali:
 
 ### 6.1-sexagies Sprint 50 — VERIFICHE: pulsante "Cancella Realtime"
 
+> ⚠️ Pulsante rimosso nello Sprint 56 (§6.1-sexagies-octies): il Realtime non si cancella più dal programma.
+
 **Richiesta.** Un pulsante "Cancella Realtime" in alto a sinistra in VERIFICHE che, dopo una conferma, elimini il PDF del
 Realtime e "il relativo file .txt", azzeri lo stato del tabulato (impronta compresa, così lo stesso file rimesso nella
 cartella viene riletto), aggiorni subito la vista e mostri un avviso di conferma.
@@ -6582,6 +6584,9 @@ Il `profilo_utente.json` di prova è stato rimosso dopo la verifica.
 - l'aspetto al 100% di ridimensionamento e alla larghezza minima della finestra.
 
 ### 6.1-sexagies-ter Sprint 52 — Realtime scaricato da Outlook ogni 30 minuti ⭐⭐
+
+> ⚠️ Superato in parte dallo Sprint 56 (§6.1-sexagies-octies): ricerca in tutta la casella e nei gruppi, niente più
+> "Aggiorna Realtime" né sottocartella.
 
 **Richiesta.** Un servizio in background, a consumo quasi nullo, che si collega all'Outlook locale e trova la mail più
 recente con l'allegato `REALTIME IMC AV Milano.pdf`. Se è una versione nuova, o se il file manca in LOG & DUMP (anche
@@ -7037,6 +7042,91 @@ operazioni vere, perché avrebbero richiesto di scrivere in LOG & DUMP o di eseg
 
 **Rimasti fuori dal mockup, di proposito:** la campanella delle notifiche, la ricerca Ctrl+K, il tema scuro, gli avvisi
 "Percorsi Hitachi" (richiedono la verifica su richiesta di IMPOSTAZIONI, che tocca la rete).
+
+### 6.1-sexagies-octies Sprint 56 — Realtime trovato in tutta la casella e nei gruppi; via "Aggiorna" e "Cancella Realtime" ⭐⭐
+
+**Richiesta.** "Il programma non trova le mail con il pdf realtime in allegato nuovo dice che non ci sono stati
+aggiornamenti nelle precedenti 72 ore, ma […] è in continuo aggiornamento. Poi voglio togliere il pulsante aggiorna e
+rimuovi real time, voglio che il ciclo sia in automatico, chiaramente se il programma non trova un nuovo real time, non
+deve eliminare quello vecchio". Le mail "[EXT]REALTIME IMC AV Milano" arrivano ogni ~30 minuti nel gruppo Microsoft 365 del
+servizio.
+
+**Causa (sondata con COM in sola lettura sull'Outlook classico dell'utente, 16.0, Exchange in cache).** §6.1-sexagies-ter
+cercava solo in **Posta in arrivo** (più una sottocartella facoltativa sotto di essa). Lì non ce n'è nessuna:
+- l'utente ha una cartella personale **"Real Time" nella radice della casella** (accanto a Posta in arrivo) dove arriva
+  ogni Realtime;
+- il **gruppo M365** non è in `Namespace.Stores` (che ha un solo archivio). `GetSharedDefaultFolder` fallisce
+  ("La voce della Rubrica non rappresenta un utente", `AddressEntryUserType` 1), `GetStoreFromID` pure. Aperto il gruppo
+  in Outlook, però, `Explorer.CurrentFolder` è la sua cartella (`\\…\Conversations\Service_…`, `Store` nullo, leggibile,
+  con gli allegati) e `Namespace.GetFolderFromID(entryId, storeId)` la riapre anche dopo averla lasciata.
+  L'archivio dei gruppi sta nel profilo (`…\Profiles\<profilo>\<uid>\GroupsStore`), ma senza aprirlo una volta non si
+  ottiene nessun EntryID di cartella: di qui la scelta di **imparare dalle finestre di Outlook**.
+
+**Ricerca nuova (`SorgenteOutlookRealtimeImc.Cerca`).** Vince la mail più recente fra tre fonti:
+1. **tutte le cartelle di posta della casella** (ricorsivo; profondità ≤ 12, ≤ 500 cartelle), escluse le predefinite
+   che non c'entrano: Posta eliminata, In uscita, Inviata, Bozze, Calendario/Contatti/…, Posta indesiderata (3, 4, 5, 16,
+   19–23, 25). Sono solo cartelle con `DefaultItemType` 0. Sull'Outlook dell'utente: 14 cartelle in **~0,8 s**;
+2. **le cartelle ricordate** (`CartellaOutlook`: StoreId + EntryId + nome) riaperte con `GetFolderFromID`. Se Outlook
+   risponde "non trovata" (MAPI_E_NOT_FOUND 0x8004010F) o rifiuta l'identificativo, la cartella va in `Sparite` e viene
+   dimenticata;
+3. **le cartelle aperte nelle finestre** (`Explorers[i].CurrentFolder`) fuori dalla casella. Se contengono il Realtime
+   vanno in `Scoperte` e vengono ricordate.
+
+Il salvataggio riapre la mail vincitrice con `GetItemFromID(entryId, storeId)`. Un errore che riguarda una sola cartella o
+elemento (COMException non "Outlook andato", `ArgumentException`, `UnauthorizedAccessException`, `InvalidCastException`)
+fa saltare quello e basta (`SoloQuesta`). Se Outlook è chiuso o non risponde
+(0x80010001, 0x8001010A, 0x80010108, 0x800706BA, 0x80010007) la verifica si ferma. Il dettaglio del registro dice dove:
+"trovato in «Real Time», 14 cartelle esaminate".
+
+**Cartelle ricordate.** Stanno in `realtime_outlook.json` (`%LocalAppData%`, mai nel repository): chiave `cartelleGruppi`
+`[{nome, storeId, entryId}]`. La vecchia `sottocartellaPostaInArrivo` viene ignorata, la versione scaricata resta.
+Gli ID codificano la casella dell'utente: restano su questo PC. `AggiornaCartelle(nuove, sparite)` scrive solo se cambia
+qualcosa.
+
+**Ciclo solo automatico (`ScaricatoreRealtimeImc`).**
+- Prima verifica qualche secondo dopo l'avvio, poi ogni 30 minuti, e poco dopo uno spostamento di LOG & DUMP.
+- Se una verifica finisce con `NessunAllegato`, fino alla successiva ogni `IntervalloCartelleAperte` (**2 minuti**) c'è
+  un'occhiata leggera alle finestre di Outlook (`CercaCartelleAperte`, pochi ms). Appena compare una cartella nuova con il
+  Realtime, la si ricorda e la verifica parte subito.
+- Una cartella già guardata senza risultato non si riguarda fino alla verifica completa dopo (`_cartelleGuardate`). Quelle
+  già ricordate le guarda ogni verifica, non l'occhiata.
+- Messaggio di `NessunAllegato`: "Nessuna mail delle ultime 72 ore con … in Outlook. Se arriva in un gruppo, basta aprire
+  il gruppo in Outlook: il programma lo ricorda e da lì in poi lo controlla da solo."
+- Le chiamate a Outlook passano da `SuThreadStaAsync<T>` (`EsitoThreadSta`: Concluso, Occupato, Scaduto).
+- Tolto il flag `Manuale` da `EsitoVerificaRealtimeOutlook`: la notifica nell'area di notifica (`App`) compare per ogni
+  nuova versione.
+
+**Rimossi "Aggiorna Realtime" e "Cancella Realtime".** Tolti:
+- i due pulsanti e l'avviso in fondo a VERIFICHE (la riga in cima ora è solo la descrizione del tabulato, centrata);
+- `CancellaRealtimeCommand`, `AggiornaRealtimeCommand`, `ScaricatoreRealtimeImc.AggiornaOraAsync`;
+- `MonitorRealtimeImc.CancellaTabulatoAsync`/`CancellaAsync`, `CancellazioneRealtimeImc` (con i suoi test),
+  `StatoRealtimeImc.Svuota`;
+- l'evento `TabulatoRealtimeImcCancellato` (Shell, Panoramica, VERIFICHE);
+- la `Sottocartella` di Outlook e lo stato `CartellaNonTrovata`.
+
+**Il vecchio Realtime non si perde mai.** Il programma non cancella più il PDF in nessun caso. Se Outlook non ha niente di
+nuovo, è chiuso o non risponde, il file in LOG & DUMP e il tabulato letto restano. Lo sostituisce solo una versione nuova
+e valida (PDF controllato, scrittura atomica). Se il file sparisce a mano resta l'ultimo tabulato letto.
+
+**Test: 1319/1319.** Tolti `CancellazioneRealtimeImcTests`, i 2 test di cancellazione del monitor e quello della
+sottocartella. Nuovi in `ScaricatoreRealtimeImcTests`:
+- cartella scoperta ricordata e ripassata alla ricerca dopo; cartella sparita dimenticata;
+- occhiate solo alle cartelle nuove, una volta fino alla verifica dopo; cartella aperta con il Realtime ricordata;
+- ciclo: senza Realtime, un gruppo aperto fa partire subito la verifica e lo scaricamento, poi niente più occhiate; con il
+  Realtime trovato nessuna occhiata;
+- niente di nuovo o Outlook chiuso: il PDF presente non viene toccato (byte e data);
+- allegato che non si lascia salvare → `Errore`;
+- archivio: versione e cartelle si conservano a vicenda, formato precedente letto, JSON rovinato → dati vuoti.
+L'`OutlookVero` resta: ricerca e occhiata senza eccezioni, anche con un identificativo inesistente.
+
+**Prova con l'Outlook vero** (14/12/2026), con un test temporaneo poi cancellato, salvando solo in una cartella temporanea
+(mai in LOG & DUMP):
+- casella: **Trovato** "in «Real Time», 14 cartelle esaminate", 826 ms, mail delle 12:07, PDF valido salvato;
+- con il gruppo ricordato (ID presi con il gruppo aperto in Outlook): 15 cartelle esaminate, 713 ms, gruppo riaperto con
+  `GetFolderFromID` senza errori;
+- `CercaCartelleAperte` con Outlook su Posta in arrivo: 0 cartelle in 5 ms.
+⚠️ Non provato nell'app vera: lo scaricamento in LOG & DUMP e la nuova VERIFICHE senza pulsanti. Sono coperti da build
+(XAML compilato) e test.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

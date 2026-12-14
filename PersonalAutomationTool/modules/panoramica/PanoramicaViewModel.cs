@@ -118,7 +118,6 @@ namespace PersonalAutomationTool.Modules.Panoramica
             }));
             _sottoscrizioni.Add(bus.Sottoscrivi<LogDumpModificato>(_ => Segnala(cartelle: true)));
             _sottoscrizioni.Add(bus.Sottoscrivi<ProfiloUtenteCambiato>(_ => Segnala()));
-            _sottoscrizioni.Add(bus.Sottoscrivi<TabulatoRealtimeImcCancellato>(_ => Segnala()));
             _sottoscrizioni.Add(bus.Sottoscrivi<TabulatoRealtimeImcAggiornato>(e =>
             {
                 _registro.Registra(TipoAttivita.Tabulato, "Tabulato REALTIME letto",
