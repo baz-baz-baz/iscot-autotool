@@ -88,7 +88,6 @@ namespace PersonalAutomationTool.Tests.Modules.Panoramica
 
             p.Vm.Segnala();
             p.Vm.Segnala();
-            p.Bus.Pubblica(new TabulatoRealtimeImcCancellato());
             Assert.Single(p.Dispatcher);
             p.Gira();
             Assert.Equal(3, p.LettureCartelle);

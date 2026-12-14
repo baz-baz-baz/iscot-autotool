@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -28,6 +29,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         private static readonly DateTime Adesso = new(2026, 12, 13, 10, 0, 0);
         private static readonly AllegatoRealtimeOutlook MailDelleNove = new("ENTRY-A", new DateTime(2026, 12, 13, 9, 0, 0), 4321);
         private static readonly AllegatoRealtimeOutlook MailDelleNoveEMezza = new("ENTRY-B", new DateTime(2026, 12, 13, 9, 30, 0), 4321);
+        private static readonly CartellaOutlook Gruppo = new("STORE-G", "ENTRY-G", "Service_Esempio");
 
         private readonly DirectoryInfo _radice = Directory.CreateTempSubdirectory("PatTests_RealtimeOutlook_");
         private readonly string _cartellaA;
@@ -112,7 +114,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = pdf;
 
-            var esito = await Crea().VerificaAsync(manuale: false);
+            var esito = await Crea().VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, esito.Stato);
             Assert.True(esito.NuovaVersione);
@@ -129,26 +131,165 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
 
             Assert.Same(esito, Assert.Single(_pubblicati).Esito);
             string registro = File.ReadAllText(_registro.PercorsoFile);
-            Assert.Contains("[automatica]", registro);
             Assert.Contains("Scaricato", registro);
         }
 
         [Fact]
         public async Task Outlook_SuUnThreadStaDedicato_ConIParametriDellaRicerca()
         {
-            _archivio.SalvaSottocartella(" Report / Realtime ");
+            _archivio.AggiornaCartelle([Gruppo], []);
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = Pdf();
 
-            await Crea().VerificaAsync(manuale: true);
+            await Crea().VerificaAsync();
 
             Assert.Equal(ApartmentState.STA, _outlook.Appartamento);
             Assert.NotEqual(Environment.CurrentManagedThreadId, _outlook.IdThread);
             var parametri = _outlook.UltimiParametri!;
             Assert.Equal(MonitorRealtimeImc.NomeFile, parametri.NomeAllegato);
-            Assert.Equal(@"Report\Realtime", parametri.Sottocartella);
+            Assert.Equal(Gruppo, Assert.Single(parametri.CartelleRicordate));
             Assert.Equal(Adesso.AddHours(-72), parametri.NonPrimaDi);
             Assert.Equal(100, parametri.ElementiMassimi);
+        }
+
+        // ------------------------------------------------------------------------------------------
+        // Gruppi di Microsoft 365: le cartelle fuori dalla casella imparate dalle finestre di Outlook
+        // ------------------------------------------------------------------------------------------
+
+        [Fact]
+        public async Task CartellaScopertaDallaRicerca_Ricordata_ELaVoltaDopoCercataDiNuovo()
+        {
+            _outlook.Allegato = MailDelleNove;
+            _outlook.Contenuto = Pdf();
+            _outlook.Scoperte = [Gruppo];
+            var scaricatore = Crea();
+
+            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync()).Stato);
+            Assert.Equal(Gruppo, Assert.Single(_archivio.Carica().Cartelle));
+
+            _outlook.Scoperte = [];
+            await scaricatore.VerificaAsync();
+            Assert.Equal(Gruppo, Assert.Single(_outlook.UltimiParametri!.CartelleRicordate));
+            Assert.True(_archivio.Carica().UltimaVersione!.StessoAllegato(MailDelleNove)); // la versione non si perde
+        }
+
+        [Fact]
+        public async Task CartellaRicordataSparita_Dimenticata()
+        {
+            var altro = new CartellaOutlook("STORE-G", "ENTRY-ALTRO", "Service_Altro");
+            _archivio.AggiornaCartelle([Gruppo, altro], []);
+            _outlook.Sparite = [Gruppo with { Nome = "nome cambiato" }];
+
+            var esito = await Crea().VerificaAsync();
+
+            Assert.Equal(StatoVerificaRealtimeOutlook.NessunAllegato, esito.Stato);
+            Assert.Equal(altro, Assert.Single(_archivio.Carica().Cartelle));
+        }
+
+        [Fact]
+        public async Task CartelleAperte_SoloQuelleNuove_UnaVoltaFinoAllaVerificaDopo()
+        {
+            var vuota = new CartellaOutlook("STORE-X", "ENTRY-X", "Condivisa senza Realtime");
+            _archivio.AggiornaCartelle([Gruppo], []);
+            _outlook.CartelleAperte = [(Gruppo, true), (vuota, false)];
+            var scaricatore = Crea();
+
+            // Il gruppo è già ricordato: lo guarda ogni verifica, non l'occhiata. L'altra si guarda una volta sola.
+            Assert.False(await scaricatore.GuardaCartelleAperteAsync());
+            Assert.False(await scaricatore.GuardaCartelleAperteAsync());
+            Assert.Equal(new[] { vuota }, _outlook.Guardate.ToArray());
+
+            // Dopo una verifica completa si riguarda: nel frattempo il Realtime può essere arrivato anche lì.
+            await scaricatore.VerificaAsync();
+            Assert.False(await scaricatore.GuardaCartelleAperteAsync());
+            Assert.Equal(new[] { vuota, vuota }, _outlook.Guardate.ToArray());
+            Assert.Equal(Gruppo, Assert.Single(_archivio.Carica().Cartelle));
+        }
+
+        [Fact]
+        public async Task CartellaApertaConIlRealtime_Ricordata()
+        {
+            _outlook.CartelleAperte = [(Gruppo, true)];
+
+            Assert.True(await Crea().GuardaCartelleAperteAsync());
+
+            Assert.Equal(Gruppo, Assert.Single(_archivio.Carica().Cartelle));
+            Assert.Equal(ApartmentState.STA, _outlook.Appartamento);
+        }
+
+        [Fact]
+        public async Task Ciclo_SenzaRealtime_UnGruppoAppenaApertoFaPartireSubitoLaVerifica()
+        {
+            var scaricatore = Crea(Opzioni with
+            {
+                PrimaVerifica = TimeSpan.FromMilliseconds(20),
+                Intervallo = TimeSpan.FromHours(1),
+                IntervalloCartelleAperte = TimeSpan.FromMilliseconds(50),
+            });
+            scaricatore.Avvia();
+            Assert.True(await AttendiFinoA(() => _outlook.Ricerche == 1), "la prima verifica non è partita");
+            Assert.True(await AttendiFinoA(() => _outlook.Occhiate >= 2), "nessuna occhiata alle cartelle aperte");
+            Assert.Equal(1, _outlook.Ricerche);
+
+            // L'utente apre in Outlook il gruppo in cui arriva il Realtime.
+            _outlook.Allegato = MailDelleNove;
+            _outlook.Contenuto = Pdf();
+            _outlook.CartelleAperte = [(Gruppo, true)];
+
+            Assert.True(await AttendiFinoA(() => File.Exists(Percorso(_cartellaA))), "il Realtime del gruppo non è stato scaricato");
+            Assert.Equal(2, _outlook.Ricerche);
+            Assert.Equal(Gruppo, Assert.Single(_archivio.Carica().Cartelle));
+
+            // Trovato: niente più occhiate fino alla prossima verifica, fra un'ora.
+            int occhiate = _outlook.Occhiate;
+            await Task.Delay(300);
+            Assert.Equal(occhiate, _outlook.Occhiate);
+        }
+
+        [Fact]
+        public async Task Ciclo_RealtimeTrovato_NessunaOcchiata()
+        {
+            _outlook.Allegato = MailDelleNove;
+            _outlook.Contenuto = Pdf();
+            var scaricatore = Crea(Opzioni with
+            {
+                PrimaVerifica = TimeSpan.FromMilliseconds(20),
+                IntervalloCartelleAperte = TimeSpan.FromMilliseconds(20),
+            });
+            scaricatore.Avvia();
+
+            Assert.True(await AttendiFinoA(() => File.Exists(Percorso(_cartellaA))));
+            await Task.Delay(300);
+            Assert.Equal(0, _outlook.Occhiate);
+        }
+
+        [Fact]
+        public async Task NienteDiNuovo_IlRealtimePresenteNonVieneMaiToccato()
+        {
+            byte[] presente = Pdf();
+            File.WriteAllBytes(Percorso(_cartellaA), presente);
+            DateTime scritto = File.GetLastWriteTimeUtc(Percorso(_cartellaA));
+            var scaricatore = Crea();
+
+            Assert.Equal(StatoVerificaRealtimeOutlook.NessunAllegato, (await scaricatore.VerificaAsync()).Stato);
+            _outlook.Forza = StatoRicercaOutlook.OutlookNonDisponibile;
+            Assert.Equal(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, (await scaricatore.VerificaAsync()).Stato);
+
+            Assert.Equal(presente, File.ReadAllBytes(Percorso(_cartellaA)));
+            Assert.Equal(scritto, File.GetLastWriteTimeUtc(Percorso(_cartellaA)));
+        }
+
+        [Fact]
+        public async Task AllegatoSparitoPrimaDelSalvataggio_ErroreNonGiaAggiornato()
+        {
+            _outlook.Allegato = MailDelleNove;
+            _outlook.NonSalva = true;
+
+            var esito = await Crea().VerificaAsync();
+
+            Assert.Equal(StatoVerificaRealtimeOutlook.Errore, esito.Stato);
+            Assert.Contains("non si è lasciata salvare", esito.Messaggio);
+            Assert.False(File.Exists(Percorso(_cartellaA)));
         }
 
         // ------------------------------------------------------------------------------------------
@@ -161,10 +302,10 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = Pdf();
             var scaricatore = Crea();
-            await scaricatore.VerificaAsync(manuale: false);
+            await scaricatore.VerificaAsync();
             DateTime scritto = File.GetLastWriteTimeUtc(Percorso(_cartellaA));
 
-            var esito = await scaricatore.VerificaAsync(manuale: false);
+            var esito = await scaricatore.VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.GiaAggiornato, esito.Stato);
             Assert.True(esito.Riuscita);
@@ -179,10 +320,10 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = pdf;
             var scaricatore = Crea();
-            await scaricatore.VerificaAsync(manuale: false);
+            await scaricatore.VerificaAsync();
 
-            File.Delete(Percorso(_cartellaA)); // "Cancella Realtime"
-            var esito = await scaricatore.VerificaAsync(manuale: false);
+            File.Delete(Percorso(_cartellaA)); // cancellato a mano
+            var esito = await scaricatore.VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, esito.Stato);
             Assert.Equal(2, _outlook.Salvataggi);
@@ -196,11 +337,11 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = pdf;
             var scaricatore = Crea();
-            await scaricatore.VerificaAsync(manuale: false);
+            await scaricatore.VerificaAsync();
             DateTime scritto = File.GetLastWriteTimeUtc(Percorso(_cartellaA));
 
             _outlook.Allegato = MailDelleNoveEMezza;
-            var esito = await scaricatore.VerificaAsync(manuale: false);
+            var esito = await scaricatore.VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.StessoContenuto, esito.Stato);
             Assert.False(esito.NuovaVersione);
@@ -208,7 +349,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             Assert.True(_archivio.Carica().UltimaVersione!.StessoAllegato(MailDelleNoveEMezza));
 
             // E la volta dopo non si riscarica più nemmeno quella.
-            Assert.Equal(StatoVerificaRealtimeOutlook.GiaAggiornato, (await scaricatore.VerificaAsync(manuale: false)).Stato);
+            Assert.Equal(StatoVerificaRealtimeOutlook.GiaAggiornato, (await scaricatore.VerificaAsync()).Stato);
             Assert.Equal(2, _outlook.Salvataggi);
         }
 
@@ -221,7 +362,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = pdf;
 
-            var esito = await Crea().VerificaAsync(manuale: false);
+            var esito = await Crea().VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.StessoContenuto, esito.Stato);
             Assert.Equal(scritto, File.GetLastWriteTimeUtc(Percorso(_cartellaA)));
@@ -233,12 +374,12 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = Pdf("9951");
             var scaricatore = Crea();
-            await scaricatore.VerificaAsync(manuale: false);
+            await scaricatore.VerificaAsync();
 
             byte[] nuovo = Pdf("9955");
             _outlook.Allegato = MailDelleNoveEMezza;
             _outlook.Contenuto = nuovo;
-            var esito = await scaricatore.VerificaAsync(manuale: false);
+            var esito = await scaricatore.VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, esito.Stato);
             Assert.Equal(nuovo, File.ReadAllBytes(Percorso(_cartellaA)));
@@ -251,12 +392,12 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNoveEMezza;
             _outlook.Contenuto = Pdf("9955");
             var scaricatore = Crea();
-            await scaricatore.VerificaAsync(manuale: false);
+            await scaricatore.VerificaAsync();
 
             // La mail delle 9:30 è stata cancellata: la più recente rimasta è quella delle 9:00.
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = Pdf("9951");
-            var esito = await scaricatore.VerificaAsync(manuale: false);
+            var esito = await scaricatore.VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.GiaAggiornato, esito.Stato);
             Assert.Equal(1, _outlook.Salvataggi);
@@ -293,7 +434,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Forza = StatoRicercaOutlook.OutlookNonDisponibile;
             var scaricatore = Crea();
 
-            var esito = await scaricatore.VerificaAsync(manuale: true);
+            var esito = await scaricatore.VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, esito.Stato);
             Assert.False(esito.Riuscita);
@@ -305,7 +446,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Forza = null;
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = Pdf();
-            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync(manuale: false)).Stato);
+            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync()).Stato);
         }
 
         [Fact]
@@ -313,7 +454,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         {
             _outlook.Forza = StatoRicercaOutlook.SoloNuovoOutlook;
 
-            var esito = await Crea().VerificaAsync(manuale: true);
+            var esito = await Crea().VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, esito.Stato);
             Assert.Contains("serve Outlook classico aperto", esito.Messaggio);
@@ -330,15 +471,25 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             bool classicoApertoPrima = Process.GetProcessesByName("OUTLOOK").Length > 0;
             string destinazione = Path.Combine(_radice.FullName, "dall-outlook-vero.pdf");
             RicercaOutlook? ricerca = null;
-            var thread = new Thread(() => ricerca = new SorgenteOutlookRealtimeImc().Cerca(
-                new ParametriRicercaOutlook(MonitorRealtimeImc.NomeFile, string.Empty, DateTime.Now.AddHours(-72), 100),
-                _ => false, destinazione));
+            IReadOnlyList<CartellaOutlook>? aperte = null;
+            var parametri = new ParametriRicercaOutlook(MonitorRealtimeImc.NomeFile, DateTime.Now.AddHours(-72), 100)
+            {
+                // Un identificativo che non porta a nulla: la ricerca deve saltarlo, non fermarsi.
+                CartelleRicordate = [new CartellaOutlook("00", "00", "inesistente")],
+            };
+            var thread = new Thread(() =>
+            {
+                var sorgente = new SorgenteOutlookRealtimeImc();
+                ricerca = sorgente.Cerca(parametri, _ => false, destinazione);
+                aperte = sorgente.CercaCartelleAperte(parametri, _ => true);
+            });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
             Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "la ricerca in Outlook non è finita");
 
             Assert.NotNull(ricerca);
             Assert.False(ricerca!.Salvato);
+            Assert.NotNull(aperte);
             Assert.False(File.Exists(destinazione));
             if (!classicoApertoPrima)
             {
@@ -348,25 +499,13 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         }
 
         [Fact]
-        public async Task SottocartellaAssente_DettoChiaramente()
-        {
-            _archivio.SalvaSottocartella("Realtime");
-            _outlook.Forza = StatoRicercaOutlook.CartellaNonTrovata;
-
-            var esito = await Crea().VerificaAsync(manuale: true);
-
-            Assert.Equal(StatoVerificaRealtimeOutlook.CartellaOutlookNonTrovata, esito.Stato);
-            Assert.Contains("«Realtime»", esito.Messaggio);
-        }
-
-        [Fact]
         public async Task NessunaMailConLAllegato_NienteDaFare()
         {
-            var esito = await Crea().VerificaAsync(manuale: true);
+            var esito = await Crea().VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.NessunAllegato, esito.Stato);
             Assert.True(esito.Riuscita);
-            Assert.Equal("Nessuna mail delle ultime 72 ore con REALTIME IMC AV Milano.pdf.", esito.Messaggio);
+            Assert.StartsWith("Nessuna mail delle ultime 72 ore con REALTIME IMC AV Milano.pdf in Outlook. Se arriva in un gruppo", esito.Messaggio);
         }
 
         [Fact]
@@ -377,7 +516,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = Encoding.UTF8.GetBytes("<html>accesso negato</html>");
 
-            var esito = await Crea().VerificaAsync(manuale: false);
+            var esito = await Crea().VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.Errore, esito.Stato);
             Assert.Equal(presente, File.ReadAllBytes(Percorso(_cartellaA)));
@@ -396,14 +535,14 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
 
             EsitoVerificaRealtimeOutlook esito;
             using (new FileStream(Percorso(_cartellaA), FileMode.Open, FileAccess.Read, FileShare.None))
-                esito = await scaricatore.VerificaAsync(manuale: true);
+                esito = await scaricatore.VerificaAsync();
 
             Assert.Equal(StatoVerificaRealtimeOutlook.Errore, esito.Stato);
             Assert.Contains("è aperto in un altro programma", esito.Messaggio);
             Assert.Equal(new[] { MonitorRealtimeImc.NomeFile }, FileIn(_cartellaA));
             Assert.Null(_archivio.Carica().UltimaVersione);
 
-            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync(manuale: false)).Stato);
+            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync()).Stato);
             Assert.Equal(nuovo, File.ReadAllBytes(Percorso(_cartellaA)));
         }
 
@@ -415,12 +554,12 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Blocca();
             var scaricatore = Crea(Opzioni with { AttesaMassimaOutlook = TimeSpan.FromMilliseconds(200) });
 
-            var esito = await scaricatore.VerificaAsync(manuale: true);
+            var esito = await scaricatore.VerificaAsync();
             Assert.Equal(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, esito.Stato);
             Assert.Equal("Outlook non risponde: si riprova alla prossima verifica.", esito.Messaggio);
 
             // Il thread di prima aspetta ancora Outlook: la verifica successiva non ne apre un altro.
-            var seconda = await scaricatore.VerificaAsync(manuale: false);
+            var seconda = await scaricatore.VerificaAsync();
             Assert.Equal(StatoVerificaRealtimeOutlook.OutlookNonDisponibile, seconda.Stato);
             Assert.Equal(1, _outlook.Ricerche);
 
@@ -429,7 +568,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             Assert.True(await AttendiFinoA(() => _outlook.Salvataggi == 1));
             await Task.Delay(200); // il thread STA di prima finisce di uscire
             Assert.False(File.Exists(Percorso(_cartellaA)));
-            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync(manuale: false)).Stato);
+            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync()).Stato);
             Assert.Empty(Directory.EnumerateFiles(_temporanei));
         }
 
@@ -445,10 +584,10 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Blocca();
             var scaricatore = Crea();
 
-            var prima = scaricatore.VerificaAsync(manuale: false);
+            var prima = scaricatore.VerificaAsync();
             Assert.True(await AttendiFinoA(() => _outlook.Ricerche == 1));
 
-            var seconda = await scaricatore.VerificaAsync(manuale: true);
+            var seconda = await scaricatore.VerificaAsync();
             Assert.Equal(StatoVerificaRealtimeOutlook.InCorso, seconda.Stato);
             Assert.True(seconda.Riuscita);
 
@@ -465,12 +604,12 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             var scaricatore = Crea();
 
             scaricatore.Sospendi();
-            var esito = await scaricatore.VerificaAsync(manuale: true);
+            var esito = await scaricatore.VerificaAsync();
             Assert.Equal(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile, esito.Stato);
             Assert.False(File.Exists(Percorso(_cartellaA)));
 
             scaricatore.Riprendi();
-            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync(manuale: false)).Stato);
+            Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, (await scaricatore.VerificaAsync()).Stato);
         }
 
         [Fact]
@@ -480,10 +619,10 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = pdf;
             var scaricatore = Crea();
-            await scaricatore.VerificaAsync(manuale: false);
+            await scaricatore.VerificaAsync();
 
             _cartellaCorrente = _cartellaB;
-            var esito = await scaricatore.VerificaAsync(manuale: false);
+            var esito = await scaricatore.VerificaAsync();
 
             // Nella nuova cartella il PDF non c'è ancora: stessa mail, ma va rimesso al suo posto.
             Assert.Equal(StatoVerificaRealtimeOutlook.Scaricato, esito.Stato);
@@ -494,7 +633,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         public async Task CartellaNonConfigurata_NessunaEccezione()
         {
             _cartellaCorrente = null;
-            var esito = await Crea().VerificaAsync(manuale: true);
+            var esito = await Crea().VerificaAsync();
             Assert.Equal(StatoVerificaRealtimeOutlook.CartellaLogDumpNonDisponibile, esito.Stato);
             Assert.Equal(0, _outlook.Ricerche);
         }
@@ -552,7 +691,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             byte[] pdf = Pdf("9958");
             _outlook.Allegato = MailDelleNove;
             _outlook.Contenuto = pdf;
-            await Crea().VerificaAsync(manuale: false);
+            await Crea().VerificaAsync();
 
             Assert.True(await AttendiFinoA(() => !eventi.IsEmpty), "il monitor non ha letto il PDF scaricato");
             Assert.Equal(Impronta(pdf), Assert.Single(eventi).Tabulato.Impronta);
@@ -565,17 +704,41 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         // ------------------------------------------------------------------------------------------
 
         [Fact]
-        public void Archivio_SalvaLaVersioneSenzaPerdereLaSottocartella()
+        public void Archivio_VersioneECartelle_SiConservanoAVicenda()
         {
-            _archivio.SalvaSottocartella(@"\Report\\Realtime/");
             var versione = new VersioneRealtimeScaricata("ENTRY-A", new DateTime(2026, 12, 13, 9, 0, 0), 4321, "ABCDEF", Adesso);
+            var altro = new CartellaOutlook("STORE-G", "ENTRY-ALTRO", "Service_Altro");
 
+            Assert.True(_archivio.AggiornaCartelle([Gruppo], []));
             _archivio.SalvaUltimaVersione(versione);
+            Assert.False(_archivio.AggiornaCartelle([Gruppo with { Nome = "altro nome" }], [])); // già ricordata: file non riscritto
+            Assert.True(_archivio.AggiornaCartelle([altro], [Gruppo]));
 
             var dati = new ArchivioRealtimeOutlook(_archivio.PercorsoFile).Carica();
-            Assert.Equal(@"Report\Realtime", dati.Sottocartella);
+            Assert.Equal(altro, Assert.Single(dati.Cartelle));
             Assert.Equal(versione, dati.UltimaVersione);
             Assert.False(File.Exists(_archivio.PercorsoFile + ".tmp"));
+        }
+
+        [Fact]
+        public void Archivio_DellaVersionePrecedente_SottocartellaIgnorataVersioneTenuta()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_archivio.PercorsoFile)!);
+            File.WriteAllText(_archivio.PercorsoFile, """
+                {
+                  "sottocartellaPostaInArrivo": "Report\\Realtime",
+                  "ultimaVersione": { "entryId": "ENTRY-A", "ricevuta": "2026-12-13T09:00:00", "dimensione": 4321,
+                                      "sha256": "ABCDEF", "scaricataIl": "2026-12-13T10:00:00" }
+                }
+                """);
+
+            var dati = _archivio.Carica();
+
+            Assert.Empty(dati.Cartelle);
+            Assert.True(dati.UltimaVersione!.StessoAllegato(MailDelleNove));
+
+            _archivio.AggiornaCartelle([Gruppo], []);
+            Assert.DoesNotContain("sottocartella", File.ReadAllText(_archivio.PercorsoFile));
         }
 
         [Theory]
@@ -583,6 +746,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         [InlineData("{ rotto")]
         [InlineData("[1, 2]")]
         [InlineData("{\"ultimaVersione\": {\"entryId\": \"X\"}}")]
+        [InlineData("{\"cartelleGruppi\": [{\"storeId\": \"S\"}, 3, \"x\"]}")]
         public void Archivio_AssenteORovinato_DatiVuoti(string contenuto)
         {
             if (contenuto.Length > 0)
@@ -593,9 +757,10 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
 
             var dati = _archivio.Carica();
 
-            Assert.Equal(string.Empty, dati.Sottocartella);
+            Assert.Empty(dati.Cartelle);
             Assert.Null(dati.UltimaVersione);
         }
+
 
         [Fact]
         public void Registro_RuotatoOltreLaDimensioneMassima()
@@ -603,11 +768,11 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             Directory.CreateDirectory(Path.GetDirectoryName(_registro.PercorsoFile)!);
             File.WriteAllText(_registro.PercorsoFile, new string('x', (int)RegistroRealtimeOutlook.DimensioneMassima + 1));
 
-            _registro.Scrivi(new EsitoVerificaRealtimeOutlook(StatoVerificaRealtimeOutlook.NessunAllegato, "riga\nnuova", Adesso, Manuale: false));
+            _registro.Scrivi(new EsitoVerificaRealtimeOutlook(StatoVerificaRealtimeOutlook.NessunAllegato, "riga\nnuova", Adesso));
 
             string precedente = Path.Combine(Path.GetDirectoryName(_registro.PercorsoFile)!, RegistroRealtimeOutlook.NomeFilePrecedente);
             Assert.True(File.Exists(precedente));
-            Assert.Equal("2026-12-13 10:00:00  [automatica]  NessunAllegato — riga nuova" + Environment.NewLine,
+            Assert.Equal("2026-12-13 10:00:00  NessunAllegato — riga nuova" + Environment.NewLine,
                 File.ReadAllText(_registro.PercorsoFile));
         }
 
@@ -624,19 +789,29 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
 
         // ------------------------------------------------------------------------------------------
 
-        /// <summary>Outlook finto: l'allegato da restituire, o lo stato da forzare; può restare "appeso" a comando.</summary>
+        /// <summary>
+        /// Outlook finto: l'allegato da restituire, o lo stato da forzare; può restare "appeso" a comando. Per i gruppi: le
+        /// cartelle da dare come scoperte o sparite in una ricerca, e quelle aperte nelle finestre (con o senza Realtime).
+        /// </summary>
         private sealed class OutlookFinto : ISorgenteRealtimeOutlook
         {
             private readonly ManualResetEventSlim _via = new(initialState: true);
             private int _ricerche;
             private int _salvataggi;
+            private int _occhiate;
 
             public volatile AllegatoRealtimeOutlook? Allegato;
             public volatile byte[] Contenuto = [];
             public StatoRicercaOutlook? Forza;
+            public volatile bool NonSalva;
+            public volatile CartellaOutlook[] Scoperte = [];
+            public volatile CartellaOutlook[] Sparite = [];
+            public volatile (CartellaOutlook Cartella, bool ConRealtime)[] CartelleAperte = [];
+            public ConcurrentQueue<CartellaOutlook> Guardate { get; } = new();
 
             public int Ricerche => Volatile.Read(ref _ricerche);
             public int Salvataggi => Volatile.Read(ref _salvataggi);
+            public int Occhiate => Volatile.Read(ref _occhiate);
             public ApartmentState? Appartamento { get; private set; }
             public int IdThread { get; private set; }
             public ParametriRicercaOutlook? UltimiParametri { get; private set; }
@@ -653,12 +828,29 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
                 _via.Wait(TimeSpan.FromSeconds(20));
 
                 if (Forza is { } stato) return new RicercaOutlook(stato, Dettaglio: "finto");
-                if (Allegato is not { } allegato) return new RicercaOutlook(StatoRicercaOutlook.NessunAllegato);
-                if (!daScaricare(allegato)) return new RicercaOutlook(StatoRicercaOutlook.Trovato, allegato);
+                var gruppi = (Scoperte: (IReadOnlyList<CartellaOutlook>)Scoperte, Sparite: (IReadOnlyList<CartellaOutlook>)Sparite);
+                if (Allegato is not { } allegato)
+                    return new RicercaOutlook(StatoRicercaOutlook.NessunAllegato) { Scoperte = gruppi.Scoperte, Sparite = gruppi.Sparite };
+                if (!daScaricare(allegato) || NonSalva)
+                    return new RicercaOutlook(StatoRicercaOutlook.Trovato, allegato) { Scoperte = gruppi.Scoperte, Sparite = gruppi.Sparite };
 
                 File.WriteAllBytes(percorsoFile, Contenuto);
                 Interlocked.Increment(ref _salvataggi);
-                return new RicercaOutlook(StatoRicercaOutlook.Trovato, allegato, Salvato: true);
+                return new RicercaOutlook(StatoRicercaOutlook.Trovato, allegato, Salvato: true) { Scoperte = gruppi.Scoperte, Sparite = gruppi.Sparite };
+            }
+
+            public IReadOnlyList<CartellaOutlook> CercaCartelleAperte(ParametriRicercaOutlook parametri, Func<CartellaOutlook, bool> daGuardare)
+            {
+                Interlocked.Increment(ref _occhiate);
+                Appartamento = Thread.CurrentThread.GetApartmentState();
+                var trovate = new List<CartellaOutlook>();
+                foreach (var (cartella, conRealtime) in CartelleAperte)
+                {
+                    if (!daGuardare(cartella)) continue;
+                    Guardate.Enqueue(cartella);
+                    if (conRealtime) trovate.Add(cartella);
+                }
+                return trovate;
             }
         }
     }

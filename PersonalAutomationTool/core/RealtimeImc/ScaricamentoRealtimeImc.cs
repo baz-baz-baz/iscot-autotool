@@ -14,6 +14,22 @@ namespace PersonalAutomationTool.Core.RealtimeImc
     public sealed record AllegatoRealtimeOutlook(string EntryId, DateTime Ricevuta, long Dimensione);
 
     /// <summary>
+    /// Una cartella di Outlook fuori dalla casella personale in cui arriva il Realtime: in pratica la cartella di un gruppo
+    /// di Microsoft 365, che Outlook non elenca fra gli archivi del profilo e che si riapre solo con i suoi identificativi.
+    /// Ricordata in <c>realtime_outlook.json</c>, sul solo PC dell'utente.
+    /// </summary>
+    /// <param name="StoreId">Identificativo dell'archivio, esadecimale, come lo dà Outlook.</param>
+    /// <param name="EntryId">Identificativo della cartella nell'archivio.</param>
+    /// <param name="Nome">Nome della cartella, solo per il registro locale.</param>
+    public sealed record CartellaOutlook(string StoreId, string EntryId, string Nome)
+    {
+        /// <summary>La stessa cartella, qualunque sia il nome mostrato.</summary>
+        public bool Stessa(CartellaOutlook altra) =>
+            string.Equals(StoreId, altra.StoreId, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(EntryId, altra.EntryId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// L'ultima versione del tabulato scaricata da Outlook e messa in LOG &amp; DUMP, ricordata fra un avvio e
     /// l'altro in <c>realtime_outlook.json</c> (cartella dati, fuori dal repository).
     /// </summary>
@@ -62,9 +78,6 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         /// <summary>Outlook non è aperto, non risponde o ha rifiutato la richiesta: si riprova alla prossima verifica.</summary>
         OutlookNonDisponibile,
 
-        /// <summary>La sottocartella configurata non esiste in Posta in arrivo.</summary>
-        CartellaOutlookNonTrovata,
-
         /// <summary>LOG &amp; DUMP non disponibile o in fase di spostamento: si riprova alla prossima verifica.</summary>
         CartellaLogDumpNonDisponibile,
 
@@ -77,11 +90,10 @@ namespace PersonalAutomationTool.Core.RealtimeImc
 
     /// <summary>Esito di una verifica su Outlook, con il messaggio per l'utente e per il registro.</summary>
     /// <param name="Messaggio">Per l'utente: in italiano, senza codici.</param>
-    /// <param name="Manuale">Chiesta con "Aggiorna Realtime" (vero) o dalla verifica automatica (falso).</param>
     /// <param name="RicevutaIl">Ricezione della mail con l'allegato, se trovata.</param>
     /// <param name="Dettaglio">Solo per il registro locale: codice d'errore, eccezione, numero di mail esaminate.</param>
     public sealed record EsitoVerificaRealtimeOutlook(
-        StatoVerificaRealtimeOutlook Stato, string Messaggio, DateTime Quando, bool Manuale,
+        StatoVerificaRealtimeOutlook Stato, string Messaggio, DateTime Quando,
         DateTime? RicevutaIl = null, string? Dettaglio = null)
     {
         public bool NuovaVersione => Stato == StatoVerificaRealtimeOutlook.Scaricato;
@@ -102,7 +114,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         {
             ArgumentNullException.ThrowIfNull(trovato);
 
-            // Senza PDF in LOG & DUMP (mai scaricato, "Cancella Realtime", cartella appena cambiata) si scarica
+            // Senza PDF in LOG & DUMP (mai scaricato, cancellato a mano, cartella appena cambiata) si scarica
             // sempre: è l'unico modo di rimettere il tabulato al suo posto.
             if (!filePresente || ultima is null) return DecisioneAllegatoRealtime.Scarica;
 

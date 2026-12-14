@@ -258,11 +258,10 @@ public partial class App : Application
             finestraPrincipale.SegnalaInBarra();
         }));
 
-        // Nuovo Realtime scaricato da Outlook dalla verifica automatica: notifica discreta, senza lampeggio in barra.
-        // Con "Aggiorna Realtime" l'esito lo mostra già VERIFICHE, sotto gli occhi dell'utente.
+        // Nuovo Realtime scaricato da Outlook (lo scaricamento è solo automatico): notifica discreta, senza lampeggio in barra.
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificaRealtimeOutlookConclusa>(evento =>
         {
-            if (evento.Esito.NuovaVersione && !evento.Esito.Manuale)
+            if (evento.Esito.NuovaVersione)
                 _trayIcon?.MostraNotifica("Realtime aggiornato", evento.Esito.Messaggio, contesto: evento);
         }));
     }
