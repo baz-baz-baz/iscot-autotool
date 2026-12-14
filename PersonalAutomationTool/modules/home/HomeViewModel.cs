@@ -171,7 +171,9 @@ namespace PersonalAutomationTool.Modules.Home
         private void UpdateClock()
         {
             var now = DateTime.Now;
-            CurrentTime = now.ToString("HH:mm:ss");
+            // Ore e minuti: l'orologio sta nell'intestazione della finestra (redesign UI). Il testo cambia una volta al
+            // minuto, e SetProperty non notifica nulla negli altri 59 tick.
+            CurrentTime = now.ToString("HH:mm");
 
             // La data estesa cambia solo a mezzanotte: riformattarla a ogni secondo produceva
             // una stringa e una CultureInfo usa-e-getta al secondo, senza alcun effetto visibile.
@@ -179,7 +181,7 @@ namespace PersonalAutomationTool.Modules.Home
             if (today != _lastRenderedDate)
             {
                 _lastRenderedDate = today;
-                CurrentDate = now.ToString("dddd d MMMM yyyy", ItalianCulture);
+                CurrentDate = now.ToString("dddd d MMMM", ItalianCulture);
             }
         }
 

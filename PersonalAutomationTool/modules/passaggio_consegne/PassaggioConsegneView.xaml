@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PersonalAutomationTool.Modules.PassaggioConsegne"
              xmlns:controls="clr-namespace:PersonalAutomationTool.Core.Controls"
+             xmlns:converters="clr-namespace:PersonalAutomationTool.Core.Converters"
              Background="White">
 
     <UserControl.DataContext>
@@ -12,6 +13,7 @@
     <UserControl.Resources>
 
         <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+        <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
 
         <!-- Intestazione di colonna mandata a capo: le etichette del template Excel sono lunghe
              ("CHIUSURA TICKET MAXIMO+ EMAIL") e su una riga sola verrebbero troncate. -->
@@ -153,6 +155,26 @@
                                 <TextBlock Text="COGNOME" Style="{StaticResource EtichettaCampo}"/>
                                 <TextBox Width="150" Style="{StaticResource CampoTesto}"
                                          Text="{Binding Cognome, UpdateSourceTrigger=PropertyChanged}"/>
+
+                                <!-- Nome e cognome del profilo della barra laterale, in un clic: serve dopo un
+                                     invio riuscito, quando il rapportino si svuota apposta (§6.1-quadragies-ter).
+                                     Nascosto finché il profilo non è impostato. -->
+                                <Button Style="{StaticResource PulsanteAzione}" Margin="0,0,18,0" Padding="10,4"
+                                        VerticalAlignment="Center"
+                                        Command="{Binding DataContext.UsaProfiloCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        ToolTip="Scrive nome e cognome del tuo profilo (riquadro in basso a sinistra)">
+                                    <Button.Content>
+                                        <TextBlock>
+                                            <Run Text="Usa il mio profilo:"/>
+                                            <Run Text="{Binding DataContext.ProfiloAttuale.NomeCompleto, Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" FontWeight="SemiBold"/>
+                                        </TextBlock>
+                                    </Button.Content>
+                                    <Button.Visibility>
+                                        <Binding Path="DataContext.ProfiloAttuale.IsVuoto"
+                                                 RelativeSource="{RelativeSource AncestorType=UserControl}"
+                                                 Converter="{StaticResource NascostoSeVero}"/>
+                                    </Button.Visibility>
+                                </Button>
 
                                 <TextBlock Text="DATA" Style="{StaticResource EtichettaCampo}"/>
                                 <DatePicker Width="130" Margin="0,0,18,0" VerticalContentAlignment="Center"

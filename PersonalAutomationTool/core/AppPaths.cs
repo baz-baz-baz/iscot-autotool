@@ -65,11 +65,14 @@ namespace PersonalAutomationTool.Core
         /// <summary>
         /// Database seed incorporati nell'assembly: percorso relativo nella cartella dati → nome logico
         /// della risorsa (<c>LogicalName</c> nel <c>.csproj</c>, da tenere allineato).
+        /// <para>
+        /// Non <c>emails.db</c>: la rubrica contiene indirizzi reali e arriva dalla cartella SharePoint condivisa
+        /// (<c>Modules.Database.DatiCondivisiSharePoint</c>, §6.1-sexagies-quinquies), mai dall'eseguibile pubblico.
+        /// </para>
         /// </summary>
         private static readonly (string Relativo, string Risorsa)[] SeedIncorporati =
         [
             (@"modules\database\train_software.db", "Seed.train_software.db"),
-            (@"modules\database\emails.db", "Seed.emails.db")
         ];
 
         /// <summary>

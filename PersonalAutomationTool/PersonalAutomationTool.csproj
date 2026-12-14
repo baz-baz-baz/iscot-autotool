@@ -98,8 +98,12 @@
     <PackageReference Include="SSH.NET" Version="2026.0.1" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
+  <!--
+    Solo train_software.db, non *.db: con IncludeAllContentForSelfExtract tutto ciò che finisce nell'output finisce
+    anche dentro l'eseguibile pubblicato, e una copia locale di emails.db (indirizzi reali) non deve mai entrarci.
+  -->
   <ItemGroup>
-    <None Update="modules\database\*.db">
+    <None Update="modules\database\train_software.db">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
@@ -113,8 +117,13 @@
   -->
   <ItemGroup>
     <EmbeddedResource Include="modules\database\train_software.db" LogicalName="Seed.train_software.db" />
-    <EmbeddedResource Include="modules\database\emails.db" LogicalName="Seed.emails.db" />
   </ItemGroup>
+
+  <!--
+    Rubrica (emails.db) e destinatari predefiniti NON sono qui: contengono indirizzi reali e arrivano ai tecnici dalla
+    cartella SharePoint condivisa (Modules.Database.DatiCondivisiSharePoint, PROJECT_MEMORY.md §6.1-sexagies-quinquies).
+    Non aggiungerli come EmbeddedResource né come contenuto: l'eseguibile si scarica liberamente da GitHub.
+  -->
 
   <!--
     Logo dell'intestazione del rapportino di turno, estratto dal template Excel di riferimento.

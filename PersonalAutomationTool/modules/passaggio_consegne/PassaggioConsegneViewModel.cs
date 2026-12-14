@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Profilo;
 using PersonalAutomationTool.Modules.Verifiche;
 
 namespace PersonalAutomationTool.Modules.PassaggioConsegne
@@ -32,8 +33,12 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
     /// </summary>
     public sealed class PassaggioConsegneViewModel : ViewModelBase, IDisposable
     {
-        /// <summary>Rilascia la sottoscrizione al bus (§6.1-quinquagies). Idempotente.</summary>
-        public void Dispose() => _sottoscrizioneVerifiche?.Dispose();
+        /// <summary>Rilascia le sottoscrizioni al bus (§6.1-quinquagies). Idempotente.</summary>
+        public void Dispose()
+        {
+            _sottoscrizioneVerifiche?.Dispose();
+            _sottoscrizioneProfilo?.Dispose();
+        }
 
         private readonly IRapportinoPdfExporter _pdfExporter;
         private readonly IRapportinoMailService _mailService;
@@ -41,6 +46,24 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         private readonly IStatoTurnoDialogService _statoTurnoDialog;
         private readonly Func<string, IReadOnlyList<VerificheModel>?> _leggiVerifiche;
         private readonly IDisposable? _sottoscrizioneVerifiche;
+        private readonly IDisposable? _sottoscrizioneProfilo;
+
+        /// <summary>
+        /// Profilo utente della barra laterale, per precompilare nome e cognome. Nei test che non se ne
+        /// occupano restituisce il profilo vuoto: nessuna precompilazione.
+        /// </summary>
+        private readonly Func<ProfiloUtente> _profilo;
+
+        private ProfiloUtente _profiloAttuale = ProfiloUtente.Vuoto;
+        /// <summary>
+        /// Il profilo in uso, per il pulsante "Usa il mio profilo" accanto a NOME e COGNOME: la vista lo mostra
+        /// solo se il profilo è impostato.
+        /// </summary>
+        public ProfiloUtente ProfiloAttuale
+        {
+            get => _profiloAttuale;
+            private set => SetProperty(ref _profiloAttuale, value);
+        }
 
         public ObservableCollection<RapportinoTurno> Rapportini { get; }
 
@@ -90,6 +113,9 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         public ICommand AggiornaDaVerificheCommand { get; }
         public ICommand ResetCommand { get; }
 
+        /// <summary>Scrive nome e cognome del profilo nel rapportino a video ("Usa il mio profilo").</summary>
+        public ICommand UsaProfiloCommand { get; }
+
         /// <summary>Costruttore usato dal XAML: collega le implementazioni di produzione.</summary>
         public PassaggioConsegneViewModel()
             : this(new RapportinoPdfExporter(),
@@ -98,13 +124,18 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                    new WpfStatoTurnoDialogService(),
                    VerificheViewModel.GetVerificheForFleetStatic,
                    caricaVerificheAllAvvio: true,
-                   bus: EventBus.Predefinito)
+                   bus: EventBus.Predefinito,
+                   profilo: () => ProfiloUtenteCorrente.Predefinito.Profilo)
         {
         }
 
         /// <param name="bus">
-        /// Da dove sapere che i file VERIFICHE sono cambiati. <see langword="null"/> nei test che non se ne
-        /// occupano: nessuna sottoscrizione.
+        /// Da dove sapere che i file VERIFICHE (o il profilo utente) sono cambiati. <see langword="null"/> nei
+        /// test che non se ne occupano: nessuna sottoscrizione.
+        /// </param>
+        /// <param name="profilo">
+        /// Profilo utente con cui precompilare nome e cognome. <see langword="null"/> = profilo vuoto, nessuna
+        /// precompilazione (il comportamento dei test scritti prima del profilo).
         /// </param>
         internal PassaggioConsegneViewModel(
             IRapportinoPdfExporter pdfExporter,
@@ -113,14 +144,17 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             IStatoTurnoDialogService statoTurnoDialog,
             Func<string, IReadOnlyList<VerificheModel>?> leggiVerifiche,
             bool caricaVerificheAllAvvio,
-            EventBus? bus = null)
+            EventBus? bus = null,
+            Func<ProfiloUtente>? profilo = null)
         {
             _pdfExporter = pdfExporter;
             _mailService = mailService;
             _notifica = notifica;
             _statoTurnoDialog = statoTurnoDialog;
             _leggiVerifiche = leggiVerifiche;
+            _profilo = profilo ?? (() => ProfiloUtente.Vuoto);
             _sottoscrizioneVerifiche = bus?.Sottoscrivi<VerificheAggiornate>(_ => VerificheNuoveDisponibili = true);
+            _sottoscrizioneProfilo = bus?.Sottoscrivi<ProfiloUtenteCambiato>(OnProfiloCambiato);
 
             Rapportini =
             [
@@ -157,6 +191,11 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             RimuoviInterventoNonSvoltoCommand = new RelayCommand(RimuoviInterventoNonSvolto);
             AggiornaDaVerificheCommand = new RelayCommand(async _ => await AggiornaDaVerificheAsync());
             ResetCommand = new RelayCommand(_ => Reset());
+            UsaProfiloCommand = new RelayCommand(_ => Precompila(RapportinoSelezionato, ProfiloAttuale));
+
+            // Nuova sessione dell'applicazione: i tre rapportini partono con nome e cognome del profilo.
+            ProfiloAttuale = _profilo();
+            foreach (var r in Rapportini) Precompila(r, ProfiloAttuale);
 
             if (caricaVerificheAllAvvio)
             {
@@ -319,6 +358,35 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             }
 
             SvuotaRapportino(RapportinoSelezionato);
+
+            // Reset voluto dall'operatore, che ha appena confermato: si riparte dai suoi dati di profilo.
+            Precompila(RapportinoSelezionato, ProfiloAttuale);
+        }
+
+        /// <summary>
+        /// Scrive nome e cognome del profilo nel rapportino. Profilo vuoto: non tocca nulla. Usata all'avvio,
+        /// dopo "Reset scheda" e da "Usa il mio profilo" — <b>mai</b> dopo un invio riuscito: lì il rapportino
+        /// resta vuoto apposta (vedi <see cref="GeneraMailAsync"/>).
+        /// </summary>
+        private static void Precompila(RapportinoTurno r, ProfiloUtente profilo)
+        {
+            if (profilo.IsVuoto) return;
+            r.Nome = profilo.Nome;
+            r.Cognome = profilo.Cognome;
+        }
+
+        /// <summary>
+        /// Il tecnico ha cambiato il profilo dalla barra laterale: nome e cognome seguono, nei tre rapportini,
+        /// solo dove sono vuoti o ancora uguali al profilo precedente. Un nome scritto a mano resta.
+        /// </summary>
+        private void OnProfiloCambiato(ProfiloUtenteCambiato evento)
+        {
+            ProfiloAttuale = evento.Nuovo;
+            foreach (var r in Rapportini)
+            {
+                if (Precompilazione.NuovoValore(r.Nome, evento.Precedente.Nome, evento.Nuovo.Nome) is { } nome) r.Nome = nome;
+                if (Precompilazione.NuovoValore(r.Cognome, evento.Precedente.Cognome, evento.Nuovo.Cognome) is { } cognome) r.Cognome = cognome;
+            }
         }
 
         /// <summary>
@@ -421,6 +489,9 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                 return;
             }
 
+            // Il rapportino resta VUOTO, profilo compreso (§6.1-quadragies-ter di PROJECT_MEMORY.md): su una
+            // sessione lasciata aperta, un secondo "Genera Mail" di un collega non deve ripartire con il nome
+            // di chi ha appena smontato. Per ricompilare basta "Usa il mio profilo".
             SvuotaRapportino(rapportino);
         }
     }

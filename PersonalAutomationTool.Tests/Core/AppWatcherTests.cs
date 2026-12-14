@@ -88,7 +88,7 @@ namespace PersonalAutomationTool.Tests.Core
             Sottoscrivi(() => Interlocked.Increment(ref notifiche));
             AppWatcher.Initialize(_logDump);
 
-            Directory.CreateDirectory(Path.Combine(_logDump, "ETR700 12", "SR1247654 LOG ETR700 117 04.02HR 300526 Todde"));
+            Directory.CreateDirectory(Path.Combine(_logDump, "ETR700 12", "SR1247654 LOG ETR700 117 04.02HR 300526 Verdi"));
 
             Assert.True(await AttendiFinoA(() => notifiche > 0, AttesaMassima));
         }
@@ -106,7 +106,7 @@ namespace PersonalAutomationTool.Tests.Core
             Sottoscrivi(() => Interlocked.Increment(ref notifiche));
             AppWatcher.Initialize(_logDump);
 
-            File.Move(pdf, Path.Combine(madre, "FL SR1247654 E404P 627 IMC AV Milano 300526 Todde.pdf"));
+            File.Move(pdf, Path.Combine(madre, "FL SR1247654 E404P 627 IMC AV Milano 300526 Verdi.pdf"));
 
             Assert.True(await AttendiFinoA(() => notifiche > 0, AttesaMassima));
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Modules.Database;
 using PersonalAutomationTool.Modules.Verifiche;
 
 namespace PersonalAutomationTool.Modules.Home
@@ -338,6 +339,14 @@ namespace PersonalAutomationTool.Modules.Home
             // questo controllo è in sola lettura.
             risultati.Add(CheckDirectory("LOG & DUMP Radice", LogDumpPathManager.Corrente?.CartellaLogDump ?? string.Empty));
             risultati.Add(CheckDirectory("LOG & DUMP in rete", HomeViewModel.GetLogDumpReteBasePath()));
+
+            // Rubrica e destinatari predefiniti arrivano da qui, non dall'eseguibile (§6.1-sexagies-quinquies): un ERRORE
+            // spiega una rubrica vuota su un PC nuovo. CheckFile apre in lettura, e quindi scarica un file "solo online".
+            string? radiceHitachi = HitachiPathResolver.ResolveRoot();
+            risultati.Add(CheckFile("Rubrica condivisa",
+                DatiCondivisiSharePoint.PercorsoAtteso(userProfile, radiceHitachi, DatiCondivisiSharePoint.NomeRubrica)));
+            risultati.Add(CheckFile("Destinatari predefiniti condivisi",
+                DatiCondivisiSharePoint.PercorsoAtteso(userProfile, radiceHitachi, DatiCondivisiSharePoint.NomeDestinatari)));
 
             return risultati;
         }

@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 
 using PersonalAutomationTool.Core;
@@ -12,6 +13,7 @@ using PersonalAutomationTool.Modules.Pdf;
 using PersonalAutomationTool.Modules.Email;
 using PersonalAutomationTool.Modules.Excel;
 using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Modules.Impostazioni;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
 using PersonalAutomationTool.Modules.Sviluppo;
 
@@ -57,12 +59,27 @@ namespace PersonalAutomationTool
                 autentica: () => new PasswordSviluppoDialog { Owner = this }.ShowDialog() == true,
                 creaFinestra: () => new SviluppoWindow(_visteSviluppo));
 
-            // Carica la Home all'avvio
-            NavigateTo<HomeView>();
+            // La cornice (barra laterale, intestazione, barra di stato) mostra dati della HOME — orologio,
+            // cartelle in sospeso, cartella LOG & DUMP — quindi parte dalla stessa istanza della vista in cache.
+            var home = _viste.Ottieni<HomeView>();
+            _shell = new ShellViewModel((HomeViewModel)home.DataContext);
+            DataContext = _shell;
+
+            // All'avvio: gli interventi in corso (la vecchia HOME).
+            ApriInterventi();
+
+            // Ctrl+N da qualunque schermata: l'azione più frequente della giornata.
+            InputBindings.Add(new KeyBinding(new RelayCommand(_ => ApriNuovoIntervento()), Key.N, ModifierKeys.Control));
+
+            // Al ritorno da un dialog (impostazioni di rete) o da un altro programma: lo stato della rete non ha
+            // un watcher, si rilegge qui (un File.Exists nella cartella dati locale).
+            Activated += (_, _) => _shell.AggiornaStatoRete();
 
             IsVisibleChanged += (_, _) => AnnunciaVisibilita();
             StateChanged += (_, _) => AnnunciaVisibilita();
         }
+
+        private readonly ShellViewModel _shell;
 
         private bool? _ultimaVisibilitaAnnunciata;
 
@@ -215,7 +232,11 @@ namespace PersonalAutomationTool
         /// chiamante può chiederle di scorrere fino alle variazioni. Non porta in primo piano la finestra:
         /// per quello c'è <see cref="MostraInPrimoPiano"/>.
         /// </summary>
-        public VerificheView ApriVerifiche() => NavigateTo<VerificheView>();
+        public VerificheView ApriVerifiche()
+        {
+            RbVerifiche.IsChecked = true;
+            return Mostra<VerificheView>(SezioniShell.Verifiche, "Verifiche");
+        }
 
         /// <summary>
         /// Chiusura vera (uscita dall'applicazione): chiude la finestra SVILUPPO, se aperta, e rilascia le
@@ -232,30 +253,109 @@ namespace PersonalAutomationTool
             _sviluppo.Dispose();
             _visteSviluppo.Dispose();
             _viste.Dispose();
+            _shell.Dispose();
 
             base.OnClosed(e);
         }
 
         /// <summary>
-        /// Naviga verso una View, riutilizzando l'istanza già creata se presente in cache.
-        /// Evita la ricreazione inutile delle View e preserva lo stato dell'utente.
+        /// Mostra una vista di primo livello, riutilizzando l'istanza in cache (§2.3, §5.8: ogni vista viene
+        /// costruita una sola volta e conserva il proprio stato), e aggiorna titolo e avvisi della cornice.
+        /// Chi la chiama ha già selezionato la voce giusta della barra laterale. Se la vista è già quella mostrata
+        /// non fa nulla: un clic del mouse arriva due volte, come Checked e come Click (vedi <see cref="Voce_Checked"/>).
         /// </summary>
-        private T NavigateTo<T>() where T : UserControl, new()
+        private T Mostra<T>(string sezione, string titolo, string percorso = "") where T : UserControl, new()
         {
             T view = _viste.Ottieni<T>();
+            if (ReferenceEquals(MainContentControl.Content, view)) return view;
             MainContentControl.Content = view;
+            _shell.ImpostaSezione(sezione, titolo, percorso);
             return view;
         }
 
-        private void Nav_Home(object sender, RoutedEventArgs e) => NavigateTo<HomeView>();
-        private void Nav_Cartelle(object sender, RoutedEventArgs e) => NavigateTo<CartelleView>();
-        private void Nav_Pdf(object sender, RoutedEventArgs e) => NavigateTo<PdfView>();
-        private void Nav_Email(object sender, RoutedEventArgs e) => NavigateTo<EmailView>();
-        private void Nav_Excel(object sender, RoutedEventArgs e) => NavigateTo<ExcelView>();
-        private void Nav_Verifiche(object sender, RoutedEventArgs e) => NavigateTo<VerificheView>();
-        private void Nav_PassaggioConsegne(object sender, RoutedEventArgs e) => NavigateTo<PassaggioConsegneView>();
+        private void ApriInterventi()
+        {
+            RbInterventi.IsChecked = true;
+            Mostra<HomeView>(SezioniShell.Interventi, "Interventi in corso");
+        }
+
+        /// <summary>
+        /// "Nuovo intervento" (pulsante in cima alla barra laterale, Ctrl+N): il vecchio modulo CARTELLE. Non è
+        /// una voce del gruppo, quindi nessuna voce resta evidenziata.
+        /// </summary>
+        private void ApriNuovoIntervento()
+        {
+            foreach (var voce in new[] { RbInterventi, RbPdf, RbEmail, RbExcel, RbVerifiche, RbConsegne, RbImpostazioni })
+                voce.IsChecked = false;
+            Mostra<CartelleView>(SezioniShell.NuovoIntervento, "Nuovo intervento", "Interventi");
+        }
+
+        /// <summary>
+        /// IMPOSTAZIONI lavora sugli stessi oggetti della cornice (profilo, stato della rete) e della HOME
+        /// (cartella LOG &amp; DUMP, verifica percorsi, reset): il contesto è <see cref="ShellViewModel"/>.
+        /// </summary>
+        private void ApriImpostazioni()
+        {
+            RbImpostazioni.IsChecked = true;
+            var vista = Mostra<ImpostazioniView>(SezioniShell.Impostazioni, "Impostazioni");
+            vista.DataContext ??= _shell;
+        }
+
+        // Click: cliccare la voce già attiva deve funzionare lo stesso — per esempio EMAIL, per tornare alla
+        // griglia dei treni da una sotto-vista aperta da TrainViewHelper fuori dalla cache (lì Checked non arriva).
+        private void Nav_NuovoIntervento(object sender, RoutedEventArgs e) => ApriNuovoIntervento();
+        private void Nav_Interventi(object sender, RoutedEventArgs e) => ApriInterventi();
+        private void Nav_Pdf(object sender, RoutedEventArgs e) { RbPdf.IsChecked = true; Mostra<PdfView>(SezioniShell.FilePdf, "File e PDF", "Interventi"); }
+        private void Nav_Email(object sender, RoutedEventArgs e) { RbEmail.IsChecked = true; Mostra<EmailView>(SezioniShell.Email, "Email", "Interventi"); }
+        private void Nav_Excel(object sender, RoutedEventArgs e) { RbExcel.IsChecked = true; Mostra<ExcelView>(SezioniShell.ReportExcel, "Report Excel", "Interventi"); }
+        private void Nav_Verifiche(object sender, RoutedEventArgs e) => ApriVerifiche();
+        private void Nav_PassaggioConsegne(object sender, RoutedEventArgs e) { RbConsegne.IsChecked = true; Mostra<PassaggioConsegneView>(SezioniShell.PassaggioConsegne, "Passaggio consegne"); }
+        private void Nav_Impostazioni(object sender, RoutedEventArgs e) => ApriImpostazioni();
+
+        /// <summary>
+        /// Checked: una voce selezionata senza clic — dagli strumenti di accessibilità (UI Automation) — apre la
+        /// stessa pagina del clic, invece di restare evidenziata sopra la pagina di prima. Con il mouse arrivano sia
+        /// Checked sia Click: il secondo trova la vista già mostrata e <see cref="Mostra{T}"/> non fa nulla.
+        /// </summary>
+        private void Voce_Checked(object sender, RoutedEventArgs e)
+        {
+            if (_shell is null) return; // durante InitializeComponent la cornice non è ancora pronta
+
+            if (sender == RbInterventi) ApriInterventi();
+            else if (sender == RbPdf) Nav_Pdf(sender, e);
+            else if (sender == RbEmail) Nav_Email(sender, e);
+            else if (sender == RbExcel) Nav_Excel(sender, e);
+            else if (sender == RbVerifiche) ApriVerifiche();
+            else if (sender == RbConsegne) Nav_PassaggioConsegne(sender, e);
+            else if (sender == RbImpostazioni) ApriImpostazioni();
+        }
 
         /// <summary>Password, poi finestra dedicata (o quella già aperta, in primo piano): <see cref="ModuloSviluppo"/>.</summary>
         private void Apri_Sviluppo(object sender, RoutedEventArgs e) => _sviluppo.Apri();
+
+        /// <summary>Il pannello del profilo si apre con il cursore già nel campo Nome.</summary>
+        private void PopupProfilo_Opened(object? sender, EventArgs e)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                TxtProfiloNome.Focus();
+                TxtProfiloNome.SelectAll();
+            }, System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        /// <summary>Invio salva, Esc annulla: il profilo si imposta senza toccare il mouse.</summary>
+        private void CampoProfilo_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                _shell.SalvaProfiloCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                _shell.AnnullaProfiloCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
     }
 }

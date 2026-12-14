@@ -23,7 +23,11 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// il pulsante sta in una griglia di molte righe e una conferma senza contesto è un invito a
         /// sbagliare riga.
         /// </param>
-        public CognomeDialog(string? riepilogo = null)
+        /// <param name="cognomePredefinito">
+        /// Cognome del profilo utente (barra laterale), già scritto nella casella e tutto selezionato: Invio
+        /// conferma, e chi archivia per un collega digita sopra senza doverlo cancellare.
+        /// </param>
+        public CognomeDialog(string? riepilogo = null, string? cognomePredefinito = null)
         {
             InitializeComponent();
 
@@ -36,7 +40,16 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 TxtRiepilogo.Text = riepilogo;
             }
 
-            Loaded += (_, _) => TxtCognome.Focus();
+            if (!string.IsNullOrWhiteSpace(cognomePredefinito))
+            {
+                TxtCognome.Text = cognomePredefinito.Trim();
+            }
+
+            Loaded += (_, _) =>
+            {
+                TxtCognome.Focus();
+                TxtCognome.SelectAll();
+            };
         }
 
         private void Conferma_Click(object sender, RoutedEventArgs e) => Conferma();

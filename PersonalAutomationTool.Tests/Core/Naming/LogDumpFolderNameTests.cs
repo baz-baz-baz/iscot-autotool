@@ -32,7 +32,7 @@ namespace PersonalAutomationTool.Tests.Core.Naming
         public void TryParse_ParsesStandardLogFolder()
         {
             bool success = LogDumpFolderName.TryParse(
-                "SR1247654 LOG ETR700 117 04.02HR 300526 Todde",
+                "SR1247654 LOG ETR700 117 04.02HR 300526 Verdi",
                 RealKnownTypes,
                 out var result);
 
@@ -43,7 +43,7 @@ namespace PersonalAutomationTool.Tests.Core.Naming
             Assert.Equal("117", result.Loco);
             Assert.Equal("04.02HR", result.Software);
             Assert.Equal("300526", result.Data);
-            Assert.Equal("Todde", result.Utente);
+            Assert.Equal("Verdi", result.Utente);
         }
 
         [Fact]
@@ -133,7 +133,7 @@ namespace PersonalAutomationTool.Tests.Core.Naming
             // intera, non quelli interni). Questo è un artefatto reale che può comparire su
             // disco, non un caso di laboratorio.
             bool success = LogDumpFolderName.TryParse(
-                "SR1247654 LOG ETR700 117  300526 Todde", // doppio spazio fra "117" e "300526"
+                "SR1247654 LOG ETR700 117  300526 Verdi", // doppio spazio fra "117" e "300526"
                 RealKnownTypes,
                 out var result);
 
@@ -210,7 +210,7 @@ namespace PersonalAutomationTool.Tests.Core.Naming
         public void TryParse_ReturnsFalse_WhenMissingSrPrefix()
         {
             bool success = LogDumpFolderName.TryParse(
-                "1234567 LOG ETR700 117 04.02HR 300526 Todde",
+                "1234567 LOG ETR700 117 04.02HR 300526 Verdi",
                 RealKnownTypes,
                 out var result);
 
@@ -222,7 +222,7 @@ namespace PersonalAutomationTool.Tests.Core.Naming
         public void TryParse_ReturnsFalse_WhenMissingLogOrDumpToken()
         {
             bool success = LogDumpFolderName.TryParse(
-                "SR1234567 ETR700 117 04.02HR 300526 Todde",
+                "SR1234567 ETR700 117 04.02HR 300526 Verdi",
                 RealKnownTypes,
                 out var result);
 
@@ -235,7 +235,7 @@ namespace PersonalAutomationTool.Tests.Core.Naming
             // Fedeltà all'originale: il parser era (ed è rimasto) case-sensitive su "LOG"/"DUMP".
             // Non è stata aggiunta tolleranza al case non richiesta da questo sprint.
             bool success = LogDumpFolderName.TryParse(
-                "SR1234567 log ETR700 117 04.02HR 300526 Todde",
+                "SR1234567 log ETR700 117 04.02HR 300526 Verdi",
                 RealKnownTypes,
                 out var result);
 
@@ -246,7 +246,7 @@ namespace PersonalAutomationTool.Tests.Core.Naming
         public void TryParse_ReturnsFalse_WhenDateIsNotSixDigits()
         {
             bool success = LogDumpFolderName.TryParse(
-                "SR1234567 LOG ETR700 117 04.02HR 30052 Todde", // 5 cifre
+                "SR1234567 LOG ETR700 117 04.02HR 30052 Verdi", // 5 cifre
                 RealKnownTypes,
                 out var result);
 
@@ -292,10 +292,10 @@ namespace PersonalAutomationTool.Tests.Core.Naming
                 Loco = "117",
                 Software = "04.02HR",
                 Data = "300526",
-                Utente = "Todde"
+                Utente = "Verdi"
             };
 
-            Assert.Equal("SR1247654 LOG ETR700 117 04.02HR 300526 Todde", name.Format());
+            Assert.Equal("SR1247654 LOG ETR700 117 04.02HR 300526 Verdi", name.Format());
             Assert.Equal(name.Format(), name.ToString());
         }
 

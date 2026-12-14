@@ -23,6 +23,8 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere).</description></item>
     /// <item><term><see cref="TabulatoRealtimeImcCancellato"/></term>
     /// <description><c>CancellazioneRealtimeImc</c> ("Cancella Realtime" in VERIFICHE) → VERIFICHE (colonna TABULATO svuotata).</description></item>
+    /// <item><term><see cref="VerificaRealtimeOutlookConclusa"/></term>
+    /// <description><c>ScaricatoreRealtimeImc</c> → <c>App</c> (notifica di una nuova versione scaricata da Outlook).</description></item>
     /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>
     /// <description><c>MainWindow</c> → HOME (orologio), VERIFICHE.</description></item>
     /// <item><term><c>Modules.Verifiche.VerificheAggiornate</c></term>
@@ -84,6 +86,14 @@ namespace PersonalAutomationTool.Core.Eventi
     /// Pubblicato da un thread del pool.
     /// </summary>
     public sealed record TabulatoRealtimeImcCancellato;
+
+    /// <summary>
+    /// Conclusa una verifica su Outlook di <c>ScaricatoreRealtimeImc</c> (automatica ogni 30 minuti, o "Aggiorna
+    /// Realtime"), con qualunque esito. Se <see cref="EsitoVerificaRealtimeOutlook.NuovaVersione"/> il nuovo PDF è già
+    /// in LOG &amp; DUMP: la lettura e <see cref="TabulatoRealtimeImcAggiornato"/> arrivano dal monitor, come sempre.
+    /// Pubblicato da un thread del pool.
+    /// </summary>
+    public sealed record VerificaRealtimeOutlookConclusa(EsitoVerificaRealtimeOutlook Esito);
 
     /// <summary>
     /// La finestra principale è diventata visibile all'utente (<paramref name="InVista"/> vero) oppure è

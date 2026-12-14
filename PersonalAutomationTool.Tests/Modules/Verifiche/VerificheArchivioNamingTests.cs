@@ -45,8 +45,8 @@ namespace PersonalAutomationTool.Tests.Modules.Verifiche
         public void ComponiNomeFile_RiproduceINomiDeiFileReali()
         {
             // I tre nomi effettivamente presenti nelle cartelle Hitachi al momento della stesura.
-            Assert.Equal("Verifiche ETR500 240826 14_31 Franzese.xlsx",
-                VerificheArchivioNaming.ComponiNomeFile("Verifiche ETR500", new DateTime(2026, 8, 24, 14, 31, 0), "Franzese"));
+            Assert.Equal("Verifiche ETR500 240826 14_31 Marino.xlsx",
+                VerificheArchivioNaming.ComponiNomeFile("Verifiche ETR500", new DateTime(2026, 8, 24, 14, 31, 0), "Marino"));
             Assert.Equal("Verifiche ETR700 240826 17_30 Ruffini.xlsx",
                 VerificheArchivioNaming.ComponiNomeFile("Verifiche ETR700", new DateTime(2026, 8, 24, 17, 30, 0), "Ruffini"));
             Assert.Equal("Verifiche ETR1000 240826 10_13 Del Prete.xlsx",

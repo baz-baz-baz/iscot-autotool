@@ -41,16 +41,16 @@ namespace PersonalAutomationTool.Tests.Modules.Email
         public void DueTicket_IlSoftwareComparUnaSolaVoltaDopoEntrambeLeLoco()
         {
             // Esattamente il caso dello screenshot del committente.
-            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Bassetto");
-            CreaSottocartella("SR1234567 DUMP E404P 650 04.02HR 300826 Bassetto");
-            CreaSottocartella("SR1234568 LOG E404P 651 04.02HR 300826 Bassetto");
-            CreaSottocartella("SR1234568 DUMP E404P 651 04.02HR 300826 Bassetto");
+            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Rossetti");
+            CreaSottocartella("SR1234567 DUMP E404P 650 04.02HR 300826 Rossetti");
+            CreaSottocartella("SR1234568 LOG E404P 651 04.02HR 300826 Rossetti");
+            CreaSottocartella("SR1234568 DUMP E404P 651 04.02HR 300826 Rossetti");
 
             string subject = EmailService.BuildSubject(
                 "E404P 12", "E404P", "Chiusura Ticket", isNdPrefix: false, logFolders: [], folderPath: _cartella);
 
             Assert.Equal(
-                "CHIUSURA TICKET SR1234567 - SR1234568 E404P 650 - 651 04.02HR IMC AV Milano 300826 Bassetto",
+                "CHIUSURA TICKET SR1234567 - SR1234568 E404P 650 - 651 04.02HR IMC AV Milano 300826 Rossetti",
                 subject);
         }
 
@@ -59,14 +59,14 @@ namespace PersonalAutomationTool.Tests.Modules.Email
         {
             // Comportamento invariato: con un solo ticket il difetto non si manifestava già prima
             // (una sola cartella → un solo "campo loco" combinato, per coincidenza già corretto).
-            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Bassetto");
-            CreaSottocartella("SR1234567 DUMP E404P 650 04.02HR 300826 Bassetto");
+            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Rossetti");
+            CreaSottocartella("SR1234567 DUMP E404P 650 04.02HR 300826 Rossetti");
 
             string subject = EmailService.BuildSubject(
                 "E404P 12", "E404P", "Chiusura Ticket", isNdPrefix: false, logFolders: [], folderPath: _cartella);
 
             Assert.Equal(
-                "CHIUSURA TICKET SR1234567 E404P 650 04.02HR IMC AV Milano 300826 Bassetto",
+                "CHIUSURA TICKET SR1234567 E404P 650 04.02HR IMC AV Milano 300826 Rossetti",
                 subject);
         }
 
@@ -75,14 +75,14 @@ namespace PersonalAutomationTool.Tests.Modules.Email
         {
             // Per I-F/FH la grammatica ha un token in più prima del loco (§5.2): locoStartIndex
             // passa da 3 a 4. Un errore qui romperebbe silenziosamente solo le flotte I-F/FH.
-            CreaSottocartella("SR1234567 LOG ETR1000 I-F 117 04.02HR 300826 Bassetto");
-            CreaSottocartella("SR1234567 DUMP ETR1000 I-F 117 04.02HR 300826 Bassetto");
+            CreaSottocartella("SR1234567 LOG ETR1000 I-F 117 04.02HR 300826 Rossetti");
+            CreaSottocartella("SR1234567 DUMP ETR1000 I-F 117 04.02HR 300826 Rossetti");
 
             string subject = EmailService.BuildSubject(
                 "ETR1000 I-F 12", "ETR1000IF", "Chiusura Ticket", isNdPrefix: false, logFolders: [], folderPath: _cartella);
 
             Assert.Equal(
-                "CHIUSURA TICKET SR1234567 ETR1000IF 117 04.02HR IMC AV Milano 300826 Bassetto",
+                "CHIUSURA TICKET SR1234567 ETR1000IF 117 04.02HR IMC AV Milano 300826 Rossetti",
                 subject);
         }
 
@@ -111,21 +111,21 @@ namespace PersonalAutomationTool.Tests.Modules.Email
         {
             // Stesso difetto, ramo diverso: "Log Dump" su E404P ha un formato di oggetto proprio,
             // ma costruisce locosStr dalla stessa lista — corretta una sola volta per entrambi i rami.
-            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Bassetto");
-            CreaSottocartella("SR1234568 LOG E404P 651 04.02HR 300826 Bassetto");
+            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Rossetti");
+            CreaSottocartella("SR1234568 LOG E404P 651 04.02HR 300826 Rossetti");
 
             string subject = EmailService.BuildSubject(
                 "E404P 12", "E404P", "Log Dump", isNdPrefix: false, logFolders: [], folderPath: _cartella);
 
             Assert.Equal(
-                "SR1234567 - SR1234568 LOG E DUMP in rete E404P 650 - 651 04.02HR IMC AV Milano 300826 Bassetto",
+                "SR1234567 - SR1234568 LOG E DUMP in rete E404P 650 - 651 04.02HR IMC AV Milano 300826 Rossetti",
                 subject);
         }
 
         [Fact]
         public void IsNdPrefix_AggiungeNDInTesta()
         {
-            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Bassetto");
+            CreaSottocartella("SR1234567 LOG E404P 650 04.02HR 300826 Rossetti");
 
             string subject = EmailService.BuildSubject(
                 "E404P 12", "E404P", "Chiusura Ticket", isNdPrefix: true, logFolders: [], folderPath: _cartella);

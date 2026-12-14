@@ -4,12 +4,14 @@ using System.Runtime.InteropServices;
 namespace PersonalAutomationTool.Core
 {
     /// <summary>
-    /// Funzioni Win32 P/Invoke dell'applicazione. Due soli chiamanti, ciascuno con il proprio gruppo:
+    /// Funzioni Win32 P/Invoke dell'applicazione. Tre chiamanti, ciascuno con il proprio gruppo:
     /// <list type="bullet">
     /// <item>la gestione della finestra principale — istanza singola (§6.1-vicies-bis di PROJECT_MEMORY.md)
     /// ed esecuzione in background (§6.1-quadragies-octies): <see cref="SingleInstanceGuard"/> e
     /// <c>MainWindow</c>;</item>
-    /// <item>l'icona nell'area di notifica di Windows, con il suo menu contestuale: <see cref="TrayIcon"/>.</item>
+    /// <item>l'icona nell'area di notifica di Windows, con il suo menu contestuale: <see cref="TrayIcon"/>;</item>
+    /// <item>l'aggancio a un Outlook già aperto, senza mai avviarlo (§6.1-sexagies-ter):
+    /// <see cref="RealtimeImc.SorgenteOutlookRealtimeImc"/>.</item>
     /// </list>
     ///
     /// <para>
@@ -22,7 +24,7 @@ namespace PersonalAutomationTool.Core
     ///
     /// <para>
     /// <b>Compatibilità con la distribuzione stand-alone (§6.1-duodevicies).</b> Tutte le funzioni
-    /// sono in <c>user32.dll</c> e <c>shell32.dll</c>, componenti di sistema presenti su ogni
+    /// sono in <c>user32.dll</c>, <c>shell32.dll</c>, <c>ole32.dll</c> e <c>oleaut32.dll</c>, componenti di sistema presenti su ogni
     /// installazione Windows: non vengono estratte dal bundle <c>PublishSingleFile</c> né toccate da
     /// <c>PublishReadyToRun</c>, e non introducono alcuna dipendenza aggiuntiva da distribuire insieme
     /// all'eseguibile. È anche il motivo per cui l'icona nell'area di notifica non usa
@@ -128,6 +130,24 @@ namespace PersonalAutomationTool.Core
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        // ------------------------------------------------------------------------------------------
+        // COM: un'applicazione già in esecuzione (Outlook), dalla Running Object Table
+        // ------------------------------------------------------------------------------------------
+
+        /// <summary>Esito di <see cref="GetActiveObject"/> quando l'applicazione non è in esecuzione (o non è nella ROT).</summary>
+        internal const int MK_E_UNAVAILABLE = unchecked((int)0x800401E3);
+
+        /// <summary>Il CLSID registrato per un ProgID (es. <c>Outlook.Application</c>). Legge solo il registro: non avvia nulla.</summary>
+        [DllImport("ole32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        internal static extern int CLSIDFromProgID(string lpszProgID, out Guid pclsid);
+
+        /// <summary>
+        /// L'istanza già in esecuzione di una classe COM, se c'è. A differenza di <c>Activator.CreateInstance</c>
+        /// non avvia mai il programma. È il <c>Marshal.GetActiveObject</c> del .NET Framework, che .NET non ha più.
+        /// </summary>
+        [DllImport("oleaut32.dll", ExactSpelling = true)]
+        internal static extern int GetActiveObject(ref Guid rclsid, IntPtr pvReserved, [MarshalAs(UnmanagedType.IUnknown)] out object? ppunk);
 
         // ------------------------------------------------------------------------------------------
         // Messaggio "TaskbarCreated": la shell è (ri)partita e ha perso tutte le icone di notifica

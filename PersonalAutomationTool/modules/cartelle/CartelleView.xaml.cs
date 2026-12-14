@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Profilo;
 
 namespace PersonalAutomationTool.Modules.Cartelle
 {
@@ -18,12 +19,25 @@ namespace PersonalAutomationTool.Modules.Cartelle
         /// </summary>
         private readonly IDisposable _sottoscrizioneFlotte;
 
+        /// <summary>Per la vita della vista: "Utente" segue il profilo della barra laterale finché non lo si modifica a mano.</summary>
+        private readonly IDisposable _sottoscrizioneProfilo;
+
         /// <summary>Solo mentre la scheda è a video: LOG &amp; DUMP serve solo all'anteprima.</summary>
         private IDisposable? _sottoscrizioneLogDump;
 
         public CartelleView()
         {
             InitializeComponent();
+
+            // "Utente" precompilato con il cognome del profilo (barra laterale), sempre modificabile: capita di
+            // creare le cartelle per un collega. Prima del Loaded Input_Changed non fa nulla, quindi qui è innocuo.
+            TxtUtente.Text = ProfiloUtenteCorrente.Predefinito.Profilo.Utente;
+            _sottoscrizioneProfilo = EventBus.Predefinito.Sottoscrivi<ProfiloUtenteCambiato>(evento =>
+            {
+                if (Precompilazione.NuovoValore(TxtUtente.Text, evento.Precedente.Utente, evento.Nuovo.Utente) is { } nuovo)
+                    TxtUtente.Text = nuovo;
+            });
+
             _ = InitializeDatabaseAsync();
 
             _debounceTimer = new System.Windows.Threading.DispatcherTimer
@@ -52,6 +66,7 @@ namespace PersonalAutomationTool.Modules.Cartelle
         public void Dispose()
         {
             _sottoscrizioneFlotte.Dispose();
+            _sottoscrizioneProfilo.Dispose();
             _sottoscrizioneLogDump?.Dispose();
             _debounceTimer.Stop();
         }
@@ -230,7 +245,8 @@ namespace PersonalAutomationTool.Modules.Cartelle
 
         private void BtnPulisci_Click(object sender, RoutedEventArgs e)
         {
-            TxtUtente.Text = string.Empty;
+            // "Utente" torna al valore standard, il cognome del profilo, non al campo vuoto.
+            TxtUtente.Text = ProfiloUtenteCorrente.Predefinito.Profilo.Utente;
             TxtTicket1.Text = string.Empty;
             TxtTicket2.Text = string.Empty;
             TxtLoco1.Text = string.Empty;

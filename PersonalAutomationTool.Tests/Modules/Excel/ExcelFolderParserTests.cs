@@ -26,10 +26,10 @@ namespace PersonalAutomationTool.Tests.Modules.Excel
         private static readonly string[] RealKnownTypes = ["ETR1000 I-F", "ETR1001FH", "ETR1000", "ETR700", "E404P"];
 
         // I quattro nomi reali forniti dal committente in apertura dello Sprint 3.
-        private const string RealLogEtr1000 = "SR1234567 LOG ETR1000 119 02.02CR3 230826 Carlomagno";
-        private const string RealDumpEtr1000 = "SR1234568 DUMP ETR1000 119 02.02CR3HR 230826 Carlomagno";
-        private const string RealLogEtr1000If = "SR1234567 LOG ETR1000IF 128 BISTANDARD 230826 Carlomagno";
-        private const string RealDumpEtr1000If = "SR1234567 DUMP ETR1000IF 128 BISTANDARD 230826 Carlomagno";
+        private const string RealLogEtr1000 = "SR1234567 LOG ETR1000 119 02.02CR3 230826 Ferraro";
+        private const string RealDumpEtr1000 = "SR1234568 DUMP ETR1000 119 02.02CR3HR 230826 Ferraro";
+        private const string RealLogEtr1000If = "SR1234567 LOG ETR1000IF 128 BISTANDARD 230826 Ferraro";
+        private const string RealDumpEtr1000If = "SR1234567 DUMP ETR1000IF 128 BISTANDARD 230826 Ferraro";
 
         [Theory]
         [InlineData(RealLogEtr1000, "1234567", "119")]
@@ -70,7 +70,7 @@ namespace PersonalAutomationTool.Tests.Modules.Excel
             Assert.Equal("119", parsed!.Loco);
             Assert.Equal("02.02CR3", parsed.Software);
             Assert.Equal("230826", parsed.Data);
-            Assert.Equal("Carlomagno", parsed.Utente);
+            Assert.Equal("Ferraro", parsed.Utente);
         }
 
         [Fact]
@@ -150,7 +150,7 @@ namespace PersonalAutomationTool.Tests.Modules.Excel
             var regex = ExcelFolderParser.BuildLocoRegex("ETR700", minDigits: 3);
 
             Assert.NotNull(regex);
-            var match = regex!.Match("SR1247654 LOG ETR700 117 04.02HR 300526 Todde");
+            var match = regex!.Match("SR1247654 LOG ETR700 117 04.02HR 300526 Verdi");
             Assert.True(match.Success);
             Assert.Equal("117", match.Groups[1].Value);
         }
@@ -171,14 +171,14 @@ namespace PersonalAutomationTool.Tests.Modules.Excel
             // LogDumpFolderName accetta un ticket \S+, l'estrazione originale solo cifre: la guardia
             // evita di introdurre valori che prima venivano scartati.
             Assert.Null(ExcelFolderParser.TryExtractTicketAndLoco(
-                "SR12AB45 LOG ETR1000 119 02.02CR3 230826 Carlomagno", RealKnownTypes));
+                "SR12AB45 LOG ETR1000 119 02.02CR3 230826 Ferraro", RealKnownTypes));
         }
 
         [Fact]
         public void TryExtractTicketAndLoco_LocoNonNumerica_RestituisceNullPerNonCambiareComportamento()
         {
             Assert.Null(ExcelFolderParser.TryExtractTicketAndLoco(
-                "SR1234567 LOG ETR1000 XYZ 02.02CR3 230826 Carlomagno", RealKnownTypes));
+                "SR1234567 LOG ETR1000 XYZ 02.02CR3 230826 Ferraro", RealKnownTypes));
         }
 
         [Fact]
@@ -207,8 +207,8 @@ namespace PersonalAutomationTool.Tests.Modules.Excel
         // test vanno aggiornati con quello.
         // ---------------------------------------------------------------------------------------
 
-        private const string FhLogEtr1001Fh = "SR1234570 LOG ETR1001FH 103 02.02CR3 230826 Carlomagno";
-        private const string FhLog1000Fh = "SR1234571 LOG 1000FH 803 02.02CR3 230826 Carlomagno";
+        private const string FhLogEtr1001Fh = "SR1234570 LOG ETR1001FH 103 02.02CR3 230826 Ferraro";
+        private const string FhLog1000Fh = "SR1234571 LOG 1000FH 803 02.02CR3 230826 Ferraro";
 
         [Theory]
         [InlineData(FhLogEtr1001Fh, "ETR1001FH", "103")]

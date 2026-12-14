@@ -16,7 +16,7 @@ namespace PersonalAutomationTool.Core.Naming
     /// Rappresenta il nome di una SOTTOCARTELLA sotto una cartella madre di "LOG &amp; DUMP", nel
     /// formato scritto da <c>CartelleView.BtnCrea_Click</c>:
     /// <c>SR{ticket} {LOG|DUMP} {tipo} {loco} {software} {ddMMyy} {utente}</c>
-    /// (es. <c>"SR1247654 LOG ETR700 117 04.02HR 300526 Todde"</c>).
+    /// (es. <c>"SR1247654 LOG ETR700 117 04.02HR 300526 Verdi"</c>).
     /// <para>
     /// Questo tipo copre SOLO questo formato. Non copre il nome della "cartella madre"
     /// (<c>{tipo} {treno}</c>, senza ticket né data — vedi <c>HomeViewModel</c>,
