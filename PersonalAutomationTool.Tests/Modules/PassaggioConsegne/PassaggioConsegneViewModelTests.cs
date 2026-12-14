@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Profilo;
+using PersonalAutomationTool.Core.RealtimeImc;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
 using PersonalAutomationTool.Modules.Verifiche;
 using Xunit;
+using T = PersonalAutomationTool.Tests.Core.RealtimeImc.PresenzaTrenoTests;
 
 namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
 {
@@ -608,20 +611,165 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             Assert.Equal("Verdi", vm.ProfiloAttuale.Cognome);
         }
 
+        // ------------------------------------------------------------------
+        // Realtime (§6.1-septuagies): attività previste in "Genera Mail", orari nella tabella movimenti
+        // ------------------------------------------------------------------
+
+        private static readonly DateTime OggiAlleDieci = RealtimePassaggioConsegneTests.OggiAlleDieci;
+
+        /// <summary>Verifiche ETR700: il 31 con due, il 13 con una.</summary>
+        private static IReadOnlyList<VerificheModel>? VerificheEtr700(string flotta) => flotta == "700"
+            ?
+            [
+                new() { Treno = "31", Loco = "2031", Avaria = "Sostituzione filtro", FleetIdentifier = "700" },
+                new() { Treno = "31", Loco = "2031", Avaria = "Controllo pantografo", FleetIdentifier = "700" },
+                new() { Treno = "13", Loco = "2013", Avaria = "Perdita aria", FleetIdentifier = "700" },
+            ]
+            : [];
+
+        /// <summary>Il 31 deve entrare alle 18:40, il 13 è entrato alle 08:05.</summary>
+        private static TabulatoRealtimeImc TabulatoConIl31InArrivo() => T.Tabulato(
+            T.Ingresso("700-031", "18:40", binario: "FAP 7"),
+            T.Ingresso("700-013", "08:00", "08:05"));
+
+        [Fact]
+        public async Task GeneraMail_TreniConVerificheInArrivo_ProposteNelDialogEScritteNellaMail()
+        {
+            var dialog = new StatoTurnoDialogServiceFinto { Risposta = StatoTurno.AttivitaPreviste };
+            var posta = new MailServiceFinto();
+            var vm = CreaViewModel(mailService: posta, statoTurnoDialog: dialog,
+                leggiVerifiche: VerificheEtr700, tabulato: TabulatoConIl31InArrivo);
+            vm.RapportinoSelezionato = vm.Rapportini[1]; // ETR 700
+
+            await vm.GeneraMailAsync();
+
+            var treno = Assert.Single(dialog.UltimoSuggerimento!.Treni);
+            Assert.Equal("ETR700 31", treno.Treno);
+            Assert.Equal(2, treno.Verifiche.Count);
+            Assert.Same(dialog.UltimoSuggerimento, posta.UltimePreviste);
+            Assert.Equal(StatoTurno.AttivitaPreviste, posta.UltimoStato);
+            Assert.False(vm.IsBusy);
+        }
+
+        [Fact]
+        public async Task GeneraMail_SceltoNessunaAttivita_NienteElencoNellaMail()
+        {
+            var dialog = new StatoTurnoDialogServiceFinto { Risposta = StatoTurno.NessunaAttivita };
+            var posta = new MailServiceFinto();
+            var vm = CreaViewModel(mailService: posta, statoTurnoDialog: dialog,
+                leggiVerifiche: VerificheEtr700, tabulato: TabulatoConIl31InArrivo);
+            vm.RapportinoSelezionato = vm.Rapportini[1];
+
+            await vm.GeneraMailAsync();
+
+            Assert.NotNull(dialog.UltimoSuggerimento);
+            Assert.Null(posta.UltimePreviste);
+        }
+
+        [Fact]
+        public async Task GeneraMail_AltraFlotta_NessunSuggerimento()
+        {
+            var dialog = new StatoTurnoDialogServiceFinto();
+            var vm = CreaViewModel(statoTurnoDialog: dialog, leggiVerifiche: VerificheEtr700, tabulato: TabulatoConIl31InArrivo);
+            // Scheda ETR 500: le sue verifiche (nessuna) non hanno treni in arrivo.
+
+            await vm.GeneraMailAsync();
+
+            Assert.Equal(1, dialog.Chiamate);
+            Assert.Null(dialog.UltimoSuggerimento);
+        }
+
+        [Fact]
+        public async Task GeneraMail_TabulatoNonDiOggiOAssente_ComePrima_SenzaLeggereLeVerifiche()
+        {
+            int letture = 0;
+            var ieri = RealtimePassaggioConsegneTests.TabulatoDel(OggiAlleDieci.AddDays(-1), T.Ingresso("700-031", "18:40"));
+            foreach (var tabulato in new Func<TabulatoRealtimeImc?>[] { () => ieri, () => null })
+            {
+                var dialog = new StatoTurnoDialogServiceFinto();
+                var vm = CreaViewModel(statoTurnoDialog: dialog, tabulato: tabulato,
+                    leggiVerifiche: f => { letture++; return VerificheEtr700(f); });
+                vm.RapportinoSelezionato = vm.Rapportini[1];
+
+                await vm.GeneraMailAsync();
+
+                Assert.Equal(1, dialog.Chiamate);
+                Assert.Null(dialog.UltimoSuggerimento);
+            }
+            Assert.Equal(0, letture);
+        }
+
+        [Fact]
+        public async Task GeneraMail_LetturaVerificheFallita_MailComunque()
+        {
+            var dialog = new StatoTurnoDialogServiceFinto();
+            var posta = new MailServiceFinto();
+            var vm = CreaViewModel(mailService: posta, statoTurnoDialog: dialog, tabulato: TabulatoConIl31InArrivo,
+                leggiVerifiche: _ => throw new System.IO.IOException("OneDrive non risponde"));
+            vm.RapportinoSelezionato = vm.Rapportini[1];
+
+            await vm.GeneraMailAsync();
+
+            Assert.Null(dialog.UltimoSuggerimento);
+            Assert.Equal(1, posta.Chiamate);
+        }
+
+        [Fact]
+        public async Task Movimenti_CaricatiDaVerifiche_PrendonoGliOrariDelRealtime_EPoiOgniNuovoTabulato()
+        {
+            var bus = new EventBus(azione => azione());
+            var tabulato = TabulatoConIl31InArrivo();
+            using var vm = CreaViewModel(leggiVerifiche: VerificheEtr700, tabulato: () => tabulato, bus: bus);
+
+            vm.AggiornaDaVerificheCommand.Execute(null);
+            var etr700 = vm.Rapportini[1];
+            await AttendiFinoA(() => etr700.Movimenti.Any(m => m.Treno == "13"));
+
+            var il13 = etr700.Movimenti.Single(m => m.Treno == "13");
+            var il31 = etr700.Movimenti.Single(m => m.Treno == "31");
+            Assert.Equal(("14/03/2026", "08:05"), (il13.DataIngresso, il13.OraIngresso));
+            Assert.Equal("No", il31.OraIngresso);
+
+            // Il 31 entra: il nuovo tabulato aggiorna la tabella da solo.
+            bus.Pubblica(new TabulatoRealtimeImcAggiornato(T.Tabulato(
+                T.Ingresso("700-031", "18:40", "18:52", binario: "FAP 7"),
+                T.Ingresso("700-013", "08:00", "08:05"))));
+
+            Assert.Equal(("14/03/2026", "18:52"), (il31.DataIngresso, il31.OraIngresso));
+        }
+
+        [Fact]
+        public void Dispose_RilasciaAncheLaSottoscrizioneAlTabulato()
+        {
+            var bus = new EventBus(azione => azione());
+            var vm = CreaViewModel(bus: bus);
+            vm.Rapportini[1].Movimenti[0].PopolaDaVerifiche("31", "2031");
+
+            vm.Dispose();
+            bus.Pubblica(new TabulatoRealtimeImcAggiornato(T.Tabulato(T.Ingresso("700-031", "08:42", "08:58"))));
+
+            Assert.Equal("No", vm.Rapportini[1].Movimenti[0].OraIngresso);
+        }
+
         private static PassaggioConsegneViewModel CreaViewModel(
             IRapportinoPdfExporter? pdfExporter = null,
             IRapportinoMailService? mailService = null,
             INotificaUtente? notifica = null,
             IStatoTurnoDialogService? statoTurnoDialog = null,
             Func<string, IReadOnlyList<VerificheModel>?>? leggiVerifiche = null,
-            Func<ProfiloUtente>? profilo = null) =>
+            Func<ProfiloUtente>? profilo = null,
+            Func<TabulatoRealtimeImc?>? tabulato = null,
+            EventBus? bus = null) =>
             new(pdfExporter ?? new PdfExporterFinto(),
                 mailService ?? new MailServiceFinto(),
                 notifica ?? new NotificaFinta(),
                 statoTurnoDialog ?? new StatoTurnoDialogServiceFinto(),
                 leggiVerifiche ?? (_ => null),
                 caricaVerificheAllAvvio: false,
-                profilo: profilo);
+                bus: bus,
+                profilo: profilo,
+                tabulato: tabulato,
+                adesso: () => OggiAlleDieci);
 
         private sealed class PdfExporterFinto : IRapportinoPdfExporter
         {
@@ -646,9 +794,12 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             public string? UltimaChiaveDestinatari { get; private set; }
             public string? UltimoOggetto { get; private set; }
             public StatoTurno? UltimoStato { get; private set; }
+            public AttivitaPrevisteRealtime? UltimePreviste { get; private set; }
 
-            public void ApriBozza(RapportinoSnapshot rapportino, string percorsoPdf, string destinatariKey, string oggetto, StatoTurno stato)
+            public void ApriBozza(RapportinoSnapshot rapportino, string percorsoPdf, string destinatariKey, string oggetto, StatoTurno stato,
+                AttivitaPrevisteRealtime? previste = null)
             {
+                UltimePreviste = previste;
                 Chiamate++;
                 UltimoSnapshot = rapportino;
                 UltimoPercorsoPdf = percorsoPdf;
@@ -664,10 +815,12 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             /// <summary>Risposta simulata; <c>null</c> riproduce "Annulla" o la chiusura del dialog.</summary>
             public StatoTurno? Risposta { get; init; } = StatoTurno.NessunaAttivita;
             public int Chiamate { get; private set; }
+            public AttivitaPrevisteRealtime? UltimoSuggerimento { get; private set; }
 
-            public StatoTurno? ChiediStato()
+            public StatoTurno? ChiediStato(AttivitaPrevisteRealtime? suggerimento = null)
             {
                 Chiamate++;
+                UltimoSuggerimento = suggerimento;
                 return Risposta;
             }
         }

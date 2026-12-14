@@ -96,6 +96,52 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             Assert.Contains($"color: {coloreAtteso};", html);
         }
 
+        /// <summary>Il 31 in arrivo con due verifiche, una con caratteri da neutralizzare; il 13 senza loco.</summary>
+        private static readonly AttivitaPrevisteRealtime Previste = new(new DateTime(2026, 8, 24, 8, 47, 0),
+        [
+            new TrenoConVerificheInArrivo("ETR700 31", new TimeOnly(18, 40), "FAP 7", null,
+                [new VerificaPrevista("2031", "Filtro <aria> & tubo"), new VerificaPrevista("2031", "Pantografo")]),
+            new TrenoConVerificheInArrivo("ETR700 13", null, null, null, [new VerificaPrevista("", "Perdita aria")]),
+        ]);
+
+        [Theory]
+        [InlineData(StatoTurno.AttivitaPreviste)]
+        [InlineData(StatoTurno.AttivitaImminentiOInCorso)]
+        public void BuildHtmlBody_ConAttivitaPreviste_TreniEVerificheNelCorpo_PoiSpazioPerScrivere(StatoTurno stato)
+        {
+            string html = OutlookRapportinoMailService.BuildHtmlBody("ETR700", stato, Mattina, Previste);
+            string testo = System.Net.WebUtility.HtmlDecode(html); // "·" arriva come entità HTML
+
+            Assert.Contains("Treni con verifiche in arrivo, secondo il Realtime del 24/08 alle 08:47:", testo);
+            Assert.Contains("<b>ETR700 31 · previsto 18:40 · BIN FAP 7</b>", testo);
+            Assert.Contains("&#8226; loco 2031: Filtro &lt;aria&gt; &amp; tubo", html);
+            Assert.Contains("&#8226; loco 2031: Pantografo", html);
+            Assert.Contains("<b>ETR700 13</b>", html);
+            Assert.Contains("&#8226; Perdita aria", html);
+            Assert.True(testo.IndexOf("ETR700 31 ·", StringComparison.Ordinal) < testo.IndexOf("<b>ETR700 13</b>", StringComparison.Ordinal));
+            Assert.True(html.IndexOf("Perdita aria", StringComparison.Ordinal) < html.IndexOf("<br/><br/>", StringComparison.Ordinal));
+            Assert.Contains("Saluti", html);
+        }
+
+        [Fact]
+        public void BuildHtmlBody_NessunaAttivita_IgnoraLeAttivitaPreviste()
+        {
+            string html = OutlookRapportinoMailService.BuildHtmlBody("ETR700", StatoTurno.NessunaAttivita, Mattina, Previste);
+
+            Assert.Contains("Nessuna attività in sospeso.", html);
+            Assert.DoesNotContain("ETR700 31", html);
+        }
+
+        [Fact]
+        public void BuildHtmlBody_SenzaAttivitaPreviste_IdenticoAPrima()
+        {
+            Assert.Equal(
+                OutlookRapportinoMailService.BuildHtmlBody("ETR700", StatoTurno.AttivitaPreviste, Mattina),
+                OutlookRapportinoMailService.BuildHtmlBody("ETR700", StatoTurno.AttivitaPreviste, Mattina,
+                    new AttivitaPrevisteRealtime(Mattina, [])));
+            Assert.Equal(string.Empty, OutlookRapportinoMailService.HtmlAttivitaPreviste(null));
+        }
+
         [Fact]
         public void BuildHtmlBody_NessunaAttivita_MostraLaDicituraFissa()
         {

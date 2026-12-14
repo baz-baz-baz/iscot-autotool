@@ -7178,6 +7178,73 @@ sul suo PID.
 - un gruppo M365 imparato dalle finestre di Outlook nel pacchetto definitivo: su questo PC le mail arrivano già in
   «Real Time».
 
+### 6.1-septuagies Sprint 57 — Passaggio consegne dal Realtime: orari reali e attività previste ⭐⭐
+
+**Richiesta.** "Con i dati estrapolati dal realtime, incrocia i dati e aggiornali seguendo le indicazioni delle colonne,
+e se ci sono treni in prospettiva di entrata di verifica, metti automaticamente nel passaggio di consegna il flag Ci sono
+attività previste e inserisci tutte le verifiche in previsione con i treni nel realtime". Scelte dell'utente:
+- pop-up dello stato del turno **con il flag già scelto**, non saltato: resta possibile scegliere un altro stato;
+- verifiche previste **nel corpo della mail**, non nel PDF.
+
+**1. Tabella "Attività richieste da ingegneria HR STS": colonne dagli orari reali.** `RealtimePassaggioConsegne.AggiornaMovimenti`:
+per ogni treno della tabella (dalle VERIFICHE, riconosciuto con `MaterialeRotabile.DaVerifica`):
+- DATA INGRESSO e ORA INGRESSO vengono dall'ultimo ingresso con IN REAL;
+- DATA USCITA e ORA USCITA vengono dall'ultima uscita con OUT REAL.
+
+Regole:
+- data `dd/MM/yyyy` della giornata del tabulato (da `PresenzaTreno.OraInizioGiornata`, le 03:00): un orario dopo la
+  mezzanotte vale il giorno dopo;
+- senza orario reale (anche una riga grigia senza orario) la cella resta com'è, cioè "No";
+- **mai sovrascritto il lavoro a mano.** `MovimentoTrenoRow` ricorda l'ultimo valore scritto dal Realtime per ogni cella. Una
+  cella si aggiorna solo se è "No", è vuota o contiene ancora quel valore: un orario corretto dal Realtime si aggiorna,
+  uno scritto dal tecnico resta. `PopolaDaVerifiche` e `Svuota` azzerano la memoria.
+- **Quando:** dopo ogni caricamento da VERIFICHE e a ogni `TabulatoRealtimeImcAggiornato` (bus, thread UI), su tutti e
+  tre i rapportini. È automatico, a differenza di "Aggiorna da VERIFICHE", proprio perché non sovrascrive nulla.
+
+**2. "Genera Mail": attività previste.** `RealtimePassaggioConsegne.VerifichePreviste(flotta, verifiche, tabulato, adesso)`
+trova i treni delle verifiche aperte della flotta che il tabulato dà `StatoPresenza.InArrivo`, ognuno con tutte le sue verifiche
+(loco + avaria).
+- Il treno ha IN PREV, BIN e VIS del prossimo ingresso aperto; il nome è "ETR1000 I-F" se lo dice il colore.
+- I treni sono in ordine di orario previsto, dopo la mezzanotte in fondo.
+- Si usa solo un tabulato **della giornata in corso** (`DiOggi`, con la stessa soglia delle 03:00). Senza tabulato di oggi le
+  verifiche non vengono nemmeno lette.
+- Le verifiche si rileggono al momento (`Task.Run`, overlay "Confronto delle verifiche con il Realtime…"). Un errore
+  diventa un'anomalia in `crash.log`: la mail si genera comunque, come prima.
+- `StatoTurnoDialog(suggerimento)`: riquadro ambra con titolo ("Realtime del 14/12 alle 16:18: 2 treni con verifiche in
+  arrivo") e una riga per treno. "Ci sono attività previste ✓ suggerito dal Realtime" è predefinito (`IsDefault`), ha il
+  fuoco e un bordo da 2 px: basta Invio. Niente ombre né animazioni.
+- `OutlookRapportinoMailService.BuildHtmlBody(…, previste)`: con stato diverso da "Nessuna attività" scrive l'elenco
+  (titolo, poi per treno una riga in grassetto e le verifiche rientrate con "•") prima delle due righe vuote per la
+  scrittura a mano. Sono paragrafi, non elenchi HTML, che Outlook disegna in modo diverso da versione a versione; il
+  testo è neutralizzato. Con "Nessuna attività" niente elenco.
+- Interfacce: `IStatoTurnoDialogService.ChiediStato(AttivitaPrevisteRealtime?)` e `IRapportinoMailService.ApriBozza(…,
+  AttivitaPrevisteRealtime?)`. Nuovi record: `VerificaPrevista`, `TrenoConVerificheInArrivo`, `AttivitaPrevisteRealtime`.
+
+**Test: 1348/1348** (+29).
+- `RealtimePassaggioConsegneTests`:
+  - colonne giuste per ingresso e uscita; dopo la mezzanotte; più ingressi;
+  - riga grigia senza orario; cella a mano mai toccata; correzione del Realtime; tabulato senza il treno;
+  - ricarica da VERIFICHE;
+  - solo treni in arrivo con tutte le verifiche; uscito la mattina e atteso la sera; ordine; I-F;
+  - treno non riconosciuto o riga rimossa; tabulato di ieri; dopo la mezzanotte; testi.
+- `PassaggioConsegneEmailServiceTests`: elenco nel corpo (anche con stato rosso), neutralizzazione, niente elenco con
+  "Nessuna attività", corpo identico a prima senza treni.
+- `PassaggioConsegneViewModelTests`:
+  - suggerimento al dialog e alla mail; "Nessuna attività" scelto; altra flotta;
+  - tabulato di ieri o assente senza leggere le verifiche; lettura fallita;
+  - movimenti aggiornati al caricamento e a ogni nuovo tabulato; Dispose.
+
+**Prova con i dati veri** (14/12/2026), in sola lettura con un test temporaneo poi cancellato: il tabulato delle 16:18 in
+LOG & DUMP (50 righe) e le verifiche vere.
+- ETR 500: 2 treni con verifiche in arrivo (19:21 BIN FAP 1; 23:31), una verifica ciascuno. Uscita delle 07:39 nelle
+  colonne di un altro treno.
+- ETR 700: un ingresso alle 11:05 e un'uscita alle 06:42 nelle colonne; nessun treno in arrivo.
+- ETR 1000: nessun movimento.
+- Corpo della mail generato e letto; pop-up disegnato in un'immagine: riquadro, righe e pulsante suggerito come previsto.
+
+⚠️ Non provato nell'app vera: "Genera Mail" fino alla bozza in Outlook, per non aprire bozze nell'Outlook dell'utente.
+Coperto dai test con i servizi finti.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit

@@ -20,7 +20,7 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <item><term><see cref="ConfigurazioneModificata"/></term>
     /// <description><c>MonitorConfigurazione</c> → DESTINATARI MAIL, VERIFICHE.</description></item>
     /// <item><term><see cref="TabulatoRealtimeImcAggiornato"/></term>
-    /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere), PANORAMICA.</description></item>
+    /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere), PANORAMICA, PASSAGGIO CONSEGNE (orari reali nella tabella movimenti).</description></item>
     /// <item><term><see cref="VerificaRealtimeOutlookConclusa"/></term>
     /// <description><c>ScaricatoreRealtimeImc</c> → <c>App</c> (notifica di una nuova versione scaricata da Outlook), PANORAMICA (attività recenti).</description></item>
     /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>

@@ -7,6 +7,7 @@ using System.Windows.Input;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Profilo;
+using PersonalAutomationTool.Core.RealtimeImc;
 using PersonalAutomationTool.Modules.Verifiche;
 
 namespace PersonalAutomationTool.Modules.PassaggioConsegne
@@ -38,6 +39,7 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         {
             _sottoscrizioneVerifiche?.Dispose();
             _sottoscrizioneProfilo?.Dispose();
+            _sottoscrizioneTabulato?.Dispose();
         }
 
         private readonly IRapportinoPdfExporter _pdfExporter;
@@ -47,6 +49,16 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         private readonly Func<string, IReadOnlyList<VerificheModel>?> _leggiVerifiche;
         private readonly IDisposable? _sottoscrizioneVerifiche;
         private readonly IDisposable? _sottoscrizioneProfilo;
+        private readonly IDisposable? _sottoscrizioneTabulato;
+
+        /// <summary>
+        /// L'ultimo tabulato REALTIME IMC letto (§6.1-septuagies): orari reali nella tabella movimenti e treni con
+        /// verifiche in arrivo per "Genera Mail". Nei test che non se ne occupano: nessun tabulato.
+        /// </summary>
+        private readonly Func<TabulatoRealtimeImc?> _tabulato;
+
+        /// <summary>L'ora attuale, per sapere se il tabulato è di oggi. Sostituibile nei test.</summary>
+        private readonly Func<DateTime> _adesso;
 
         /// <summary>
         /// Profilo utente della barra laterale, per precompilare nome e cognome. Nei test che non se ne
@@ -125,7 +137,8 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                    VerificheViewModel.GetVerificheForFleetStatic,
                    caricaVerificheAllAvvio: true,
                    bus: EventBus.Predefinito,
-                   profilo: () => ProfiloUtenteCorrente.Predefinito.Profilo)
+                   profilo: () => ProfiloUtenteCorrente.Predefinito.Profilo,
+                   tabulato: () => StatoRealtimeImc.Predefinito.Ultimo)
         {
         }
 
@@ -137,6 +150,11 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         /// Profilo utente con cui precompilare nome e cognome. <see langword="null"/> = profilo vuoto, nessuna
         /// precompilazione (il comportamento dei test scritti prima del profilo).
         /// </param>
+        /// <param name="tabulato">
+        /// Il tabulato REALTIME IMC attuale. <see langword="null"/> = nessun tabulato: tabella movimenti e "Genera Mail"
+        /// come prima del §6.1-septuagies. Con un <paramref name="bus"/>, ogni nuovo tabulato aggiorna la tabella movimenti.
+        /// </param>
+        /// <param name="adesso">L'ora attuale; <see langword="null"/> = <see cref="DateTime.Now"/>.</param>
         internal PassaggioConsegneViewModel(
             IRapportinoPdfExporter pdfExporter,
             IRapportinoMailService mailService,
@@ -145,7 +163,9 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             Func<string, IReadOnlyList<VerificheModel>?> leggiVerifiche,
             bool caricaVerificheAllAvvio,
             EventBus? bus = null,
-            Func<ProfiloUtente>? profilo = null)
+            Func<ProfiloUtente>? profilo = null,
+            Func<TabulatoRealtimeImc?>? tabulato = null,
+            Func<DateTime>? adesso = null)
         {
             _pdfExporter = pdfExporter;
             _mailService = mailService;
@@ -153,8 +173,11 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             _statoTurnoDialog = statoTurnoDialog;
             _leggiVerifiche = leggiVerifiche;
             _profilo = profilo ?? (() => ProfiloUtente.Vuoto);
+            _tabulato = tabulato ?? (() => null);
+            _adesso = adesso ?? (() => DateTime.Now);
             _sottoscrizioneVerifiche = bus?.Sottoscrivi<VerificheAggiornate>(_ => VerificheNuoveDisponibili = true);
             _sottoscrizioneProfilo = bus?.Sottoscrivi<ProfiloUtenteCambiato>(OnProfiloCambiato);
+            _sottoscrizioneTabulato = bus?.Sottoscrivi<TabulatoRealtimeImcAggiornato>(evento => AggiornaMovimentiDaRealtime(evento.Tabulato));
 
             Rapportini =
             [
@@ -227,7 +250,7 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             bool procedi = _notifica.Conferma(
                 "I dati di TRENO e LOCO verranno ricaricati dai file VERIFICHE.\n\n" +
                 "Le date e gli orari di ingresso/uscita inseriti a mano nella tabella " +
-                "\"Attività richieste da ingegneria\" andranno persi.\n\nProcedere?",
+                "\"Attività richieste da ingegneria\" andranno persi; quelli del Realtime vengono riscritti.\n\nProcedere?",
                 "Aggiorna da VERIFICHE");
 
             if (!procedi) return;
@@ -248,9 +271,11 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                     .ToList())
                     .ConfigureAwait(true); // si prosegue sul dispatcher: sotto si mutano ObservableCollection
 
+                var tabulato = _tabulato();
                 foreach (var (rapportino, righe) in letture)
                 {
                     ApplicaVerifiche(rapportino, righe);
+                    RealtimePassaggioConsegne.AggiornaMovimenti(rapportino, tabulato);
                 }
 
                 VerificheNuoveDisponibili = false;
@@ -262,6 +287,49 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                     _notifica.Errore($"Impossibile leggere i dati delle VERIFICHE:\n{ex.Message}",
                         "Aggiorna da VERIFICHE");
                 }
+            }
+            finally
+            {
+                IsBusy = false;
+                StatoOperazione = string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Un nuovo tabulato REALTIME IMC: le colonne data/ora della tabella movimenti dei tre rapportini prendono gli
+        /// orari reali (§6.1-septuagies). Solo le celle che il tecnico non ha scritto a mano: qui l'aggiornamento è
+        /// automatico, a differenza di "Aggiorna da VERIFICHE", proprio perché non sovrascrive nulla. Thread UI.
+        /// </summary>
+        private void AggiornaMovimentiDaRealtime(TabulatoRealtimeImc tabulato)
+        {
+            foreach (var rapportino in Rapportini)
+                RealtimePassaggioConsegne.AggiornaMovimenti(rapportino, tabulato);
+        }
+
+        /// <summary>
+        /// I treni della flotta con verifiche aperte che il Realtime di oggi dà in arrivo, per "Genera Mail"
+        /// (§6.1-septuagies). Le verifiche si rileggono adesso, fuori dal thread UI: quelle caricate nella tabella
+        /// possono essere di ore prima. <see langword="null"/> senza tabulato di oggi, senza treni in arrivo o se
+        /// qualcosa va storto: la mail si genera comunque, come prima.
+        /// </summary>
+        private async Task<AttivitaPrevisteRealtime?> AttivitaPrevisteAsync(string fleetId)
+        {
+            var tabulato = _tabulato();
+            DateTime adesso = _adesso();
+            if (tabulato is null || !RealtimePassaggioConsegne.DiOggi(tabulato, adesso)) return null;
+
+            try
+            {
+                IsBusy = true;
+                StatoOperazione = "Confronto delle verifiche con il Realtime...";
+
+                var verifiche = await Task.Run(() => LeggiInSicurezza(fleetId)).ConfigureAwait(true);
+                return RealtimePassaggioConsegne.VerifichePreviste(fleetId, verifiche, tabulato, adesso);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("PASSAGGIO CONSEGNE: attività previste dal Realtime non calcolate", ex);
+                return null;
             }
             finally
             {
@@ -419,7 +487,9 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         /// Prima di tutto chiede lo stato del turno con il pop-up modale a tre pulsanti: se l'utente
         /// lo chiude o preme "Annulla" l'operazione si interrompe subito, senza generare né PDF né
         /// bozza. Lo stato scelto determina colore ed testo del corpo dell'email (vedi
-        /// <see cref="OutlookRapportinoMailService.BuildHtmlBody"/>).
+        /// <see cref="OutlookRapportinoMailService.BuildHtmlBody"/>). Se il Realtime di oggi dà in arrivo treni
+        /// della flotta con verifiche aperte, il pop-up li elenca con "Ci sono attività previste" già scelta e il
+        /// corpo li riporta con le loro verifiche (§6.1-septuagies).
         /// </para>
         ///
         /// <para>
@@ -450,10 +520,15 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         {
             if (IsBusy) return;
 
-            StatoTurno? stato = _statoTurnoDialog.ChiediStato();
+            var rapportino = RapportinoSelezionato;
+
+            // Treni con verifiche in arrivo secondo il Realtime: il dialog li elenca con "Ci sono attività previste"
+            // già scelta, e la mail li riporta nel corpo (§6.1-septuagies).
+            AttivitaPrevisteRealtime? previste = await AttivitaPrevisteAsync(rapportino.FleetId);
+
+            StatoTurno? stato = _statoTurnoDialog.ChiediStato(previste);
             if (stato == null) return;
 
-            var rapportino = RapportinoSelezionato;
             RapportinoSnapshot snapshot = RapportinoSnapshot.Cattura(rapportino);
 
             string percorsoPdf;
@@ -477,7 +552,8 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
 
             try
             {
-                _mailService.ApriBozza(snapshot, percorsoPdf, rapportino.DestinatariKey, rapportino.OggettoEmail, stato.Value);
+                _mailService.ApriBozza(snapshot, percorsoPdf, rapportino.DestinatariKey, rapportino.OggettoEmail, stato.Value,
+                    stato.Value == StatoTurno.NessunaAttivita ? null : previste);
             }
             catch (Exception ex)
             {
