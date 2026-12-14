@@ -109,7 +109,7 @@
                      perché il RowDetailsTemplate sottostante (sottocartelle espandibili) rende le
                      righe ad altezza variabile, e lo scorrimento a pixel farebbe ballare la maniglia
                      della scrollbar. -->
-                <DataGrid Grid.Row="2" ItemsSource="{Binding PendingItems}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}" AutoGenerateColumns="False" CanUserAddRows="False"
+                <DataGrid Grid.Row="2" ItemsSource="{Binding PendingItems}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}" SelectionChanged="Griglia_SelectionChanged" AutoGenerateColumns="False" CanUserAddRows="False"
                           HeadersVisibility="Column" Background="Transparent" RowBackground="Transparent" AlternatingRowBackground="{StaticResource BrushSuperficie2}" Margin="0,0,0,6"
                           BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{StaticResource BrushBordo}"
                           EnableRowVirtualization="True"

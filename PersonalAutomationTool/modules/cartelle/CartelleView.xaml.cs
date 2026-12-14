@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Attivita;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Profilo;
 
@@ -358,6 +359,9 @@ namespace PersonalAutomationTool.Modules.Cartelle
                 });
 
                 // MessageBox.Show("Cartelle create con successo in LOG & DUMP!", "Successo", MessageBoxButton.OK, MessageBoxImage.Information);
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Cartelle, "Cartelle create", parentName1);
+                if (!string.IsNullOrWhiteSpace(ticket2) && !string.Equals(parentName2, parentName1, StringComparison.OrdinalIgnoreCase))
+                    RegistroAttivita.Predefinito.Registra(TipoAttivita.Cartelle, "Cartelle create", parentName2);
             }
             catch (Exception ex)
             {

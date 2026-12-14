@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Attivita;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Modules.Pdf.Models;
 
@@ -212,6 +213,8 @@ namespace PersonalAutomationTool.Modules.Pdf
                 // entrambe le fasi sono andate a buon fine, con gli stessi percorsi finali risultanti
                 // dal piano (non quelli temporanei, mai visibili all'esterno di questo metodo).
                 RenamerLog.RecordBatch(RenameBatchKind.PdfRename, plan.MoveOperations);
+                int rinominati = plan.MoveOperations.Count;
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Pdf, rinominati == 1 ? "1 PDF rinominato" : $"{rinominati} PDF rinominati", card.Title);
 
                 // string successMsg = "File rinominati con successo:\n\n" + string.Join("\n", tempOps.Select(o => Path.GetFileName(o.New)));
                 // MessageBox.Show(successMsg, "Successo", MessageBoxButton.OK, MessageBoxImage.Information);

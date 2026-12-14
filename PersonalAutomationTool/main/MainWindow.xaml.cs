@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,6 +17,7 @@ using PersonalAutomationTool.Modules.Verifiche;
 using PersonalAutomationTool.Modules.Impostazioni;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
 using PersonalAutomationTool.Modules.Sviluppo;
+using PersonalAutomationTool.Modules.Panoramica;
 
 namespace PersonalAutomationTool
 {
@@ -65,8 +67,12 @@ namespace PersonalAutomationTool
             _shell = new ShellViewModel((HomeViewModel)home.DataContext);
             DataContext = _shell;
 
-            // All'avvio: gli interventi in corso (la vecchia HOME).
-            ApriInterventi();
+            // La pagina d'apertura legge ciò che cornice, HOME e VERIFICHE sanno già; i suoi pulsanti navigano da qui.
+            _panoramica = PanoramicaViewModel.Crea(_shell);
+            _panoramica.Richiesta += Panoramica_Richiesta;
+
+            // All'avvio: la Panoramica (redesign UI, §6.1-sexagies-septies).
+            ApriPanoramica();
 
             // Ctrl+N da qualunque schermata: l'azione più frequente della giornata.
             InputBindings.Add(new KeyBinding(new RelayCommand(_ => ApriNuovoIntervento()), Key.N, ModifierKeys.Control));
@@ -80,6 +86,7 @@ namespace PersonalAutomationTool
         }
 
         private readonly ShellViewModel _shell;
+        private readonly PanoramicaViewModel _panoramica;
 
         private bool? _ultimaVisibilitaAnnunciata;
 
@@ -253,6 +260,8 @@ namespace PersonalAutomationTool
             _sviluppo.Dispose();
             _visteSviluppo.Dispose();
             _viste.Dispose();
+            _panoramica.Richiesta -= Panoramica_Richiesta;
+            _panoramica.Dispose();
             _shell.Dispose();
 
             base.OnClosed(e);
@@ -280,12 +289,55 @@ namespace PersonalAutomationTool
         }
 
         /// <summary>
+        /// La pagina d'apertura. Il contesto si imposta prima di mostrarla: la vista dice al ViewModel quando è a video,
+        /// e il ViewModel lavora solo allora.
+        /// </summary>
+        private void ApriPanoramica()
+        {
+            RbPanoramica.IsChecked = true;
+            _viste.Ottieni<PanoramicaView>().DataContext ??= _panoramica;
+            Mostra<PanoramicaView>(SezioniShell.Panoramica, "Panoramica");
+        }
+
+        /// <summary>Un pulsante della Panoramica: la stessa pagina che si aprirebbe dalla barra laterale.</summary>
+        private void Panoramica_Richiesta(object? sender, RichiestaPanoramica richiesta)
+        {
+            switch (richiesta.Azione)
+            {
+                case AzionePanoramica.Interventi:
+                    ApriInterventi();
+                    break;
+                case AzionePanoramica.ApriIntervento:
+                    ApriInterventi();
+                    var home = _shell.Home;
+                    var riga = home.PendingItems.FirstOrDefault(p => string.Equals(p.Percorso, richiesta.Argomento, StringComparison.OrdinalIgnoreCase));
+                    if (riga is not null) home.SelectedItem = riga;
+                    break;
+                case AzionePanoramica.NuovoIntervento:
+                    ApriNuovoIntervento();
+                    break;
+                case AzionePanoramica.Verifiche:
+                    ApriVerifiche();
+                    break;
+                case AzionePanoramica.PassaggioConsegne:
+                    Nav_PassaggioConsegne(this, new RoutedEventArgs());
+                    break;
+                case AzionePanoramica.Impostazioni:
+                    ApriImpostazioni();
+                    break;
+                case AzionePanoramica.Profilo:
+                    _shell.ApriProfiloCommand.Execute(null);
+                    break;
+            }
+        }
+
+        /// <summary>
         /// "Nuovo intervento" (pulsante in cima alla barra laterale, Ctrl+N): il vecchio modulo CARTELLE. Non è
         /// una voce del gruppo, quindi nessuna voce resta evidenziata.
         /// </summary>
         private void ApriNuovoIntervento()
         {
-            foreach (var voce in new[] { RbInterventi, RbPdf, RbEmail, RbExcel, RbVerifiche, RbConsegne, RbImpostazioni })
+            foreach (var voce in new[] { RbPanoramica, RbInterventi, RbPdf, RbEmail, RbExcel, RbVerifiche, RbConsegne, RbImpostazioni })
                 voce.IsChecked = false;
             Mostra<CartelleView>(SezioniShell.NuovoIntervento, "Nuovo intervento", "Interventi");
         }
@@ -303,6 +355,7 @@ namespace PersonalAutomationTool
 
         // Click: cliccare la voce già attiva deve funzionare lo stesso — per esempio EMAIL, per tornare alla
         // griglia dei treni da una sotto-vista aperta da TrainViewHelper fuori dalla cache (lì Checked non arriva).
+        private void Nav_Panoramica(object sender, RoutedEventArgs e) => ApriPanoramica();
         private void Nav_NuovoIntervento(object sender, RoutedEventArgs e) => ApriNuovoIntervento();
         private void Nav_Interventi(object sender, RoutedEventArgs e) => ApriInterventi();
         private void Nav_Pdf(object sender, RoutedEventArgs e) { RbPdf.IsChecked = true; Mostra<PdfView>(SezioniShell.FilePdf, "File e PDF", "Interventi"); }
@@ -321,7 +374,8 @@ namespace PersonalAutomationTool
         {
             if (_shell is null) return; // durante InitializeComponent la cornice non è ancora pronta
 
-            if (sender == RbInterventi) ApriInterventi();
+            if (sender == RbPanoramica) ApriPanoramica();
+            else if (sender == RbInterventi) ApriInterventi();
             else if (sender == RbPdf) Nav_Pdf(sender, e);
             else if (sender == RbEmail) Nav_Email(sender, e);
             else if (sender == RbExcel) Nav_Excel(sender, e);

@@ -6405,7 +6405,7 @@ interventi di un collega).
 Le viste interne dei moduli sono quelle di prima, ospitate nella cornice nuova.
 
 Restano per le fasi successive:
-- Panoramica;
+- Panoramica (fatta in §6.1-sexagies-septies);
 - Interventi master-detail (PDF, Email ed Excel uniti);
 - anteprima dal vivo del Nuovo intervento;
 - restyle delle viste interne;
@@ -6934,6 +6934,109 @@ PC nuovo, dove controllare), poi interfaccia, profilo e Realtime. Verificato dal
 - l'aggiornamento effettivo 2.0.13 → 2.0.14 sui PC dei tecnici (avviene alla prossima apertura dell'app);
 - un PC nuovo che riceve rubrica e destinatari da SharePoint (coperto solo dai test, §6.1-sexagies-quinquies);
 - lo scaricamento del Realtime con Outlook classico aperto, nel pacchetto definitivo.
+
+### 6.1-sexagies-septies Sprint 55 — Panoramica, la pagina d'apertura ⭐⭐
+
+**Richiesta.** "Nel programma, rispetto al mockup che abbiamo fatto, manca tutta la parte della panoramica": la dashboard
+di `UI_Redesign_Preview.html` (`vDashboard`) non era stata portata nell'app con §6.1-sexagies-bis. Ora c'è, con dati veri:
+voce **Panoramica** in cima alla barra laterale (sotto "Nuovo intervento") ed è la pagina che si apre all'avvio.
+
+**Regola: nessuna sorgente nuova, nessuna scrittura.** La Panoramica legge ciò che cornice, HOME, VERIFICHE e tabulato
+sanno già. Le uniche letture proprie sono i **nomi** dei file nelle cartelle madri e il registro degli invii in rete, per
+l'avanzamento degli interventi. Ogni pulsante porta alla pagina dove si interviene; la Panoramica non fa nulla da sé.
+
+**Cosa mostra.**
+- Intestazione: data, saluto con il nome del profilo, turno in corso; pulsanti "Passaggio consegne" e "Nuovo intervento".
+- Quattro indicatori cliccabili:
+
+  | Indicatore | Numero | Riga sotto |
+  |---|---|---|
+  | Interventi in sospeso | cartelle madri di HOME | quante da oltre 7 giorni |
+  | Verifiche aperte | righe non rimosse di ETR500/700/1000 | nuove dall'ultimo controllo (`ShellViewModel.VerificheNuove`) |
+  | Treni con verifiche in cantiere | dal tabulato REALTIME (`PresenzaTreno`) | quanti in arrivo; "non di oggi" se il tabulato è vecchio |
+  | ZIP da inviare in rete | `.zip` nelle cartelle madri non ancora sul server | connessione configurata o no |
+
+- **Da fare adesso**, in quest'ordine (`CalcoloPanoramica.DaFare`): LOG & DUMP non raggiungibile → interventi fermi da
+  oltre 14 giorni (con tutti i passi mancanti) → treni con verifiche IN CANTIERE → tabulato non di oggi → passaggio
+  consegne da aggiornare → interventi fermi da 8–14 giorni (prossimo passo) → ZIP da inviare senza connessione → profilo
+  mancante.
+- **Interventi in sospeso**, dal più vecchio: ticket, età (gialla oltre 7 giorni, rossa oltre 14), tacche
+  dell'avanzamento, prossimo passo. Clic: apre "Interventi" con quella cartella già selezionata (e portata in vista:
+  `HomeView.Griglia_SelectionChanged` → `ScrollIntoView`).
+- **Treni in cantiere oggi**: IN CANTIERE e IN ARRIVO sempre, USCITO/RIGA CHIUSA solo con verifiche aperte; prima quelli
+  con verifiche; massimo 10, poi "… e altri N". Stessi titoli e stesso nome I-F della colonna TABULATO di VERIFICHE.
+- **Attività recenti**: le ultime 8 operazioni riuscite di questa sessione.
+
+**Avanzamento di un intervento (`Modules.Panoramica.AvanzamentoIntervento`).** Cinque passi, solo da ciò che il disco dice:
+
+| Passo | Fatto quando |
+|---|---|
+| Cartelle | c'è almeno una sottocartella `SR… LOG/DUMP` (`LogDumpZipArchiver.TrovaCartelleDaArchiviare`) |
+| PDF rinominati | ogni PDF del primo livello ha il nome di "File e PDF": `^(ND FL\|FL\|NdL\|NC\|Checklist) .* IMC AV Milano ` |
+| Email | c'è `info_ticket.json` (lo scrive `EmailService.SaveCacheJson`, anche per le scadenze) |
+| Archivio ZIP | ogni cartella SR ha il suo `{nome}.zip` accanto (parziale: "x di n") |
+| Inviato in rete | ogni ZIP atteso compare nel registro degli invii come `INVIATO` o `GIÀ PRESENTE, SALTATO` |
+
+- ⚠️ Il **Report Interventi** (EXCEL) non lascia traccia nella cartella madre: non è un passo, e la pagina lo dice.
+- Il registro degli invii è `network_upload.log` (+ `.1`): `CaricamentoReteLog.NomiSulServer`/`LeggiNomiSulServer`. È per
+  PC: un invio fatto da un altro PC qui risulta "da inviare".
+
+**Attività recenti (`Core.Attivita.RegistroAttivita`).** Solo in memoria, massimo 8, nessun dato personale; evento del bus
+`AttivitaRegistrata`. I moduli registrano **dopo** il successo, mai prima:
+- CARTELLE (cartelle create), PDF (n rinominati), EMAIL e PASSAGGIO CONSEGNE (bozza aperta in Outlook), EXCEL (report
+  scritto e verificato), VERIFICHE ("Verifica eseguita");
+- HOME: ticket e data aggiornati, rinomina annullata, ZIP, invio in rete (solo se almeno un file inviato), eliminazione;
+- dal bus, registrati dalla Panoramica: tabulato letto, Realtime scaricato da Outlook, verifiche aggiornate (±n per
+  flotta), treni con verifiche entrati in cantiere.
+
+**Prestazioni (§3).** Nessun timer, nessuna animazione, nessuna ombra.
+- Lavora **solo a video**: `PanoramicaView` imposta `InVista` da `IsVisibleChanged`. Gli eventi che arrivano a pagina
+  nascosta segnano solo "da ricalcolare"; il conto si fa una volta al ritorno.
+- Più avvisi insieme → un ricalcolo solo, rimandato con il dispatcher a priorità Background.
+- Le cartelle si rileggono (su `Task.Run`) solo dopo `LogDumpModificato`, un cambio dell'elenco di HOME o un invio in rete
+  (che non tocca LOG & DUMP). Gli altri eventi ricalcolano solo testi ed elenchi.
+- Elenchi sostituiti solo se cambiati; l'orologio della HOME (una volta al minuto) aggiorna saluto e controlli del giorno.
+
+**Struttura.**
+- `CalcoloPanoramica`: funzioni pure (saluto, data, età, indicatori, Da fare, Treni).
+- `PanoramicaViewModel`: legge tramite `SorgentePanoramica` (delegati: nei test, valori finti); `Crea(shell)` collega
+  cornice, HOME, `VerificheViewModel.Corrente`, `StatoRealtimeImc`. I pulsanti sollevano `Richiesta`
+  (`AzionePanoramica` + argomento) e `MainWindow.Panoramica_Richiesta` naviga.
+- `PanoramicaView`: due colonne da 1100 px di vista in su, una sotto; indicatori 2×2 sotto 960; sotto 760 i pulsanti
+  dell'intestazione vanno sotto il saluto e la colonna Ticket sparisce (risorse dinamiche `LarghezzaColonnaTicket`,
+  `VisibilitaColonnaTicket`). Con la finestra di default (1366) la vista è 1130: due colonne.
+- `MainWindow`: `RbPanoramica`, `SezioniShell.Panoramica`, `ApriPanoramica()` all'avvio (prima `ApriInterventi()`), VM
+  rilasciato in `OnClosed`. `EventiApplicazione` aggiornato.
+
+**Test: 1326/1326** (+62).
+- `AvanzamentoInterventoTests`: passi, nomi PDF accettati, ZIP parziali, ticket, `Leggi`, registro invii anche ruotato.
+- `CalcoloPanoramicaTests`: saluto per ora, data, età, indicatori, ordine completo di Da fare, treni.
+- `RegistroAttivitaTests`, `PanoramicaViewModelTests` (solo a video, accorpamento, riletture, comandi, Dispose).
+- `PanoramicaViewLayoutTests`: a 1300/1100/1000/764/560 px nessun pulsante oltre il bordo e, in ogni riga della tabella,
+  la freccia finale dentro la riga; disposizione attesa.
+
+**Prova nell'app vera** (14/12/2026), con l'app dell'utente chiusa (controllato con `Get-Process`): copia della build
+Debug con l'eseguibile rinominato `ProvaPanoramica.exe` (niente controllo degli aggiornamenti, §6.1-sexagies-sexies),
+chiusa con `Stop-Process` sul suo PID. Pulsanti premuti con UI Automation da PowerShell (senza mouse): `x:Name` è
+l'`AutomationId` (`RbPanoramica`), i pulsanti con contenuto non testuale si trovano dal `ToolTip` (`HelpText`), e cercando
+per nome un pulsante con testo semplice il primo risultato può essere il suo `TextBlock`: risalire al genitore che ha
+`InvokePattern`.
+- Finestra in 1,6 s, aperta sulla Panoramica con i dati reali: 3 cartelle madri (2 a 11 giorni in "Da fare", gialle),
+  16 verifiche, "1° Turno · 06:00–14:00", tabulato assente, rete non configurata.
+- Navigazione: "Apri intervento" e riga della tabella → Interventi con la cartella giusta selezionata (letta dalla
+  `SelectionPattern` della griglia); indicatore Verifiche → Verifiche; "Passaggio consegne" e "Nuovo intervento" → le
+  loro pagine; voce della barra laterale → di nuovo Panoramica, ridisegnata uguale.
+- A riposo: 0,00 s di CPU in 10 s; 237 MB.
+- Effetti: LOG & DUMP e cartella SharePoint identiche; `crash.log` invariato; in `realtime_outlook.log` una riga
+  `NessunAllegato` (Outlook aperto, nessuna mail del Realtime nelle 72 ore); nessun processo né temporaneo rimasto.
+- Trovato e corretto: "Prossimo passo" a larghezza fissa (140) andava a capo anche a schermo largo. Ora è una colonna a
+  stella (`MinWidth` 130), come TRENO (`MinWidth` 90); riprovato nell'app: una riga sola.
+
+⚠️ Non provati nell'app vera: tabulato presente (treni, indicatore, avviso "non di oggi") e "Attività recenti" con
+operazioni vere, perché avrebbero richiesto di scrivere in LOG & DUMP o di eseguire operazioni reali. Coperti dai test.
+
+**Rimasti fuori dal mockup, di proposito:** la campanella delle notifiche, la ricerca Ctrl+K, il tema scuro, gli avvisi
+"Percorsi Hitachi" (richiedono la verifica su richiesta di IMPOSTAZIONI, che tocca la rete).
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

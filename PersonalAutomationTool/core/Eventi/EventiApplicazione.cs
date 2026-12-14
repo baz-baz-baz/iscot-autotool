@@ -10,7 +10,7 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <list type="table">
     /// <listheader><term>Evento</term><description>Chi lo pubblica → chi lo ascolta</description></listheader>
     /// <item><term><see cref="LogDumpModificato"/></term>
-    /// <description><c>AppWatcher</c>, <c>MigrazioneCartellaLogDump</c> → HOME, CARTELLE, PDF, EXCEL.</description></item>
+    /// <description><c>AppWatcher</c>, <c>MigrazioneCartellaLogDump</c> → HOME, CARTELLE, PDF, EXCEL, PANORAMICA.</description></item>
     /// <item><term><see cref="CartellaLogDumpCambiata"/></term>
     /// <description><c>MigrazioneCartellaLogDump</c> → HOME (riquadro della cartella), EXCEL (report aperto).</description></item>
     /// <item><term><see cref="DatabaseModificato"/></term>
@@ -20,17 +20,22 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <item><term><see cref="ConfigurazioneModificata"/></term>
     /// <description><c>MonitorConfigurazione</c> → DESTINATARI MAIL, VERIFICHE.</description></item>
     /// <item><term><see cref="TabulatoRealtimeImcAggiornato"/></term>
-    /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere).</description></item>
+    /// <description><c>MonitorRealtimeImc</c> → VERIFICHE (colonna TABULATO, ingressi in cantiere), PANORAMICA.</description></item>
     /// <item><term><see cref="TabulatoRealtimeImcCancellato"/></term>
-    /// <description><c>CancellazioneRealtimeImc</c> ("Cancella Realtime" in VERIFICHE) → VERIFICHE (colonna TABULATO svuotata).</description></item>
+    /// <description><c>CancellazioneRealtimeImc</c> ("Cancella Realtime" in VERIFICHE) → VERIFICHE (colonna TABULATO svuotata), PANORAMICA.</description></item>
     /// <item><term><see cref="VerificaRealtimeOutlookConclusa"/></term>
-    /// <description><c>ScaricatoreRealtimeImc</c> → <c>App</c> (notifica di una nuova versione scaricata da Outlook).</description></item>
+    /// <description><c>ScaricatoreRealtimeImc</c> → <c>App</c> (notifica di una nuova versione scaricata da Outlook), PANORAMICA (attività recenti).</description></item>
     /// <item><term><see cref="VisibilitaApplicazioneCambiata"/></term>
     /// <description><c>MainWindow</c> → HOME (orologio), VERIFICHE.</description></item>
     /// <item><term><c>Modules.Verifiche.VerificheAggiornate</c></term>
-    /// <description><c>VerificheViewModel</c> → <c>App</c> (notifica), PASSAGGIO CONSEGNE.</description></item>
+    /// <description><c>VerificheViewModel</c> → <c>App</c> (notifica), PASSAGGIO CONSEGNE, PANORAMICA.</description></item>
     /// <item><term><c>Modules.Verifiche.TreniConVerificheEntrati</c></term>
-    /// <description><c>VerificheViewModel</c> → <c>App</c> (notifica che apre VERIFICHE).</description></item>
+    /// <description><c>VerificheViewModel</c> → <c>App</c> (notifica che apre VERIFICHE), PANORAMICA (attività recenti).</description></item>
+    /// <item><term><c>Attivita.AttivitaRegistrata</c></term>
+    /// <description><c>RegistroAttivita</c> (operazioni riuscite di CARTELLE, PDF, EMAIL, EXCEL, HOME, VERIFICHE, PASSAGGIO
+    /// CONSEGNE) → PANORAMICA (attività recenti).</description></item>
+    /// <item><term><c>Profilo.ProfiloUtenteCambiato</c></term>
+    /// <description><c>ProfiloUtenteCorrente</c> → cornice, CARTELLE, PASSAGGIO CONSEGNE, PANORAMICA (saluto).</description></item>
     /// </list>
     /// </summary>
     public static class EventiApplicazione

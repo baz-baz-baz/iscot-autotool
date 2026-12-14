@@ -377,6 +377,7 @@ namespace PersonalAutomationTool
     /// <summary>Nomi delle schermate per <see cref="ShellViewModel.ImpostaSezione"/>.</summary>
     public static class SezioniShell
     {
+        public const string Panoramica = "panoramica";
         public const string NuovoIntervento = "nuovo";
         public const string Interventi = "interventi";
         public const string FilePdf = "pdf";
