@@ -7128,6 +7128,56 @@ L'`OutlookVero` resta: ricerca e occhiata senza eccezioni, anche con un identifi
 ⚠️ Non provato nell'app vera: lo scaricamento in LOG & DUMP e la nuova VERIFICHE senza pulsanti. Sono coperti da build
 (XAML compilato) e test.
 
+### 6.1-sexagies-novies Release di produzione 2.0.15: Realtime da tutta la casella, solo automatico; Panoramica
+
+**Richiesta.** "Pubblica la release 2.0.15": distribuire gli Sprint 55 e 56 (§6.1-sexagies-septies,
+§6.1-sexagies-octies). Commit:
+- `c5abc1a` (Panoramica) e `caeb26d` (Realtime): già su `origin/main` prima della release;
+- `9b2f98f` (`Update 2.0.15`): solo `<Version>`.
+
+**Procedura** come §6.1-sexagies-sexies:
+- `<Version>` a **2.0.15**;
+- `dotnet clean`, build senza avvisi oltre NU1902/NU1903, `dotnet test` → **1319/1319**;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.15+9b2f98fb…` = commit taggato), `.pdb` rimosso;
+- `PersonalAutomationTool.exe`: **99 006 363 byte** (+88 KB), sha256
+  `bf1a1f01656198a9f2aeac37758a254f3f879b922f13d68a3308d679cf3b8b90`.
+
+**Contenuto del pacchetto**, aperto con un lettore del formato single-file:
+- 277 file;
+- 0 indirizzi non d'esempio in `PersonalAutomationTool.dll`;
+- negli altri file solo falsi positivi (`…@openssh.com`, byte casuali).
+
+**Prova del pacchetto definitivo.** L'app dell'utente era chiusa (controllato con `Get-Process`) e Outlook classico
+aperto. Ho avviato una copia `ProvaRelease.exe` (senza controllo degli aggiornamenti) e l'ho chiusa con `Stop-Process`
+sul suo PID.
+- Finestra principale in **3,3 s**.
+- Realtime in LOG & DUMP dopo **24,1 s** (la prima verifica parte a 20 s). Riga del registro: "Scaricato — … (mail del
+  14/12 15:48). (trovato in «Real Time», 14 cartelle esaminate; 270720 byte, …)".
+- Letto subito dal monitor: 33 treni, 25 ingressi, 25 uscite.
+- VERIFICHE (letta con UI Automation): "Tabulato REALTIME IMC del 14/12 alle 16:18", nessun pulsante Aggiorna/Cancella.
+- A riposo 0,02 s di CPU in 10 s; CPU totale 10,6 s; 236 MB.
+- **Effetti:**
+  - in LOG & DUMP solo il PDF e il suo registro delle letture (la radice prima era vuota); cartelle invariate;
+  - cartella dati: `realtime_outlook.json` (versione scaricata, 0 cartelle di gruppi) e `realtime_outlook.log`;
+  - `crash.log` invariato; nessun processo né temporaneo rimasto.
+- ⚠️ **Osservato, da indagare.** Durante `dotnet test` (16:15:26–29) sono cambiati, nella cartella dati **reale**
+  `%LocalAppData%\iscot-autotool`, `destinatari.json`, `hitachi_paths.json` e `shortcuts.json`. Le dimensioni sono
+  quelle di prima. I test non dovrebbero toccare quella cartella.
+
+**Pubblicazione.**
+- `git push origin main`, tag annotato `v2.0.15` su `9b2f98f`, `gh release create --verify-tag`.
+- Note di rilascio: correzione della ricerca del Realtime (tutte le cartelle, gruppi aperti una volta), Realtime solo
+  automatico senza pulsanti e mai cancellato, Panoramica.
+- Verificato dall'API pubblica senza credenziali:
+  - `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
+  - asset con dimensione e digest identici al file locale;
+  - download anonimo (HTTP 200) con la stessa impronta.
+
+⚠️ Non verificati:
+- l'aggiornamento effettivo 2.0.14 → 2.0.15 sui PC dei tecnici (avviene alla prossima apertura dell'app);
+- un gruppo M365 imparato dalle finestre di Outlook nel pacchetto definitivo: su questo PC le mail arrivano già in
+  «Real Time».
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
