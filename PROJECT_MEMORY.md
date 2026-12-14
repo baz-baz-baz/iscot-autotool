@@ -2854,6 +2854,9 @@ ha guadagnato lo stesso backup/restore che `HitachiPathsManagerTests` aveva già
 condividono ora la collection `SharedAppDataState` (rinominata da `SharedBaseDirectoryState`, unico
 riferimento nel repository).
 
+> ⚠️ **Superato da §6.1-septuagies-semel.** Il backup/restore riscriveva comunque i file veri a ogni esecuzione.
+> Oggi tutta la suite lavora in una cartella dati temporanea e nessun test mette da parte o ripristina file.
+
 #### Verifica
 
 `dotnet build` → **0 errori, 0 warning**. `dotnet test` → **407/407** (401 → 407, +6
@@ -7162,7 +7165,7 @@ sul suo PID.
   - `crash.log` invariato; nessun processo né temporaneo rimasto.
 - ⚠️ **Osservato, da indagare.** Durante `dotnet test` (16:15:26–29) sono cambiati, nella cartella dati **reale**
   `%LocalAppData%\iscot-autotool`, `destinatari.json`, `hitachi_paths.json` e `shortcuts.json`. Le dimensioni sono
-  quelle di prima. I test non dovrebbero toccare quella cartella.
+  quelle di prima. I test non dovrebbero toccare quella cartella. → **Risolto** in §6.1-septuagies-semel.
 
 **Pubblicazione.**
 - `git push origin main`, tag annotato `v2.0.15` su `9b2f98f`, `gh release create --verify-tag`.
@@ -7244,6 +7247,68 @@ LOG & DUMP (50 righe) e le verifiche vere.
 
 ⚠️ Non provato nell'app vera: "Genera Mail" fino alla bozza in Outlook, per non aprire bozze nell'Outlook dell'utente.
 Coperto dai test con i servizi finti.
+
+### 6.1-septuagies-semel Correzione — `dotnet test` non scrive più nella cartella dati reale ⭐
+
+**Problema.** Osservato durante la release 2.0.15 (§6.1-sexagies-novies): durante `dotnet test` (14/12, 16:15:26–29)
+sono cambiati `destinatari.json`, `hitachi_paths.json` e `shortcuts.json` nella cartella dati **reale**
+`%LocalAppData%\iscot-autotool`, con le stesse dimensioni. Di nuovo alle 16:56 (contenuto identico, date nuove), quasi
+certamente per un `dotnet test` sul `main` di allora, ancora senza la correzione.
+
+**Causa.** Lo schema backup/ripristino sul file vero (riquadro in §6.1-undevicies), esteso negli sprint successivi.
+Sei classi chiamavano `AppPaths.Initialize()`, cioè la cartella vera; nel costruttore mettevano da parte il file e lo
+cancellavano, in `Dispose` lo riscrivevano:
+- `ShortcutsManagerEtr1001FhTests` → `shortcuts.json`;
+- `DestinatariManagerEtr1001FhTests`, `DestinatariManagerRecipientUpdateTests`, `AzioneDestinatariTests` →
+  `destinatari.json`;
+- `HitachiPathsManagerTests` → `hitachi_paths.json`;
+- `HitachiPathResolverOverrideTests` → `paths_config.json` (assente su questo PC: creato e poi cancellato).
+
+Il contenuto tornava quello di prima, per questo le dimensioni non cambiavano; la data sì. Un'interruzione fra
+costruttore e `Dispose` avrebbe lasciato il file cancellato o con i dati di prova. Inoltre:
+- `AppPaths.DataFolder` è statico: dopo il primo `Initialize()` della suite, ogni `AppPaths.DataFile` raggiunto da
+  qualunque test puntava alla cartella vera;
+- `AppPaths.TempFolder`, con `DataFolder` ancora vuoto, ripiega sulla cartella vera: le copie di lavoro dei test di
+  `ReportInterventiWriter` passavano da `iscot-autotool\temp`;
+- `Initialize()` leggeva anche la vera cartella della 2.0.0 (`%APPDATA%\PersonalAutomationTool`, presente su questo PC).
+
+**Correzione** (commit `d96d084`).
+- `core/AppPaths.cs`:
+  - `RadiceSostitutiva` (`internal`, solo per i test) prende il posto di `%LOCALAPPDATA%` e `%APPDATA%`:
+    `CartellaDatiPredefinita` diventa `<radice>\iscot-autotool`, `LegacyDataFolder` `<radice>\PersonalAutomationTool`.
+    Temporanei e `crash.log` seguono, perché ne derivano.
+  - `CartellaDatiDiSistema` e `CartellaLegacyDiSistema`: i percorsi veri, solo calcolati, per i test che li verificano.
+  - Fuori dai test non cambia nulla: `RadiceSostitutiva` resta `null`.
+- `PersonalAutomationTool.Tests/CartelleDiProva.cs`: un `[ModuleInitializer]` imposta la radice
+  `%TEMP%\PatTests_CartellaDati_<guid>` prima di qualunque codice dell'assembly di test, quindi prima di ogni test,
+  in qualunque ordine. All'uscita del processo la rimuove, dopo `SqliteConnection.ClearAllPools()`.
+- Le sei suite non mettono più da parte né ripristinano il file: lo cancellano all'inizio e alla fine. Restano nella
+  collection `SharedAppDataState`, perché la cartella temporanea è una sola per tutto il processo.
+- `AppPathsTests`, `CrashReporterTests` e `FactoryResetServiceTests` verificano il percorso vero solo come stringa
+  calcolata. Nuovo `NeiTestNessunaCartellaDiAppPathsEQuellaVeraDellUtente`: fallisce se una cartella di `AppPaths`
+  esce dalla radice temporanea.
+
+**Regola per i test nuovi** (sostituisce il backup/ripristino di §6.1-undevicies):
+- per un file della cartella dati: `AppPaths.Initialize()` + `AppPaths.DataFile(...)`, che nei test puntano alla
+  cartella temporanea;
+- mai mettere da parte o ripristinare un file: nella cartella dei test non c'è nulla di vero da proteggere;
+- mai comporre un percorso da scrivere con `Environment.GetFolderPath(…)` delle cartelle dell'applicazione.
+
+**Test: 1321/1321** (+2) sul commit della correzione, **1350/1350** dopo averlo portato sopra §6.1-septuagies. Build
+senza avvisi oltre NU1902/NU1903.
+
+**Verifica sulla cartella reale.** Prima di tutto, copia di riserva dei tre file e di `crash.log`. Poi, attorno a due
+`dotnet test` completi, fotografia di `%LocalAppData%\iscot-autotool`: nome, dimensione, data e SHA-256 di ogni file,
+data di ogni cartella.
+- Nessun file cambiato in nessuna delle due esecuzioni; i tre file identici alla riserva.
+- Nessuna cartella `PatTests_CartellaDati_*` rimasta in `%TEMP%`.
+- Per chi ripete la verifica: la data di una cartella letta da `Get-ChildItem` sulla cartella superiore può restare
+  indietro di qualche decimo di secondo rispetto a `Get-Item` sulla cartella stessa, perché Windows aggiorna in
+  ritardo la copia nell'indice. È la stessa modifica letta due volte, non una nuova: qui erano le 16:55–16:56, prima
+  della seconda esecuzione.
+
+⚠️ Non provata l'app vera: il percorso di produzione non cambia per costruzione (`RadiceSostitutiva` è impostata solo
+dal progetto di test).
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
@@ -7559,6 +7624,9 @@ dotnet run --project PersonalAutomationTool/PersonalAutomationTool.csproj
 Il progetto di test (§6.1) non richiede Windows in senso stretto per compilare, ma
 `TargetFramework=net10.0-windows` (per la `ProjectReference` verso l'app WPF) sì: va eseguito nello
 stesso ambiente della build principale.
+
+`dotnet test` non tocca `%LocalAppData%\iscot-autotool` né `%APPDATA%\PersonalAutomationTool`: la suite lavora in
+`%TEMP%\PatTests_CartellaDati_<guid>`, rimossa a fine esecuzione (§6.1-septuagies-semel).
 
 ### 7.2 Pulizia del tracking Git — ✅ **ESEGUITA nello Sprint 11 (§6.1-terdecies)**
 
