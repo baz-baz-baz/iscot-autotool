@@ -5,6 +5,11 @@ using System.Windows.Controls;
 
 namespace PersonalAutomationTool.Modules.Email.Trains
 {
+    /// <summary>
+    /// Sotto-vista dell'ETR1000 I-F, l'unica flotta di EMAIL che non apre direttamente la Chiusura Ticket: offre
+    /// soltanto "Chiusura Ticket" e "Scadenze Francesi" (Sprint 58, PROJECT_MEMORY.md §6.1-septuagies-bis).
+    /// La logica delle Scadenze Francesi è quella di sempre, non toccata.
+    /// </summary>
     public partial class ETR1000IFView : UserControl
     {
         public ETR1000IFView()
@@ -21,9 +26,6 @@ namespace PersonalAutomationTool.Modules.Email.Trains
             bool isNd = ChkPrefissoND.IsChecked == true;
             TrainViewHelper.OpenChiusuraTicketDialog(cartella, "ETR1000IF", isNd);
         }
-
-        private void BtnScadenza6Mesi_Click(object sender, RoutedEventArgs e) { }
-        private void BtnScadenza12Mesi_Click(object sender, RoutedEventArgs e) { }
 
         private void BtnScadenzeFrancesi_Click(object sender, RoutedEventArgs e)
         {

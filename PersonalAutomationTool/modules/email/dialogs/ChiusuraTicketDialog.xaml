@@ -75,13 +75,51 @@
         <Grid.LayoutTransform>
             <ScaleTransform ScaleX="0.9" ScaleY="0.9" />
         </Grid.LayoutTransform>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/> <!-- Intestazione: flotta, cartella, prefisso ND -->
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
+        <!-- Intestazione (Sprint 58, PROJECT_MEMORY.md §6.1-septuagies-bis): la finestra si apre direttamente dalla
+             griglia delle flotte, quindi cartella e prefisso ND, che prima si sceglievano nella sotto-vista del treno,
+             si scelgono qui. Nascosta solo per un tipo di treno che non è una flotta di EMAIL. -->
+        <StackPanel x:Name="PnlIntestazione" Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,25" Visibility="Collapsed">
+            <TextBlock x:Name="TxtFlotta" FontSize="22" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center"/>
+            <TextBlock Text="Cartella selezionata:" FontSize="14" Foreground="#7F8C8D" FontWeight="SemiBold" VerticalAlignment="Center" Margin="40,0,10,0"/>
+            <ComboBox x:Name="CmbCartella" Width="380" Height="35" FontSize="14" VerticalContentAlignment="Center" Padding="10,0"
+                      SelectionChanged="CmbCartella_SelectionChanged"/>
+            <Border x:Name="PnlPrefissoNd" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="15" Padding="10,5" Background="White"
+                    Margin="40,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Prefisso ND" FontSize="14" Foreground="#2C3E50" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtPrefissoNd" Text="OFF" FontSize="14" Foreground="#7F8C8D" Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <CheckBox x:Name="ChkPrefissoNd" Checked="ChkPrefissoNd_Checked" Unchecked="ChkPrefissoNd_Unchecked" Cursor="Hand">
+                        <CheckBox.Template>
+                            <ControlTemplate TargetType="CheckBox">
+                                <Border x:Name="Border" Width="40" Height="22" CornerRadius="11" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1">
+                                    <Ellipse x:Name="Knob" Width="18" Height="18" Fill="White" Stroke="#CBD5E1" StrokeThickness="1" HorizontalAlignment="Left" Margin="1"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Border" Property="Background" Value="#3B82F6"/>
+                                        <Setter TargetName="Border" Property="BorderBrush" Value="#3B82F6"/>
+                                        <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                        <Setter TargetName="Knob" Property="Stroke" Value="#3B82F6"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </CheckBox.Template>
+                    </CheckBox>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
         <!-- Left Side: Blue Box + Add Button -->
-        <Grid Grid.Column="0" Margin="0,0,30,0">
+        <Grid Grid.Row="1" Grid.Column="0" Margin="0,0,30,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Padding="0,0,15,0">
                 <!-- Outer ItemsControl for Groups -->
                 <ItemsControl ItemsSource="{Binding LocoGroups}">
@@ -234,92 +272,118 @@
 
         </Grid>
 
-        <!-- Right Side: Radio Buttons -->
-        <Grid Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
+        <!-- Right Side: macro di "Avaria Segnalata" e di "Descrizione Intervento", poi i pulsanti finali.
+             Le macro scorrono in verticale se non c'è spazio, così non finiscono mai sotto i pulsanti. -->
+        <Grid Grid.Row="1" Grid.Column="1" Margin="10,0,0,0">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0" Text="Descrizione Intervento" Style="{StaticResource ModernLabelStyle}" Margin="0,0,0,20" FontSize="18"/>
-            <StackPanel Grid.Row="1">
-                <StackPanel.Resources>
-                    <Style TargetType="Grid" x:Key="InterventoRowStyle">
-                        <Setter Property="Margin" Value="0,12"/>
-                    </Style>
-                    <Style TargetType="TextBlock" x:Key="InterventoTextStyle">
-                        <Setter Property="FontSize" Value="15"/>
-                        <Setter Property="Foreground" Value="#475569"/>
-                        <Setter Property="VerticalAlignment" Value="Center"/>
-                    </Style>
-                    <Style TargetType="Button" x:Key="InserisciBtnStyle">
-                        <Setter Property="Margin" Value="15,0,0,0"/>
-                        <Setter Property="Padding" Value="12,6"/>
-                        <Setter Property="Background" Value="#E2E8F0"/>
-                        <Setter Property="Foreground" Value="#475569"/>
-                        <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="Cursor" Value="Hand"/>
-                        <Setter Property="FontSize" Value="12"/>
-                        <Setter Property="FontWeight" Value="SemiBold"/>
-                        <Setter Property="Focusable" Value="False"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                        <Style.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#CBD5E1"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background" Value="#94A3B8"/>
-                                <Setter Property="Foreground" Value="White"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </StackPanel.Resources>
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" Margin="0,0,0,15">
+                <StackPanel x:Name="PnlMacro" VerticalAlignment="Center">
+                    <StackPanel.Resources>
+                        <Style TargetType="Grid" x:Key="InterventoRowStyle">
+                            <Setter Property="Margin" Value="0,12"/>
+                        </Style>
+                        <Style TargetType="TextBlock" x:Key="InterventoTextStyle">
+                            <Setter Property="FontSize" Value="15"/>
+                            <Setter Property="Foreground" Value="#475569"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                        </Style>
+                        <Style TargetType="Button" x:Key="InserisciBtnStyle">
+                            <Setter Property="Margin" Value="15,0,0,0"/>
+                            <Setter Property="Padding" Value="12,6"/>
+                            <Setter Property="Background" Value="#E2E8F0"/>
+                            <Setter Property="Foreground" Value="#475569"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="FontSize" Value="12"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#CBD5E1"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter Property="Background" Value="#94A3B8"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Resources>
+
+                    <!-- Macro di "Avaria Segnalata" (Sprint 58): i testi delle scadenze, stessa riga e stesso pulsante
+                         delle macro di "Descrizione Intervento". -->
+                    <TextBlock Text="Avaria Segnalata" Style="{StaticResource ModernLabelStyle}" Margin="0,0,0,20" FontSize="18"/>
+                    <ItemsControl x:Name="ElencoMacroAvaria" ItemsSource="{Binding AvariaShortcuts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Style="{StaticResource InterventoRowStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.ToolTip>
+                                        <ToolTip MaxWidth="520">
+                                            <TextBlock Text="{Binding Descrizione}" TextWrapping="Wrap"/>
+                                        </ToolTip>
+                                    </Grid.ToolTip>
+                                    <TextBlock Text="{Binding Etichetta}" Style="{StaticResource InterventoTextStyle}" TextWrapping="Wrap"/>
+                                    <Button Grid.Column="1" Content="Inserisci" Style="{StaticResource InserisciBtnStyle}" Click="BtnInserisciAvaria_Click"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="Descrizione Intervento" Style="{StaticResource ModernLabelStyle}" Margin="0,30,0,20" FontSize="18"/>
+                    <ItemsControl x:Name="ElencoMacroIntervento" ItemsSource="{Binding TrainShortcuts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Style="{StaticResource InterventoRowStyle}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource InterventoTextStyle}" TextWrapping="Wrap"/>
+                                    <Button Grid.Column="1" Content="Inserisci" Style="{StaticResource InserisciBtnStyle}" Click="BtnInserisciIntervento_Click"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Bottom Buttons -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                <Button Content="Conferma e Apri Outlook" Width="200" Height="42" Margin="0,0,15,0" Background="#3B82F6" Foreground="White" FontSize="14" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Click="BtnConferma_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="6">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 
-                <ItemsControl ItemsSource="{Binding TrainShortcuts}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Style="{StaticResource InterventoRowStyle}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding}" Style="{StaticResource InterventoTextStyle}" TextWrapping="Wrap"/>
-                                <Button Grid.Column="1" Content="Inserisci" Style="{StaticResource InserisciBtnStyle}" Click="BtnInserisciIntervento_Click"/>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Button Content="Annulla" Width="100" Height="42" Background="White" Foreground="#475569" FontSize="14" FontWeight="SemiBold" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" Click="BtnAnnulla_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
             </StackPanel>
         </Grid>
-
-        <!-- Bottom Buttons -->
-        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <Button Content="Conferma e Apri Outlook" Width="200" Height="42" Margin="0,0,15,0" Background="#3B82F6" Foreground="White" FontSize="14" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Click="BtnConferma_Click">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-            
-            <Button Content="Annulla" Width="100" Height="42" Background="White" Foreground="#475569" FontSize="14" FontWeight="SemiBold" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" Click="BtnAnnulla_Click">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-        </StackPanel>
     </Grid>
 </Window>

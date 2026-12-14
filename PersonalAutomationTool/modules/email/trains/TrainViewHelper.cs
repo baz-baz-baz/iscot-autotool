@@ -11,8 +11,9 @@ using PersonalAutomationTool.Modules.Email.Dialogs;
 namespace PersonalAutomationTool.Modules.Email.Trains
 {
     /// <summary>
-    /// Helper statico che centralizza la logica comune a tutti i TrainView (E404P, ETR700, ETR1000, ecc.)
-    /// per evitare duplicazione massiva di codice nei code-behind.
+    /// Helper statico del modulo EMAIL: cartelle di LOG &amp; DUMP per flotta, apertura della Chiusura Ticket e
+    /// generazione delle "Scadenze Francesi". Dallo Sprint 58 l'unica sotto-vista treno rimasta è
+    /// <see cref="ETR1000IFView"/>: le altre flotte aprono direttamente la Chiusura Ticket.
     /// </summary>
     public static partial class TrainViewHelper
     {
@@ -39,37 +40,58 @@ namespace PersonalAutomationTool.Modules.Email.Trains
             string baseLogDump = Core.AppConfig.LogAndDumpFolder;
             if (!Directory.Exists(baseLogDump)) return;
 
-            List<DirectoryInfo> directories;
+            CartelleFlotta cartelle;
             try
             {
-                var directoryInfo = new DirectoryInfo(baseLogDump);
-                directories = directoryInfo.GetDirectories()
-                    .Where(d => prefixes.Any(p => d.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-                    .ToList();
+                cartelle = TrovaCartelle(baseLogDump, prefixes, excludePrefixes);
             }
             catch (Exception ex)
             {
-                // Chiamato dal costruttore delle viste treno: un'eccezione qui impediva di aprirle e,
-                // arrivando al dispatcher dal gestore del clic, chiudeva l'applicazione.
+                // Chiamato dal costruttore della vista ETR1000 I-F e della Chiusura Ticket: un'eccezione qui
+                // impediva di aprirle e, arrivando al dispatcher dal gestore del clic, chiudeva l'applicazione.
                 MessageBox.Show($"Impossibile leggere le cartelle di LOG & DUMP:\n{ex.Message}", "Errore", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
-            if (excludePrefixes != null)
+            cmbCartelle.ItemsSource = cartelle.Nomi;
+            if (cartelle.PiuRecente != null)
+            {
+                cmbCartelle.SelectedItem = cartelle.PiuRecente;
+            }
+        }
+
+        /// <summary>
+        /// Carica nella ComboBox le cartelle madre di una flotta del modulo EMAIL (<see cref="FlotteEmail"/>),
+        /// con la più recente selezionata.
+        /// </summary>
+        internal static void LoadCartelle(ComboBox cmbCartelle, FlottaEmail flotta) =>
+            LoadCartelle(cmbCartelle, [.. flotta.PrefissiCartella], [.. flotta.PrefissiEsclusi]);
+
+        /// <summary>Le cartelle madre trovate per una flotta e, fra queste, la creata più di recente.</summary>
+        internal readonly record struct CartelleFlotta(List<string> Nomi, string? PiuRecente);
+
+        /// <summary>
+        /// Sottocartelle di <paramref name="cartellaBase"/> il cui nome inizia con uno dei
+        /// <paramref name="prefissi"/> e con nessuno degli <paramref name="esclusi"/> (confronto senza
+        /// maiuscole), nell'ordine del file system; <see cref="CartelleFlotta.PiuRecente"/> è quella creata
+        /// più di recente. Le eccezioni di I/O arrivano al chiamante.
+        /// </summary>
+        internal static CartelleFlotta TrovaCartelle(string cartellaBase, IReadOnlyList<string> prefissi, IReadOnlyList<string>? esclusi)
+        {
+            var directories = new DirectoryInfo(cartellaBase).GetDirectories()
+                .Where(d => prefissi.Any(p => d.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            if (esclusi != null)
             {
                 directories = directories
-                    .Where(d => !excludePrefixes.Any(ep => d.Name.StartsWith(ep, StringComparison.OrdinalIgnoreCase)))
+                    .Where(d => !esclusi.Any(ep => d.Name.StartsWith(ep, StringComparison.OrdinalIgnoreCase)))
                     .ToList();
             }
 
-            var filteredNames = directories.Select(d => d.Name).ToList();
-            cmbCartelle.ItemsSource = filteredNames;
-
-            var lastCreated = directories.OrderByDescending(d => d.CreationTime).FirstOrDefault();
-            if (lastCreated != null)
-            {
-                cmbCartelle.SelectedItem = lastCreated.Name;
-            }
+            var nomi = directories.Select(d => d.Name).ToList();
+            string? piuRecente = directories.OrderByDescending(d => d.CreationTime).FirstOrDefault()?.Name;
+            return new CartelleFlotta(nomi, piuRecente);
         }
 
         /// <summary>
@@ -89,6 +111,20 @@ namespace PersonalAutomationTool.Modules.Email.Trains
         public static void OpenChiusuraTicketDialog(string cartella, string trainType, bool isNd, string actionType = "Chiusura Ticket")
         {
             var dialog = new ChiusuraTicketDialog(cartella, trainType, isNd, actionType)
+            {
+                Owner = Application.Current.MainWindow
+            };
+            dialog.ShowDialog();
+        }
+
+        /// <summary>
+        /// Apre la "Chiusura Ticket" di una flotta direttamente dalla griglia di EMAIL, senza sotto-vista:
+        /// cartella e "Prefisso ND" si scelgono in testa alla finestra, con la cartella più recente già
+        /// selezionata (PROJECT_MEMORY.md §6.1-septuagies-bis).
+        /// </summary>
+        internal static void ApriChiusuraTicket(FlottaEmail flotta)
+        {
+            var dialog = new ChiusuraTicketDialog(flotta)
             {
                 Owner = Application.Current.MainWindow
             };
@@ -154,7 +190,8 @@ namespace PersonalAutomationTool.Modules.Email.Trains
 
         /// <summary>
         /// Parsing semplice delle locomotive: prende il secondo token dopo " LOG ".
-        /// Usato da ETR1000View per le scadenze 6/12 mesi.
+        /// Era il percorso delle scadenze 6/12 mesi di ETR1000, ora macro della Chiusura Ticket: resta per i
+        /// chiamanti di <see cref="ExtractLocosFromFolder"/> con <c>useBistandardClean: false</c>.
         /// </summary>
         private static void ExtractLocosSimple(string dirName, HashSet<string> locos)
         {
@@ -260,36 +297,10 @@ namespace PersonalAutomationTool.Modules.Email.Trains
         }
 
         /// <summary>
-        /// Genera un'email di scadenza (6 mesi, 12 mesi, VI, VT, ecc.) con gestione cache opzionale.
-        /// Per E404P usa il dialog per caching; per ETR1000/IF usa generazione diretta.
-        /// </summary>
-        public static void GenerateScadenzaEmailWithDialog(string cartella, string trainType, string actionType,
-            string avariaText, string interventoText, bool isNd = false)
-        {
-            if (string.IsNullOrWhiteSpace(cartella))
-            {
-                MessageBox.Show("Selezionare una cartella.", "Attenzione", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            var dialog = new ChiusuraTicketDialog(cartella, trainType, isNd, actionType);
-            foreach (var group in dialog.LocoGroups)
-            {
-                foreach (var input in group.Inputs)
-                {
-                    input.Avviso = "";
-                    input.DataOra = "";
-                    input.Avaria = avariaText;
-                    input.Intervento = interventoText;
-                }
-            }
-            dialog.SaveCache();
-            EmailService.GenerateChiusuraTicketEmail(cartella, trainType, dialog.LocoGroups, isNd, actionType);
-        }
-
-        /// <summary>
         /// Genera un'email di scadenza con generazione diretta dei LocoGroups (senza dialog/caching).
-        /// Usato da ETR1000View per le scadenze 6/12 mesi.
+        /// Usato da ETR1000IFView per le "Scadenze Francesi". Le scadenze delle altre flotte (E404P 6/12 mesi,
+        /// V.I e V.T; ETR1000 6/12 mesi) sono diventate macro di "Avaria Segnalata" nella Chiusura Ticket
+        /// (<see cref="CatalogoMacroAvaria"/>, PROJECT_MEMORY.md §6.1-septuagies-bis).
         /// </summary>
         public static void GenerateScadenzaEmailDirect(string cartella, string trainType, string actionType,
             string avariaText, string interventoText, bool isNd = false, bool useBistandardClean = false)

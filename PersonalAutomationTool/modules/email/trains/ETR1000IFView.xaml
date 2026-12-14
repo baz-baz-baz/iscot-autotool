@@ -89,9 +89,10 @@
                 </Style>
             </Border.Resources>
             
-            <Grid VerticalAlignment="Top" Margin="20">
+            <!-- Solo le due azioni della flotta I-F (Sprint 58, PROJECT_MEMORY.md §6.1-septuagies-bis):
+                 tre colonne come prima, così i pulsanti mantengono la loro larghezza. -->
+            <Grid x:Name="GrigliaAzioni" VerticalAlignment="Top" Margin="20">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
@@ -100,13 +101,8 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Row 0 -->
                 <Button Grid.Row="0" Grid.Column="0" Content="Chiusura Ticket" Style="{StaticResource EmailActionBtn}" Click="BtnChiusuraTicket_Click"/>
-                <Button Grid.Row="0" Grid.Column="1" Content="Scadenza 6 mesi" Style="{StaticResource EmailActionBtn}" Click="BtnScadenza6Mesi_Click"/>
-                <Button Grid.Row="0" Grid.Column="2" Content="Scadenza 12 mesi" Style="{StaticResource EmailActionBtn}" Click="BtnScadenza12Mesi_Click"/>
-
-                <!-- Row 1 -->
-                <Button Grid.Row="1" Grid.Column="0" Content="Scadenze Francesi" Style="{StaticResource EmailActionBtn}" Click="BtnScadenzeFrancesi_Click"/>
+                <Button Grid.Row="0" Grid.Column="1" Content="Scadenze Francesi" Style="{StaticResource EmailActionBtn}" Click="BtnScadenzeFrancesi_Click"/>
             </Grid>
         </Border>
     </Grid>

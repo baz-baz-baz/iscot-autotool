@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using PersonalAutomationTool.Modules.Email.Trains;
 
 namespace PersonalAutomationTool.Modules.Email.Dialogs
 {
@@ -101,24 +102,108 @@ namespace PersonalAutomationTool.Modules.Email.Dialogs
 
         public ObservableCollection<LocoGroupModel> LocoGroups { get; set; } = [];
         public ObservableCollection<string> TrainShortcuts { get; set; } = [];
+
+        /// <summary>
+        /// Macro della colonna "Avaria Segnalata": i testi delle scadenze, uguali per tutte le flotte
+        /// (<see cref="CatalogoMacroAvaria"/>, PROJECT_MEMORY.md §6.1-septuagies-bis).
+        /// </summary>
+        public ObservableCollection<MacroAvaria> AvariaShortcuts { get; } = [];
+
         public string TipoInterventoSelezionato { get; private set; } = string.Empty;
-        private readonly string _cartella;
+
+        // Cartella e prefisso ND si possono cambiare dall'intestazione: non più readonly.
+        private string _cartella;
         private readonly string _trainType;
-        private readonly bool _isNd;
+        private bool _isNd;
         private readonly string _actionType;
 
+        /// <summary>La flotta di EMAIL a cui appartiene <see cref="_trainType"/>; null per un tipo sconosciuto (intestazione nascosta).</summary>
+        private readonly FlottaEmail? _flotta;
+
+        /// <summary>Falso durante la costruzione: la ComboBox delle cartelle cambia selezione mentre viene riempita.</summary>
+        private bool _inizializzato;
+
+        /// <summary>Vero mentre si rimette la cartella precedente dopo un "No" al cambio cartella.</summary>
+        private bool _ripristinoCartella;
+
         public ChiusuraTicketDialog(string cartella = "", string trainType = "", bool isNd = false, string actionType = "Chiusura Ticket")
+            : this(cartella, trainType, isNd, actionType, ShortcutsManager.GetShortcutsForTrain)
+        {
+        }
+
+        /// <summary>
+        /// Apertura diretta dalla griglia delle flotte: nessuna cartella indicata, quindi viene scelta la più recente
+        /// della flotta; prefisso ND spento, come nelle vecchie sotto-viste all'apertura.
+        /// </summary>
+        internal ChiusuraTicketDialog(FlottaEmail flotta)
+            : this(flotta, ShortcutsManager.GetShortcutsForTrain)
+        {
+        }
+
+        internal ChiusuraTicketDialog(FlottaEmail flotta, Func<string, List<string>> leggiScorciatoie)
+            : this(string.Empty, flotta.TrainType, false, FlotteEmail.AzioneChiusuraTicket, leggiScorciatoie)
+        {
+        }
+
+        /// <param name="leggiScorciatoie">
+        /// Nomi delle macro di "Descrizione Intervento" per treno: <see cref="ShortcutsManager.GetShortcutsForTrain"/>
+        /// nell'applicazione; nei test un elenco fisso, per non leggere né creare il vero <c>shortcuts.json</c>.
+        /// </param>
+        internal ChiusuraTicketDialog(string cartella, string trainType, bool isNd, string actionType, Func<string, List<string>> leggiScorciatoie)
         {
             InitializeComponent();
-            _cartella = cartella;
             _trainType = trainType;
             _isNd = isNd;
             _actionType = actionType;
-            
-            LoadCacheOrPopulate(cartella);
-            
+            _flotta = FlotteEmail.DaTrainType(trainType);
+            _cartella = PreparaIntestazione(cartella, isNd);
+
+            LoadCacheOrPopulate(_cartella);
+
             DataContext = this;
-            PopulateShortcuts(trainType);
+            PopulateShortcuts(trainType, leggiScorciatoie);
+            PopulateAvariaShortcuts();
+            _inizializzato = true;
+        }
+
+        /// <summary>Cartella di LOG &amp; DUMP su cui lavora la finestra in questo momento.</summary>
+        internal string CartellaSelezionata => _cartella;
+
+        /// <summary>Stato attuale del prefisso ND dell'oggetto.</summary>
+        internal bool PrefissoNd => _isNd;
+
+        /// <summary>
+        /// Riempie l'intestazione per la flotta: cartelle della flotta con la più recente selezionata (o quella
+        /// passata dalla sotto-vista ETR1000 I-F), interruttore ND solo dove esisteva. Restituisce la cartella scelta.
+        /// </summary>
+        private string PreparaIntestazione(string cartella, bool isNd)
+        {
+            if (_flotta is null)
+            {
+                PnlIntestazione.Visibility = Visibility.Collapsed;
+                return cartella;
+            }
+
+            PnlIntestazione.Visibility = Visibility.Visible;
+            TxtFlotta.Text = $"Chiusura Ticket {_flotta.Etichetta}";
+            TrainViewHelper.LoadCartelle(CmbCartella, _flotta);
+
+            if (!string.IsNullOrWhiteSpace(cartella))
+            {
+                var nomi = (CmbCartella.ItemsSource as IEnumerable<string>)?.ToList() ?? [];
+                if (!nomi.Contains(cartella, StringComparer.OrdinalIgnoreCase))
+                {
+                    nomi.Insert(0, cartella);
+                    CmbCartella.ItemsSource = nomi;
+                }
+                CmbCartella.SelectedItem = nomi.First(n => n.Equals(cartella, StringComparison.OrdinalIgnoreCase));
+            }
+
+            PnlPrefissoNd.Visibility = _flotta.HaPrefissoNd ? Visibility.Visible : Visibility.Collapsed;
+            ChkPrefissoNd.IsChecked = isNd;
+            TrainViewHelper.SetNdCheckboxState(TxtPrefissoNd, isNd);
+
+            return CmbCartella.SelectedItem as string ?? cartella;
         }
 
         private void LoadCacheOrPopulate(string cartella)
@@ -148,14 +233,76 @@ namespace PersonalAutomationTool.Modules.Email.Dialogs
             PopulateLocos(cartella);
         }
 
-        private void PopulateShortcuts(string trainType)
+        private void PopulateShortcuts(string trainType, Func<string, List<string>> leggiScorciatoie)
         {
-            var shortcuts = ShortcutsManager.GetShortcutsForTrain(trainType);
+            var shortcuts = leggiScorciatoie(trainType);
             TrainShortcuts.Clear();
             foreach (var s in shortcuts)
             {
                 TrainShortcuts.Add(s);
             }
+        }
+
+        private void PopulateAvariaShortcuts()
+        {
+            AvariaShortcuts.Clear();
+            foreach (var macro in CatalogoMacroAvaria.Macro)
+            {
+                AvariaShortcuts.Add(macro);
+            }
+        }
+
+        /// <summary>
+        /// Cambio di cartella dall'intestazione: le locomotive dipendono dalla cartella, quindi i riquadri vengono
+        /// ricostruiti. Se il tecnico ha già scritto qualcosa, prima si chiede conferma; con "No" torna la cartella
+        /// di prima e non si perde nulla.
+        /// </summary>
+        private void CmbCartella_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_inizializzato || _ripristinoCartella) return;
+
+            string nuova = CmbCartella.SelectedItem as string ?? string.Empty;
+            if (nuova == _cartella) return;
+
+            if (HaDatiInseriti(LocoGroups) &&
+                MessageBox.Show("Cambiando cartella, i dati già inseriti in questa finestra andranno persi.\nContinuare?",
+                    "Cambio cartella", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
+                _ripristinoCartella = true;
+                try { CmbCartella.SelectedItem = _cartella; }
+                finally { _ripristinoCartella = false; }
+                return;
+            }
+
+            CambiaCartella(nuova);
+        }
+
+        /// <summary>Lavora su un'altra cartella: riquadri ricostruiti dalle sue locomotive.</summary>
+        internal void CambiaCartella(string cartella)
+        {
+            _cartella = cartella;
+            LocoGroups.Clear();
+            PopulateLocos(cartella);
+        }
+
+        /// <summary>Vero se in almeno un riquadro c'è un campo compilato (spazi esclusi).</summary>
+        internal static bool HaDatiInseriti(IEnumerable<LocoGroupModel> gruppi) =>
+            gruppi.SelectMany(g => g.Inputs).Any(i =>
+                !string.IsNullOrWhiteSpace(i.Avviso) ||
+                !string.IsNullOrWhiteSpace(i.DataOra) ||
+                !string.IsNullOrWhiteSpace(i.Avaria) ||
+                !string.IsNullOrWhiteSpace(i.Intervento));
+
+        private void ChkPrefissoNd_Checked(object sender, RoutedEventArgs e)
+        {
+            _isNd = true;
+            TrainViewHelper.SetNdCheckboxState(TxtPrefissoNd, true);
+        }
+
+        private void ChkPrefissoNd_Unchecked(object sender, RoutedEventArgs e)
+        {
+            _isNd = false;
+            TrainViewHelper.SetNdCheckboxState(TxtPrefissoNd, false);
         }
 
         private void PopulateLocos(string cartella)
@@ -402,22 +549,52 @@ namespace PersonalAutomationTool.Modules.Email.Dialogs
 
             if (!string.IsNullOrEmpty(textToInsert))
             {
-                if (System.Windows.Input.Keyboard.FocusedElement is TextBox focusedElement && focusedElement.Tag is string tagString && tagString.Contains("Dettagli intervento"))
+                if (System.Windows.Input.Keyboard.FocusedElement is TextBox focusedElement && focusedElement.Tag is string tagString && tagString.Contains(TagCasellaIntervento))
                 {
-                    var insertPos = focusedElement.SelectionStart;
-                    if (!string.IsNullOrEmpty(focusedElement.Text) && !focusedElement.Text.EndsWith(' ') && !focusedElement.Text.EndsWith('\n') && insertPos > 0)
-                    {
-                        textToInsert = " " + textToInsert;
-                    }
-                    focusedElement.Text = focusedElement.Text.Insert(insertPos, textToInsert);
-                    focusedElement.SelectionStart = insertPos + textToInsert.Length;
-                    focusedElement.Focus();
+                    InserisciNellaCasella(focusedElement, textToInsert);
                 }
                 else
                 {
                     MessageBox.Show("Seleziona prima la casella di testo 'Descrizione Intervento' in cui vuoi inserire il testo.", "Attenzione", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
+        }
+
+        // Le caselle si riconoscono dal testo d'esempio (Tag) dello XAML, come da sempre per "Descrizione Intervento".
+        internal const string TagCasellaIntervento = "Dettagli intervento";
+        internal const string TagCasellaAvaria = "Descrizione avaria";
+
+        /// <summary>
+        /// Macro di "Avaria Segnalata" (Sprint 58, PROJECT_MEMORY.md §6.1-septuagies-bis): stesso meccanismo delle
+        /// macro di "Descrizione Intervento" — il testo entra alla posizione del cursore della casella "Avaria
+        /// Segnalata" attiva; senza una casella attiva, avviso. Poi, se la "Descrizione Intervento" dello stesso
+        /// riquadro è vuota, la completa con il testo che il vecchio pulsante di scadenza scriveva lì.
+        /// </summary>
+        private void BtnInserisciAvaria_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { DataContext: MacroAvaria macro }) return;
+
+            if (System.Windows.Input.Keyboard.FocusedElement is TextBox casella && casella.Tag is string tag && tag.Contains(TagCasellaAvaria))
+            {
+                InserisciNellaCasella(casella, macro.TestoAvaria);
+                if (casella.DataContext is TicketInputModel riquadro)
+                {
+                    CatalogoMacroAvaria.CompletaIntervento(riquadro, macro);
+                }
+            }
+            else
+            {
+                MessageBox.Show("Seleziona prima la casella di testo 'Avaria Segnalata' in cui vuoi inserire il testo.", "Attenzione", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        /// <summary>Inserisce il testo di una macro nella casella, alla posizione del cursore (<see cref="InserimentoMacro"/>).</summary>
+        private static void InserisciNellaCasella(TextBox casella, string testo)
+        {
+            var (nuovoTesto, cursore) = InserimentoMacro.Inserisci(casella.Text, casella.SelectionStart, testo);
+            casella.Text = nuovoTesto;
+            casella.SelectionStart = cursore;
+            casella.Focus();
         }
 
         private void BtnRemoveSection_Click(object sender, RoutedEventArgs e)

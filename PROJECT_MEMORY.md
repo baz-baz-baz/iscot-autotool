@@ -276,7 +276,7 @@ Ibrido, **non uniforme** — è importante saperlo prima di intervenire:
 | Home, Excel, Verifiche | **MVVM** (`ViewModelBase` + `RelayCommand`, DataContext creato in XAML) |
 | PassaggioConsegne | **MVVM con dipendenze iniettate** — unico modulo dell'app in cui PDF, posta e finestre di dialogo passano da interfacce, quindi l'unico il cui flusso completo è verificabile da xUnit (§6.1-quaterdecies) |
 | Cartelle, PDF, Database, DestinatariMail, RubricaDialog, ChiusuraTicketDialog | **Code-behind** diretto, accesso ai controlli per nome |
-| Email/trains (E404P, ETR700, ETR1000…) | Code-behind sottile che delega a `TrainViewHelper` |
+| Email/trains (dallo Sprint 58 solo `ETR1000IFView`, §6.1-septuagies-bis) | Code-behind sottile che delega a `TrainViewHelper` |
 
 `ExcelView` è l'unico che istanzia il proprio VM nel costruttore C# invece che in XAML.
 
@@ -285,7 +285,8 @@ Ibrido, **non uniforme** — è importante saperlo prima di intervenire:
 
 - `MainWindow.NavigateTo<T>()` mantiene una **cache di istanze** (`Core.CacheViste`):
   ogni vista di primo livello viene costruita **una sola volta** e ne conserva lo stato.
-- Le sotto-viste treno (`EmailView` → `E404PView`, `ETR700View`, …) e il ritorno indietro
+- La sotto-vista treno (`EmailView` → `ETR1000IFView`, l'unica rimasta dallo Sprint 58: le altre flotte aprono
+  direttamente `ChiusuraTicketDialog`, §6.1-septuagies-bis) e il ritorno indietro
   (`TrainViewHelper.NavigateBack()`) **bypassano la cache** e istanziano ogni volta un oggetto nuovo,
   scrivendo direttamente su `MainWindow.MainContentControl.Content`.
 - **SVILUPPO** (all'estrema destra della navbar) non naviga: chiede la password e apre `SviluppoWindow`, una
@@ -667,7 +668,7 @@ precisa, non per svista.
 
 | Modulo | ETR1000 | ETR1000FH | ETR1000IF |
 |---|---|---|---|
-| EMAIL (viste) | `ETR1000View` | `ETR1000FHView` | `ETR1000IFView` |
+| EMAIL (dallo Sprint 58, §6.1-septuagies-bis) | `FlotteEmail.Etr1000` → Chiusura Ticket diretta | `FlotteEmail.Etr1001Fh` → Chiusura Ticket diretta | `ETR1000IFView` (Chiusura Ticket, Scadenze Francesi) |
 | `destinatari.json` | `ETR1000` | `ETR1000FH` | `ETR1000IF` |
 | `shortcuts.json` | `ETR1000` | `ETR1000FH` | `ETR1000IF` |
 | VERIFICHE (cartelle Hitachi) | `Interventi ETR1000` | `Interventi ETR1000FH` | `Interventi ETR1000IF` |
@@ -792,8 +793,9 @@ Il ramo `actionType == "Log Dump" && trainType == "E404P"` in `BuildSubject`/`Bu
 (oggetto "LOG E DUMP in rete…", corpo a elenco puntato, nessun allegato PDF) **resta nel codice**,
 irraggiungibile dalla UI ma ancora testato (`EmailServiceHtmlGoldenTests`/`EmailServiceBuildSubjectTests`,
 casi `"Log Dump"`) perché `EmailService.GenerateChiusuraTicketEmail` accetta `actionType` come
-parametro generico riusato anche da `TrainViewHelper.GenerateScadenzaEmailWithDialog`: non è stato
-rimosso per non essere una rimozione più ampia di quanto richiesto. I destinatari di **"Chiusura Ticket" per E404P** in `DestinatariManager.GenerateDefaultConfig` sono
+parametro generico riusato anche da `TrainViewHelper.GenerateScadenzaEmailWithDialog` (a sua volta tolto
+nello Sprint 58 con i pulsanti di scadenza, §6.1-septuagies-bis; resta `GenerateScadenzaEmailDirect` per le
+Scadenze Francesi): non è stato rimosso per non essere una rimozione più ampia di quanto richiesto. I destinatari di **"Chiusura Ticket" per E404P** in `DestinatariManager.GenerateDefaultConfig` sono
 stati aggiornati per assorbire l'audience che riceveva la vecchia email "Log Dump" separata:
 A: la casella di analisi diagnostica ETR500; Cc: la casella di servizio ISCOT IMC AV Milano, il
 supporto ADV e quattro referenti Hitachi Rail (gli indirizzi, da §6.1-sexagies-quater, stanno in
@@ -7309,6 +7311,118 @@ data di ogni cartella.
 
 ⚠️ Non provata l'app vera: il percorso di produzione non cambia per costruzione (`RadiceSostitutiva` è impostata solo
 dal progetto di test).
+
+### 6.1-septuagies-bis Sprint 58 — Modulo Mail: Chiusura Ticket diretta e scadenze come macro di "Avaria Segnalata" ⭐⭐
+
+> Il nome chiesto era «§6.1-septuagies-semel». Lo ha preso, pochi minuti prima, la correzione dei test qui sopra, quindi
+> questa sezione usa il successivo libero. Tutti i riferimenti nel codice e nei test puntano a «§6.1-septuagies-bis».
+
+**Richiesta, in tre fasi.**
+1. Ispezione prima di modificare: pulsanti per flotta, tutti i testi automatici delle scadenze, come sono fatte le macro
+   di "Descrizione Intervento".
+2. Per tutte le flotte tranne la 1000 IF via i pulsanti d'azione e di scadenza: scegliere la flotta apre direttamente la
+   "Chiusura Ticket". Alla 1000 IF restano solo "Chiusura Ticket" e "Scadenze Francesi", con la logica interna delle
+   Scadenze Francesi intatta.
+3. Nella Chiusura Ticket, macro per "Avaria Segnalata" con lo stesso stile, la stessa posizione e lo stesso inserimento
+   di quelle di "Descrizione Intervento". Contenuto: i testi automatici delle scadenze di tutte le flotte tranne la 1000 IF.
+
+**Fase 1 — com'era (commit 246d332).** Griglia di 8 flotte; ognuna apriva una sotto-vista in `trains/` con la scelta della
+cartella (la più recente preselezionata), l'interruttore "Prefisso ND" (ETR700, ETR1000, ETR1001FH, 1000 IF) e i pulsanti:
+
+| Flotta | Pulsanti |
+|---|---|
+| E404P (ETR500) | Chiusura Ticket · Scadenza 6 Mesi · Scadenza 12 Mesi · Scadenza V.I · Scadenza V.T · R2 (gestore vuoto) |
+| ETR700 | Chiusura Ticket |
+| ETR1000 | Chiusura Ticket · Scadenza 6 mesi · Scadenza 12 mesi · 3R1 (vuoto) |
+| ETR1001FH | Chiusura Ticket · Scadenza 6/12 mesi (vuoti) |
+| 1000 IF | Chiusura Ticket · Scadenza 6/12 mesi (vuoti) · Scadenze Francesi |
+| ETR421 / ETR521 / ETR522 | nessuno ("Work in progress") |
+
+Le sei scadenze con testo (E404P 6 mesi, 12 mesi, V.I, V.T; ETR1000 6 e 12 mesi) scrivevano in automatico **due** testi,
+uno in "Avaria Segnalata" e uno in "Descrizione Intervento": ora sono, alla lettera, in `CatalogoMacroAvaria.Scadenze`.
+Le macro di "Descrizione Intervento": nomi per treno da `shortcuts.json` (`ShortcutsManager`), testo da `GetMacroText`,
+pulsante "Inserisci" non focalizzabile; il testo entra al cursore della casella attiva, riconosciuta dal `Tag`, e senza
+casella attiva compare un avviso. **Segnaposto dinamici: nessuno.** L'unico è «XXX» di "Sost. Componente", da completare
+a mano: le nuove macro entrano quindi anch'esse alla lettera.
+
+**Fase 2 — la flotta apre la Chiusura Ticket.**
+- `modules/email/FlotteEmail.cs` (nuovo): `FlottaEmail` (etichetta, `TrainType`, prefissi di cartella ed esclusioni,
+  `HaPrefissoNd`, `Azioni`) e il catalogo `FlotteEmail`, con chiavi e prefissi **identici** a quelli che le sotto-viste
+  passavano a `TrainViewHelper.LoadCartelle`. `ApreDirettamenteChiusuraTicket` = nessuna azione: vero per tutte tranne
+  `Etr1000If`, che ha `["Chiusura Ticket", "Scadenze Francesi"]`.
+- `EmailView.ApriFlotta`: Chiusura Ticket diretta (`TrainViewHelper.ApriChiusuraTicket`), oppure `ETR1000IFView`. Le due
+  azioni sono proprietà sostituibili (`ApriChiusuraTicket`, `MostraVista`) per i test, dove un dialog modale non si apre.
+  Lo XAML della griglia non è cambiato.
+- `ChiusuraTicketDialog`, nuova intestazione: "Chiusura Ticket {flotta}", "Cartella selezionata" con la più recente della
+  flotta (stessa ricerca di prima, ora `TrainViewHelper.TrovaCartelle`) e "Prefisso ND" solo dove c'era. Cambiare cartella
+  ricostruisce i riquadri dalle locomotive della nuova cartella. Se c'è già qualcosa di scritto chiede conferma, e con «No»
+  torna la cartella di prima. Aperta dalla sotto-vista I-F, cartella e ND scelti lì restano selezionati. Per un tipo di
+  treno che non è una flotta l'intestazione è nascosta e il dialog funziona come prima.
+- `ETR1000IFView`: tolti i due pulsanti vuoti "Scadenza 6/12 mesi"; "Scadenze Francesi" non è stata toccata.
+- **Tolte sette sotto-viste**: `E404PView`, `ETR700View`, `ETR1000View`, `ETR1000FHView`, `ETR421View`, `ETR521View`,
+  `ETR522View`. Tolto anche `TrainViewHelper.GenerateScadenzaEmailWithDialog`, che non aveva più chiamanti.
+- ETR421, ETR521 ed ETR522, prima "Work in progress" senza pulsanti, ora aprono anch'esse la Chiusura Ticket, come
+  richiesto per tutte le flotte tranne la I-F.
+
+**Fase 3 — macro di "Avaria Segnalata".**
+- Colonna di destra della Chiusura Ticket: "Avaria Segnalata" **sopra** "Descrizione Intervento", stessa riga
+  (`InterventoRowStyle`), stesso pulsante (`InserisciBtnStyle`, non focalizzabile). Le due liste stanno in uno
+  `ScrollViewer`, e i pulsanti finali in una riga propria: su schermi bassi le macro scorrono invece di finire sotto
+  "Conferma e Apri Outlook".
+- `dialogs/CatalogoMacroAvaria.cs` raccoglie le macro.
+  - Scadenze con testi identici (avaria **e** intervento) diventano una macro sola.
+  - La flotta compare nell'etichetta solo se lo stesso tipo di scadenza ha testi diversi fra flotte.
+  - Risultato, 6 macro: «Scadenza 6 mesi · ETR500», «Scadenza 6 mesi · ETR1000», «Scadenza 12 mesi · ETR500»,
+    «Scadenza 12 mesi · ETR1000», «Scadenza V.I», «Scadenza V.T».
+  - Il suggerimento di ogni macro mostra entrambi i testi e le flotte.
+- Meccanismo comune: `dialogs/InserimentoMacro.Inserisci`, estratto **senza cambiamenti** dal gestore di "Descrizione
+  Intervento" e ora usato da entrambe le colonne. Comprende la regola dello spazio, che guarda la fine del testo e non il
+  carattere prima del cursore. La casella si riconosce dal `Tag` ("Descrizione avaria…" / "Dettagli intervento…"); senza
+  casella attiva l'avviso è «Seleziona prima la casella di testo 'Avaria Segnalata'…».
+- ⚠️ **Scelta da conoscere:** i vecchi pulsanti scrivevano anche la "Descrizione Intervento". Per non perdere quei testi,
+  una macro di avaria completa la "Descrizione Intervento" **dello stesso riquadro solo se è vuota**
+  (`CatalogoMacroAvaria.CompletaIntervento`); un testo già scritto, anche a mano, non viene mai toccato. Se non si vuole,
+  basta togliere quella chiamata in `BtnInserisciAvaria_Click`.
+
+**Cosa non è cambiato.**
+- `EmailService` non è stato toccato: oggetto, destinatari, allegati PDF, corpo con firma (§5.5), `info_ticket.json`
+  (ponte verso EXCEL/Report Interventi e "Panoramica") e registro attività.
+- Non sono stati toccati `DestinatariManager` né `shortcuts.json`. Le voci "Scadenza …", "R2" e "3R1" dei destinatari
+  restano nella configurazione, irraggiungibili, come "Log Dump" in §5.10. Lo stesso vale per i rami "Scadenza 6/12 Mesi"
+  di `BuildSubject`.
+- ⚠️ **Conseguenza:** una scadenza fatta con le macro parte come Chiusura Ticket, con oggetto «CHIUSURA TICKET …» e i
+  destinatari della voce "Chiusura Ticket". Non parte più come «Revisione semestrale/annuale …» con i destinatari della voce
+  "Scadenza …". Le Scadenze Francesi della I-F sono invariate.
+
+**Test: 1423/1423** (+73 rispetto ai 1350 di §6.1-septuagies-semel). Build della `.sln` senza avvisi oltre NU1902/NU1903.
+- `FlotteEmailTests`: le otto flotte; tutte dirette tranne la I-F, che ha solo le due azioni; nessun pulsante di scadenza;
+  chiavi, prefissi e ND come le vecchie sotto-viste; `DaTrainType`, compresa la vecchia chiave "ETR1000FH".
+- `EmailViewFlotteTests` (WPF): otto pulsanti con `Style` esplicito; il clic su ogni flotta apre la Chiusura Ticket senza
+  navigare; la I-F mostra `ETR1000IFView`, che ha solo "Chiusura Ticket" e "Scadenze Francesi".
+- `ChiusuraTicketDialogTests` (WPF, LOG & DUMP temporanea, collezione dello stato globale, scorciatoie finte per non
+  toccare `shortcuts.json`):
+  - cartella più recente, locomotive, ND per flotta;
+  - cartella e ND passati dalla I-F;
+  - tipo sconosciuto; cambio cartella;
+  - macro di avaria generate con lo **stesso oggetto `Style`** dei pulsanti di intervento, e sopra di esse.
+- `CatalogoMacroAvariaTests`:
+  - i sei testi copiati una seconda volta, come guardia;
+  - nessun testo perso, nessun doppione, I-F esclusa;
+  - etichette con e senza flotta;
+  - completamento dell'intervento solo se vuoto.
+- `InserimentoMacroTests`: spazio, a capo, cursore all'inizio, in mezzo e oltre la fine; testo alla lettera.
+- `TrovaCartelleTests`: esclusioni ETR1000 contro I-F/FH, prefissi I-F, maiuscole, cartella più recente, nessuna cartella.
+
+Finestra disegnata in un'immagine (1600×900 ETR700, 1366×700 E404P) con un test temporaneo poi cancellato: intestazione,
+colonne e scorrimento come previsto. ⚠️ Non provato nell'app vera: il clic su "Inserisci" con il fuoco in una casella reale
+(il fuoco da tastiera non si simula su una finestra non mostrata; il meccanismo è coperto da `InserimentoMacroTests`) e la
+bozza in Outlook.
+
+**Note per dopo, non fatte perché fuori richiesta.**
+- Per ETR421, ETR521 ed ETR522, `GetMacroText` non ha testi: le macro di "Descrizione Intervento" inseriscono il **nome**
+  della macro. Era già così, ma ora queste flotte arrivano alla Chiusura Ticket.
+- In `BuildHtmlBody`, `targetTrains` contiene "ETR1000I-F" mentre la chiave della I-F è "ETR1000IF". La Chiusura Ticket
+  della I-F quindi non mostra l'elenco LOG/DUMP: va verificato se è voluto.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
