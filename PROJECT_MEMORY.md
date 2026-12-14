@@ -6884,6 +6884,57 @@ esistente intatto. `AppPathsTests.LaRubricaNonEUnSeedIncorporato`. `DatabaseSeed
 
 Suite **1264/1264**. Build: 0 errori, i soli 4 avvisi NU1902/NU1903. I file condivisi sono rimasti identici dopo i test.
 
+### 6.1-sexagies-sexies Release di produzione 2.0.14: nuova interfaccia, profilo, Realtime da Outlook, indirizzi su SharePoint
+
+**Richiesta.** "Sì, pubblica": distribuire gli Sprint 51–54 (§6.1-sexagies-bis … §6.1-sexagies-quinquies). Due commit:
+- `d3421c7`: codice, test e documentazione dei quattro sprint;
+- `2641d73` (`Update 2.0.14`): solo `<Version>`.
+
+**Prima del commit**, repository pubblico, sulle 8168 righe aggiunte (stampati solo conteggi):
+- nessun indirizzo diverso da `@example.*`/`@esempio.*`;
+- nessun percorso utente reale (solo `C:\Users\tecnico` dei test);
+- nessun cognome della rubrica né dominio aziendale. L'unica corrispondenza è l'account GitHub `AlessioBassetto` in
+  §6.1-sexagies-quater, già pubblico come autore.
+- Binari nel commit: `emails.db` tolto e `train_software.db` ricompattato (§6.1-sexagies-quater).
+
+**Procedura** come §6.1-sexagies-semel:
+- `<Version>` a **2.0.14**, poi `dotnet clean` + `dotnet test` → **1264/1264**;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.14+2641d737…` = commit taggato), `.pdb` rimosso;
+- `PersonalAutomationTool.exe`: **98 918 292 byte** (+159 KB), sha256
+  `dbb6351d281b6ae934debf6341f2c1845811a48cd23ad541eb4099c052d3bb45`.
+
+**Contenuto del pacchetto**, aperto con un lettore del formato single-file come potrebbe fare chiunque lo scarichi:
+- 277 file, nessun `emails.db` né `destinatari*`;
+- 0 indirizzi non d'esempio in `PersonalAutomationTool.dll`;
+- negli altri file solo falsi positivi (nomi di algoritmi SSH `…@openssh.com`, byte casuali).
+
+**Prova del pacchetto definitivo**, con l'app dell'utente chiusa (controllato prima con `Get-Process`): copia con un
+altro nome, quindi senza controllo degli aggiornamenti, chiusa con `Stop-Process` sul suo PID dopo ~20 s.
+- Finestra principale in **3,1 s**; CPU 5,5 s in tutto (avvio compreso); memoria 192 MB.
+- Cornice nuova completa (barra laterale, riquadro del profilo, barra di stato con `v2.0.14`), HOME "Interventi in
+  corso" con le 3 cartelle madri reali.
+- ⚠️ Per catturare la finestra con `PrintWindow` da PowerShell serve `SetProcessDPIAware()` prima di `GetWindowRect`:
+  senza, a 125% di scala il rettangolo è in pixel logici (2062×1118 invece di 2578×1398) e l'immagine è tagliata a
+  destra e in basso.
+- **Esito:**
+  - `crash.log` invariato;
+  - LOG & DUMP e cartella SharePoint identiche (nome, dimensione, data di modifica);
+  - cartella dati: un solo file nuovo, `realtime_outlook.log`, con `OutlookNonDisponibile` (Outlook classico chiuso);
+  - rubrica locale invariata: stessa `user_version` (2) di quella condivisa, quindi nessuna sincronizzazione;
+  - nessun temporaneo in `%TEMP%\iscot-autotool-condivisi`, nessun processo rimasto.
+
+Poi `git push origin main`, tag annotato `v2.0.14` su `2641d73`, `gh release create --verify-tag` (il token di `gh` era
+raggiungibile da questa sessione). Note di rilascio: sezione ⚠️ su rubrica e destinatari da SharePoint (cosa serve su un
+PC nuovo, dove controllare), poi interfaccia, profilo e Realtime. Verificato dall'API pubblica senza credenziali:
+- `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
+- asset con dimensione e digest identici al file locale;
+- download anonimo (HTTP 200) con la stessa impronta.
+
+⚠️ Non verificati:
+- l'aggiornamento effettivo 2.0.13 → 2.0.14 sui PC dei tecnici (avviene alla prossima apertura dell'app);
+- un PC nuovo che riceve rubrica e destinatari da SharePoint (coperto solo dai test, §6.1-sexagies-quinquies);
+- lo scaricamento del Realtime con Outlook classico aperto, nel pacchetto definitivo.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
