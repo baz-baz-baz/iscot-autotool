@@ -42,6 +42,8 @@ namespace PersonalAutomationTool.Tests.Core
         [Fact]
         public void CartellaResettabile_AccettaLaCartellaDatiReale()
         {
+            // Solo il percorso: la guardia confronta stringhe, la cartella vera non viene toccata.
+            Assert.True(FactoryResetService.CartellaResettabile(AppPaths.CartellaDatiDiSistema));
             Assert.True(FactoryResetService.CartellaResettabile(AppPaths.CartellaDatiPredefinita));
         }
 

@@ -16,9 +16,9 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
     /// deve perdere quei destinatari, e una configurazione nuova deve usare direttamente la chiave
     /// aggiornata.
     /// <para>
-    /// Stesso schema backup/restore di <see cref="PersonalAutomationTool.Tests.Modules.PassaggioConsegne.AzioneDestinatariTests"/>:
-    /// <c>destinatari.json</c> vive in <c>AppPaths.DataFolder</c> (<c>%LOCALAPPDATA%\iscot-autotool</c>), lo stesso percorso
-    /// letto dall'applicazione installata.
+    /// Stesso schema di <see cref="PersonalAutomationTool.Tests.Modules.PassaggioConsegne.AzioneDestinatariTests"/>:
+    /// <c>destinatari.json</c> vive in <c>AppPaths.DataFolder</c>, che nei test è la cartella temporanea di
+    /// <see cref="CartelleDiProva"/> e mai quella dell'applicazione installata.
     /// </para>
     /// </summary>
     [Collection("SharedAppDataState")]
@@ -30,7 +30,6 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
             []);
 
         private readonly string _configPath;
-        private readonly string? _preexistingContent;
         private readonly DatiDestinatariPredefiniti? _predefinitiPrecedenti = DestinatariManager.Predefiniti;
 
         public DestinatariManagerEtr1001FhTests()
@@ -38,11 +37,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
             AppPaths.Initialize();
             _configPath = AppPaths.DataFile("destinatari.json");
 
-            if (File.Exists(_configPath))
-            {
-                _preexistingContent = File.ReadAllText(_configPath);
-                File.Delete(_configPath);
-            }
+            if (File.Exists(_configPath)) File.Delete(_configPath);
 
             DestinatariManager.Predefiniti = Finti;
         }
@@ -52,8 +47,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
             DestinatariManager.Predefiniti = _predefinitiPrecedenti;
             try
             {
-                if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);
-                else if (File.Exists(_configPath)) File.Delete(_configPath);
+                if (File.Exists(_configPath)) File.Delete(_configPath);
             }
             catch { /* pulizia best-effort */ }
         }

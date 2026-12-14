@@ -167,12 +167,12 @@ namespace PersonalAutomationTool.Tests.Core
         }
 
         [Fact]
-        public void IlLogRealeStaInLocalAppDataIscotAutotool()
+        public void IlLogStaNellaCartellaDatiAccantoAiDatiApplicativi()
         {
-            string atteso = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iscot-autotool", "crash.log");
-
-            Assert.Equal(atteso, CrashReporter.PercorsoLog, ignoreCase: true);
+            // Sulla macchina vera è %LOCALAPPDATA%\iscot-autotool\crash.log (la cartella è verificata in
+            // AppPathsTests); nei test la cartella dati è quella temporanea di CartelleDiProva, così
+            // nemmeno un errore registrato per sbaglio finisce nel log reale.
+            Assert.Equal(Path.Combine(AppPaths.CartellaDatiPredefinita, "crash.log"), CrashReporter.PercorsoLog, ignoreCase: true);
         }
 
         // ------------------------------------------------------------------

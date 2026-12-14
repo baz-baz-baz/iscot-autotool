@@ -236,36 +236,31 @@ namespace PersonalAutomationTool.Tests.Core
     }
 
     /// <summary>
-    /// <see cref="HitachiPathResolver.LeggiOverrideManuale"/> tocca il file reale
+    /// <see cref="HitachiPathResolver.LeggiOverrideManuale"/> tocca il file
     /// <c>paths_config.json</c> sotto <c>AppPaths.DataFolder</c> — stessa cartella di
     /// <c>hitachi_paths.json</c> — quindi nella stessa collection di <c>HitachiPathsManagerTests</c> per
-    /// lo stesso motivo lì documentato: serializzare l'accesso allo stato condiviso di
-    /// <c>%LOCALAPPDATA%\iscot-autotool</c> fra classi di test eseguite in parallelo.
+    /// lo stesso motivo lì documentato: serializzare l'accesso allo stato condiviso della cartella dati
+    /// fra classi di test eseguite in parallelo. Nei test quella cartella è la temporanea di
+    /// <see cref="CartelleDiProva"/>, mai <c>%LOCALAPPDATA%\iscot-autotool</c>.
     /// </summary>
     [Collection("SharedAppDataState")]
     public sealed class HitachiPathResolverOverrideTests : IDisposable
     {
         private readonly string _configPath;
-        private readonly string? _preexistingContent;
 
         public HitachiPathResolverOverrideTests()
         {
             AppPaths.Initialize();
             _configPath = AppPaths.DataFile("paths_config.json");
 
-            if (File.Exists(_configPath))
-            {
-                _preexistingContent = File.ReadAllText(_configPath);
-                File.Delete(_configPath);
-            }
+            if (File.Exists(_configPath)) File.Delete(_configPath);
         }
 
         public void Dispose()
         {
             try
             {
-                if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);
-                else if (File.Exists(_configPath)) File.Delete(_configPath);
+                if (File.Exists(_configPath)) File.Delete(_configPath);
             }
             catch { /* pulizia best-effort, come nelle altre suite sullo stato condiviso */ }
         }

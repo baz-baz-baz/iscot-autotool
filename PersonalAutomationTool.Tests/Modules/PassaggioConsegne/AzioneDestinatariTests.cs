@@ -22,16 +22,15 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
     /// </para>
     ///
     /// <para>
-    /// <b>Backup/restore, non solo lettura.</b> <c>GetRecipients</c> passa da <c>LoadConfig</c>, che
+    /// <b>Il file viene rimosso, non solo letto.</b> <c>GetRecipients</c> passa da <c>LoadConfig</c>, che
     /// se non trova <c>destinatari.json</c> genera e salva la configurazione di default — proprio ciò
-    /// che questa suite vuole verificare. Dallo Sprint 16 (§6.1-duodevicies) quel file vive nella cartella
-    /// dati di <c>AppPaths</c> (<c>%LOCALAPPDATA%\iscot-autotool</c> dallo Sprint 29), lo stesso percorso
-    /// letto dall'applicazione installata:
-    /// senza backup/restore, una macchina con un <c>destinatari.json</c> già personalizzato a mano
-    /// (l'indirizzario reale che questo stesso modulo esiste per non perdere, §6.1-quaterdecies)
-    /// verrebbe letto al posto dei valori di default attesi dalle asserzioni, con risultati che
-    /// dipendono da quella macchina invece che dal codice. Il costruttore mette da parte il file
-    /// reale se presente, <c>Dispose</c> lo ripristina — stesso schema di
+    /// che questa suite vuole verificare. Il file vive nella cartella dati di <c>AppPaths</c>, che nei
+    /// test è la cartella temporanea di <see cref="CartelleDiProva"/> e mai
+    /// <c>%LOCALAPPDATA%\iscot-autotool</c>: fino alla 2.0.15 era quella vera, e il backup/ripristino
+    /// che questa suite faceva riscriveva l'indirizzario del tecnico (quello che questo stesso modulo
+    /// esiste per non perdere, §6.1-quaterdecies) a ogni esecuzione. Il costruttore rimuove un file
+    /// lasciato da un'altra suite, perché le asserzioni dipendano dal codice e non dall'ordine dei
+    /// test; <c>Dispose</c> rimuove quello generato — stesso schema di
     /// <see cref="PersonalAutomationTool.Tests.Core.HitachiPathsManagerTests"/>.
     /// </para>
     /// </summary>
@@ -51,7 +50,6 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             []);
 
         private readonly string _configPath;
-        private readonly string? _preexistingContent;
         private readonly DatiDestinatariPredefiniti? _predefinitiPrecedenti = DestinatariManager.Predefiniti;
 
         public AzioneDestinatariTests()
@@ -59,11 +57,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             AppPaths.Initialize();
             _configPath = AppPaths.DataFile("destinatari.json");
 
-            if (File.Exists(_configPath))
-            {
-                _preexistingContent = File.ReadAllText(_configPath);
-                File.Delete(_configPath);
-            }
+            if (File.Exists(_configPath)) File.Delete(_configPath);
 
             DestinatariManager.Predefiniti = Finti;
         }
@@ -73,8 +67,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             DestinatariManager.Predefiniti = _predefinitiPrecedenti;
             try
             {
-                if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);
-                else if (File.Exists(_configPath)) File.Delete(_configPath);
+                if (File.Exists(_configPath)) File.Delete(_configPath);
             }
             catch { /* pulizia best-effort */ }
         }
