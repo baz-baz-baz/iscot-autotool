@@ -38,8 +38,21 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
     [Collection("SharedAppDataState")]
     public sealed class AzioneDestinatariTests : IDisposable
     {
+        /// <summary>
+        /// Destinatari predefiniti finti: quelli veri non sono nel codice pubblico (§6.1-sexagies-quater). Il nome
+        /// dell'azione è scritto per esteso, non preso dalla costante del modulo: è proprio quella che si verifica.
+        /// </summary>
+        private static readonly DatiDestinatariPredefiniti Finti = new(
+            [
+                new DestinatariAzione("E404P", "Passaggio di consegne", "turno.imc@example.com", "referente.uno@example.com"),
+                new DestinatariAzione("ETR700", "Passaggio di consegne", "turno.imc@example.com", "referente.due@example.com"),
+                new DestinatariAzione("ETR1000", "Passaggio di consegne", "turno.imc@example.com", "referente.tre@example.com"),
+            ],
+            []);
+
         private readonly string _configPath;
         private readonly string? _preexistingContent;
+        private readonly DatiDestinatariPredefiniti? _predefinitiPrecedenti = DestinatariManager.Predefiniti;
 
         public AzioneDestinatariTests()
         {
@@ -51,10 +64,13 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
                 _preexistingContent = File.ReadAllText(_configPath);
                 File.Delete(_configPath);
             }
+
+            DestinatariManager.Predefiniti = Finti;
         }
 
         public void Dispose()
         {
+            DestinatariManager.Predefiniti = _predefinitiPrecedenti;
             try
             {
                 if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);

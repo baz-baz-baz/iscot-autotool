@@ -12,6 +12,7 @@ using ClosedXML.Excel;
 using Microsoft.Win32;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Profilo;
 using PersonalAutomationTool.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Modules.Verifiche
@@ -199,6 +200,9 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// <summary>"Cancella Realtime" in corso: il pulsante resta spento. Solo thread UI.</summary>
         private bool _cancellazioneRealtimeInCorso;
 
+        /// <summary>"Aggiorna Realtime" in corso: i due pulsanti del Realtime restano spenti. Solo thread UI.</summary>
+        private bool _aggiornamentoRealtimeInCorso;
+
         /// <summary>Numero dell'ultimo avviso mostrato: un avviso più recente non viene nascosto dal timer di uno vecchio. Solo thread UI.</summary>
         private int _numeroAvviso;
 
@@ -221,6 +225,13 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// REALTIME IMC e il suo registro delle letture, e svuota la colonna TABULATO.
         /// </summary>
         public System.Windows.Input.ICommand CancellaRealtimeCommand { get; }
+
+        /// <summary>
+        /// "Aggiorna Realtime" (accanto a "Cancella Realtime"): cerca subito in Outlook l'ultimo REALTIME IMC AV Milano.pdf
+        /// e, se è nuovo o manca, lo mette in LOG &amp; DUMP (<see cref="ScaricatoreRealtimeImc"/>). Lo stesso controllo
+        /// avviene da solo ogni 30 minuti.
+        /// </summary>
+        public System.Windows.Input.ICommand AggiornaRealtimeCommand { get; }
 
         public VerificheViewModel()
         {
@@ -262,7 +273,24 @@ namespace PersonalAutomationTool.Modules.Verifiche
                             "Cancella Realtime", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 },
-                _ => !_cancellazioneRealtimeInCorso);
+                _ => !_cancellazioneRealtimeInCorso && !_aggiornamentoRealtimeInCorso);
+
+            AggiornaRealtimeCommand = new RelayCommand(
+                async _ =>
+                {
+                    // Come sopra: è un async void, un errore imprevisto non deve arrivare al dispatcher.
+                    try
+                    {
+                        await AggiornaRealtimeAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        CrashReporter.RegistraAnomalia("VERIFICHE: Aggiorna Realtime non riuscito", ex);
+                        MessageBox.Show($"Errore imprevisto durante \"Aggiorna Realtime\":\n{ex.Message}",
+                            "Aggiorna Realtime", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                },
+                _ => !_cancellazioneRealtimeInCorso && !_aggiornamentoRealtimeInCorso);
 
             _debouncer = new Debouncer(RitardoDebounce, () => _ = RicaricaSenzaEccezioniAsync(),
                 ex => CrashReporter.RegistraAnomalia("VERIFICHE: ricarica dopo una modifica dei file non avviata", ex));
@@ -382,6 +410,34 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 MostraAvviso(esito.Messaggio);
             else
                 MessageBox.Show(esito.Messaggio, "Cancella Realtime", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        /// <summary>
+        /// "Aggiorna Realtime": una verifica su Outlook fuori dal thread UI. Se va bene (anche senza nulla di nuovo) l'esito
+        /// compare in fondo alla vista e sparisce da solo; se Outlook non è aperto o la scrittura non riesce, una finestra lo
+        /// spiega. Il tabulato nuovo arriva nella colonna TABULATO dal monitor di LOG &amp; DUMP, come sempre.
+        /// </summary>
+        private async Task AggiornaRealtimeAsync()
+        {
+            if (_aggiornamentoRealtimeInCorso) return;
+
+            EsitoVerificaRealtimeOutlook esito;
+            _aggiornamentoRealtimeInCorso = true;
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            try
+            {
+                esito = await ScaricatoreRealtimeImc.AggiornaOraAsync().ConfigureAwait(true);
+            }
+            finally
+            {
+                _aggiornamentoRealtimeInCorso = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+
+            if (esito.Riuscita)
+                MostraAvviso(esito.Messaggio);
+            else
+                MessageBox.Show(esito.Messaggio, "Aggiorna Realtime", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         /// <summary>Mostra <paramref name="testo"/> in fondo alla vista per <see cref="DurataAvviso"/>. Un solo timer, solo mentre l'avviso è visibile. Thread UI.</summary>
@@ -528,7 +584,8 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 return;
             }
 
-            var dialog = new CognomeDialog($"Treno {riga.Treno} — Loco {riga.Loco}")
+            // Cognome del profilo utente già proposto (barra laterale): modificabile, per chi archivia per un collega.
+            var dialog = new CognomeDialog($"Treno {riga.Treno} — Loco {riga.Loco}", ProfiloUtenteCorrente.Predefinito.Profilo.Utente)
             {
                 Owner = Application.Current?.MainWindow
             };

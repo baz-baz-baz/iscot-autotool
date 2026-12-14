@@ -241,6 +241,15 @@ namespace PersonalAutomationTool.Tests.Core
         }
 
         [Fact]
+        public void LaRubricaNonEUnSeedIncorporato()
+        {
+            // La rubrica contiene indirizzi reali e arriva da SharePoint (§6.1-sexagies-quinquies): mai nell'eseguibile.
+            Assert.DoesNotContain(AppPaths.SeedIncorporatiGestiti, s => s.Relativo.EndsWith("emails.db", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(typeof(AppPaths).Assembly.GetManifestResourceNames(),
+                r => r.Contains("emails", StringComparison.OrdinalIgnoreCase) || r.Contains("destinatari", StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Fact]
         public void OgniSeedIncorporatoEUnFileDiStatoGestito()
         {
             foreach (var (relativo, _) in AppPaths.SeedIncorporatiGestiti)

@@ -23,8 +23,9 @@ namespace PersonalAutomationTool.Modules.Database
         string? Errore = null);
 
     /// <summary>
-    /// Allineamento forzato delle tabelle anagrafiche "master" (<c>flotte</c>, <c>indirizzi_email</c>)
-    /// al seed incorporato nella release corrente, all'avvio dell'applicazione.
+    /// Allineamento forzato delle tabelle anagrafiche "master" (<c>flotte</c>; <c>indirizzi_email</c> solo tramite
+    /// <see cref="DatiCondivisiSharePoint"/>, che riusa <see cref="SincronizzaSeNecessario"/>) al seed incorporato nella
+    /// release corrente, all'avvio dell'applicazione.
     ///
     /// <para>
     /// <b>Il difetto che questa classe corregge.</b> <see cref="AppPaths.EstraiSeedMancanti"/> scrive
@@ -68,7 +69,6 @@ namespace PersonalAutomationTool.Modules.Database
             new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
             {
                 ["train_software.db"] = ["flotte"],
-                ["emails.db"] = ["indirizzi_email"],
             };
 
         private static readonly IReadOnlyDictionary<string, int> RigheVuote = new Dictionary<string, int>();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using PersonalAutomationTool.Core.Profilo;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
 using PersonalAutomationTool.Modules.Verifiche;
 using Xunit;
@@ -221,7 +222,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             var vm = CreaViewModel(mailService: posta);
             var rapportino = vm.RapportinoSelezionato;
             rapportino.Nome = "Alessio";
-            rapportino.Cognome = "Cognome";
+            rapportino.Cognome = "Rossetti";
             rapportino.TurnoSelezionato = TurnoPredefinito.Primo;
             rapportino.Interventi[0].TrenoLoco = "E404P 618";
             rapportino.Interventi[0].CompilazioneOdl = true;
@@ -332,7 +333,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             var vm = CreaViewModel();
             var rapportino = vm.RapportinoSelezionato;
             rapportino.Nome = "Alessio";
-            rapportino.Cognome = "Cognome";
+            rapportino.Cognome = "Rossetti";
             rapportino.TurnoSelezionato = TurnoPredefinito.Primo;
             rapportino.Interventi[0].TrenoLoco = "E404P 618";
             rapportino.Interventi[0].ChiusuraTicket = true;
@@ -512,18 +513,115 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
         // Supporto
         // ------------------------------------------------------------------
 
+        // ------------------------------------------------------------------
+        // Profilo utente: nome e cognome precompilati
+        // ------------------------------------------------------------------
+
+        private static readonly ProfiloUtente MarcoRossi = new("Marco", "Rossi");
+
+        [Fact]
+        public void Profilo_AllAvvio_PrecompilaTuttiETreIRapportini()
+        {
+            var vm = CreaViewModel(profilo: () => MarcoRossi);
+
+            Assert.All(vm.Rapportini, r =>
+            {
+                Assert.Equal("Marco", r.Nome);
+                Assert.Equal("Rossi", r.Cognome);
+            });
+        }
+
+        [Fact]
+        public void ProfiloVuoto_NessunaPrecompilazione()
+        {
+            var vm = CreaViewModel(profilo: () => ProfiloUtente.Vuoto);
+
+            Assert.All(vm.Rapportini, r => Assert.Equal(string.Empty, r.Nome));
+        }
+
+        [Fact]
+        public void Profilo_ICampiRestanoModificabili()
+        {
+            var vm = CreaViewModel(profilo: () => MarcoRossi);
+
+            vm.RapportinoSelezionato.Cognome = "Bianchi";
+
+            Assert.Equal("Bianchi", vm.RapportinoSelezionato.Cognome);
+        }
+
+        [Fact]
+        public async Task Profilo_DopoInvioRiuscito_IlRapportinoRestaVuoto()
+        {
+            // §6.1-quadragies-ter: dopo un invio il rapportino si svuota, nome compreso, anche con il profilo
+            // impostato. Ripartire precompilati riaprirebbe la strada al rapportino mandato da un collega con
+            // il nome di chi ha smontato.
+            var vm = CreaViewModel(profilo: () => MarcoRossi);
+            var rapportino = vm.RapportinoSelezionato;
+            rapportino.Interventi[0].TrenoLoco = "E404P 618";
+
+            await vm.GeneraMailAsync();
+
+            Assert.Equal(string.Empty, rapportino.Nome);
+            Assert.Equal(string.Empty, rapportino.Cognome);
+        }
+
+        [Fact]
+        public async Task UsaProfilo_DopoInvio_RicompilaNomeECognomeInUnClic()
+        {
+            var vm = CreaViewModel(profilo: () => MarcoRossi);
+            await vm.GeneraMailAsync();
+
+            vm.UsaProfiloCommand.Execute(null);
+
+            Assert.Equal("Marco", vm.RapportinoSelezionato.Nome);
+            Assert.Equal("Rossi", vm.RapportinoSelezionato.Cognome);
+        }
+
+        [Fact]
+        public void Reset_ConfermatoDallOperatore_RipartiDalProfilo()
+        {
+            var vm = CreaViewModel(notifica: new NotificaFinta { RispostaConferma = true }, profilo: () => MarcoRossi);
+            vm.RapportinoSelezionato.Cognome = "Bianchi";
+            vm.RapportinoSelezionato.Interventi[0].TrenoLoco = "E404P 618";
+
+            vm.ResetCommand.Execute(null);
+
+            Assert.Equal("Rossi", vm.RapportinoSelezionato.Cognome);
+            Assert.Equal(string.Empty, vm.RapportinoSelezionato.Interventi[0].TrenoLoco);
+        }
+
+        [Fact]
+        public void ProfiloCambiato_AggiornaSoloICampiNonModificatiAMano()
+        {
+            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            using var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
+                new NotificaFinta(), new StatoTurnoDialogServiceFinto(), _ => null,
+                caricaVerificheAllAvvio: false, bus: bus, profilo: () => MarcoRossi);
+            vm.Rapportini[1].Cognome = "Bianchi";   // ETR 700: compilato per un collega
+
+            bus.Pubblica(new ProfiloUtenteCambiato(MarcoRossi, new ProfiloUtente("Luca", "Verdi")));
+
+            Assert.Equal("Verdi", vm.Rapportini[0].Cognome);
+            Assert.Equal("Luca", vm.Rapportini[0].Nome);
+            Assert.Equal("Bianchi", vm.Rapportini[1].Cognome);
+            Assert.Equal("Luca", vm.Rapportini[1].Nome);
+            Assert.Equal("Verdi", vm.ProfiloAttuale.Cognome);
+        }
+
         private static PassaggioConsegneViewModel CreaViewModel(
             IRapportinoPdfExporter? pdfExporter = null,
             IRapportinoMailService? mailService = null,
             INotificaUtente? notifica = null,
             IStatoTurnoDialogService? statoTurnoDialog = null,
-            Func<string, IReadOnlyList<VerificheModel>?>? leggiVerifiche = null) =>
+            Func<string, IReadOnlyList<VerificheModel>?>? leggiVerifiche = null,
+            Func<ProfiloUtente>? profilo = null) =>
             new(pdfExporter ?? new PdfExporterFinto(),
                 mailService ?? new MailServiceFinto(),
                 notifica ?? new NotificaFinta(),
                 statoTurnoDialog ?? new StatoTurnoDialogServiceFinto(),
                 leggiVerifiche ?? (_ => null),
-                caricaVerificheAllAvvio: false);
+                caricaVerificheAllAvvio: false,
+                profilo: profilo);
 
         private sealed class PdfExporterFinto : IRapportinoPdfExporter
         {

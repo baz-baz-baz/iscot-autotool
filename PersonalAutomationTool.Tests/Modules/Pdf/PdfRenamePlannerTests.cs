@@ -75,7 +75,7 @@ namespace PersonalAutomationTool.Tests.Modules.Pdf
         public void CreatePlan_SinglePdf_ProducesFlName()
         {
             string cardPath = CreateCardFolder("ETR700 12");
-            CreateLogSubfolder(cardPath, "SR1247654 LOG ETR700 117 04.02HR 300526 Cognome");
+            CreateLogSubfolder(cardPath, "SR1247654 LOG ETR700 117 04.02HR 300526 Verdi");
             string pdf = CreateEmptyFile(cardPath, "input.pdf");
 
             var card = ScanCard(cardPath);
@@ -84,14 +84,14 @@ namespace PersonalAutomationTool.Tests.Modules.Pdf
             Assert.Equal(PdfRenameOutcome.Ready, plan.Outcome);
             var op = Assert.Single(plan.MoveOperations);
             Assert.Equal(pdf, op.OldPath);
-            Assert.Equal(Path.Combine(cardPath, "FL SR1247654 ETR700 117 IMC AV Milano 300526 Cognome.pdf"), op.NewPath);
+            Assert.Equal(Path.Combine(cardPath, "FL SR1247654 ETR700 117 IMC AV Milano 300526 Verdi.pdf"), op.NewPath);
         }
 
         [Fact]
         public void CreatePlan_SinglePdf_NdPrefix_WhenCardIsNd()
         {
             string cardPath = CreateCardFolder("ETR700 12 ND");
-            CreateLogSubfolder(cardPath, "SR1247654 LOG ETR700 117 04.02HR 300526 Cognome");
+            CreateLogSubfolder(cardPath, "SR1247654 LOG ETR700 117 04.02HR 300526 Verdi");
             CreateEmptyFile(cardPath, "input.pdf");
 
             var card = ScanCard(cardPath, isNd: true);

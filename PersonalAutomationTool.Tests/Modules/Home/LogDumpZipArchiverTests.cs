@@ -36,7 +36,7 @@ namespace PersonalAutomationTool.Tests.Modules.Home
         [InlineData("SR1266760  LOG ETR1000 117")]
         [InlineData("SR1266760 LOG")]
         // Qualunque ticket, treno, loco, software, data e utente: conta solo il prefisso.
-        [InlineData("SR1247654 LOG ETR700 117 04.02HR 300526 Cognome")]
+        [InlineData("SR1247654 LOG ETR700 117 04.02HR 300526 Verdi")]
         [InlineData("SR9 DUMP E404P 627 300526 Bianchi")]
         [InlineData("SR1300001 DUMP ETR500 45 011226 Verdi")]
         [InlineData("SR1300002 LOG ETR1000 I-F 3 05.01 011226 Neri")]
@@ -102,8 +102,8 @@ namespace PersonalAutomationTool.Tests.Modules.Home
             // Nomi diversi da quelli della segnalazione: il filtro è un pattern, non un elenco.
             string[] sr =
             [
-                "SR1247654 DUMP ETR700 117 04.02HR 300526 Cognome",
-                "SR1247654 LOG ETR700 117 04.02HR 300526 Cognome",
+                "SR1247654 DUMP ETR700 117 04.02HR 300526 Verdi",
+                "SR1247654 LOG ETR700 117 04.02HR 300526 Verdi",
                 "SR1300001 LOG E404P 627 011226 Bianchi",
             ];
             string[] altre = ["ETR700-117", "ETR111 117", "E404P_627", "Foto", "Documenti"];

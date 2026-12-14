@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using PersonalAutomationTool.Core;
 
 namespace PersonalAutomationTool.Modules.DestinatariMail
@@ -121,7 +122,10 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
             if (data == null || data.Count == 0)
             {
                 data = GenerateDefaultConfig();
-                SaveConfig(data);
+
+                // Predefiniti non ancora arrivati da SharePoint (lettura in corso, OneDrive offline): la struttura serve
+                // subito, ma salvarla vuota la renderebbe definitiva — il file si crea quando i predefiniti ci sono.
+                if (Predefiniti is not null) SaveConfig(data);
                 return data;
             }
 
@@ -137,41 +141,32 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
         }
 
         /// <summary>
-        /// Destinatari "Passaggio di consegne" aggiornati dal committente (Sprint 33,
-        /// PROJECT_MEMORY.md §6.1-tricies-quinquies) per E404P, ETR700 ed ETR1000. Coppia
-        /// vecchio/nuovo valore, non solo il nuovo: serve per riconoscere — e aggiornare — solo le
-        /// voci ancora al valore di default precedente, esattamente come <see cref="MigrateLegacyTrainName"/>
-        /// fa per il rename di flotta. Un <c>destinatari.json</c> già personalizzato a mano dal
-        /// tecnico su questa azione resta intatto.
+        /// Destinatari predefiniti e aggiornamenti noti: indirizzi reali, quindi fuori dal codice e dall'eseguibile
+        /// pubblici. Li imposta <see cref="PersonalAutomationTool.Modules.Database.DatiCondivisiSharePoint"/> dopo averli
+        /// letti dalla cartella SharePoint condivisa (§6.1-sexagies-quinquies di PROJECT_MEMORY.md); i test li sostituiscono
+        /// con indirizzi finti. <see langword="null"/> finché non sono arrivati: azioni con destinatari vuoti, nessun
+        /// aggiornamento, e <see cref="LoadConfig"/> non crea <c>destinatari.json</c>.
         /// </summary>
-        private static readonly (string TrainName, string ActionName, string OldTo, string OldCc, string NewTo, string NewCc)[] KnownRecipientUpdates =
-        [
-            ("E404P", "Passaggio di consegne",
-                "rimosso@example.com; rimosso@example.com",
-                "rimosso@example.com",
-                "rimosso@example.com",
-                "rimosso@example.com; rimosso@example.com; rimosso@example.com"),
-            ("ETR700", "Passaggio di consegne",
-                "rimosso@example.com",
-                "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com",
-                "rimosso@example.com",
-                "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com"),
-            ("ETR1000", "Passaggio di consegne",
-                "rimosso@example.com",
-                "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com",
-                "rimosso@example.com",
-                "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com"),
-        ];
+        internal static DatiDestinatariPredefiniti? Predefiniti
+        {
+            get => Volatile.Read(ref _predefiniti);
+            set => Volatile.Write(ref _predefiniti, value);
+        }
+        private static DatiDestinatariPredefiniti? _predefiniti;
 
         /// <summary>
-        /// Applica <see cref="KnownRecipientUpdates"/> alle voci ancora al valore precedente.
+        /// Applica gli aggiornamenti noti di <see cref="Predefiniti"/> — i destinatari "Passaggio di consegne" cambiati
+        /// dal committente per E404P, ETR700 ed ETR1000 (Sprint 33, PROJECT_MEMORY.md §6.1-tricies-quinquies). Coppia
+        /// vecchio/nuovo valore, non solo il nuovo: aggiorna solo le voci ancora al valore di default precedente,
+        /// esattamente come <see cref="MigrateLegacyTrainName"/> fa per il rename di flotta. Un <c>destinatari.json</c>
+        /// già personalizzato a mano dal tecnico su questa azione resta intatto.
         /// Restituisce <see langword="true"/> se ha modificato almeno un'azione.
         /// </summary>
         internal static bool ApplyKnownRecipientUpdates(ObservableCollection<TrainConfig> config)
         {
             bool changed = false;
 
-            foreach (var (trainName, actionName, oldTo, oldCc, newTo, newCc) in KnownRecipientUpdates)
+            foreach (var (trainName, actionName, oldTo, oldCc, newTo, newCc) in (Predefiniti ?? DatiDestinatariPredefiniti.Vuoti).Aggiornamenti)
             {
                 var train = config.FirstOrDefault(t => t.TrainName.Equals(trainName, StringComparison.OrdinalIgnoreCase));
                 var action = train?.Actions.FirstOrDefault(a => a.ActionName.Equals(actionName, StringComparison.OrdinalIgnoreCase));
@@ -243,70 +238,38 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
             return null;
         }
 
+        /// <summary>
+        /// Flotte e azioni del <c>destinatari.json</c> creato al primo avvio, nell'ordine di sempre. Solo la struttura:
+        /// i destinatari vengono da <see cref="Predefiniti"/>.
+        /// </summary>
+        private static readonly (string Flotta, string[] Azioni)[] StrutturaPredefinita =
+        [
+            ("E404P", ["Passaggio di consegne", "Chiusura Ticket", "Log Dump", "Scadenza 6 Mesi", "Scadenza 12 Mesi", "Scadenza V.I", "Scadenza V.T", "R2"]),
+            ("ETR700", ["Passaggio di consegne", "Chiusura Ticket"]),
+            ("ETR1000", ["Passaggio di consegne", "Chiusura Ticket", "Scadenza 6 mesi", "Scadenza 12 mesi", "3R1"]),
+            ("ETR1000IF", ["Passaggio di consegne", "Chiusura Ticket", "Scadenza 6 mesi", "Scadenza 12 mesi", "Scadenze Francesi"]),
+            ("ETR1001FH", ["Passaggio di consegne", "Chiusura Ticket", "Scadenza 6 mesi", "Scadenza 12 mesi"]),
+        ];
+
         private static ObservableCollection<TrainConfig> GenerateDefaultConfig()
         {
-            var config = new ObservableCollection<TrainConfig>
+            var predefiniti = Predefiniti ?? DatiDestinatariPredefiniti.Vuoti;
+            var config = new ObservableCollection<TrainConfig>();
+            foreach (var (flotta, azioni) in StrutturaPredefinita)
             {
-                new()
+                var treno = new TrainConfig { TrainName = flotta };
+                foreach (string azione in azioni)
                 {
-                    TrainName = "E404P",
-                    Actions =
-                    [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Log Dump", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenza 6 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new() { ActionName = "Scadenza 12 Mesi", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new() { ActionName = "Scadenza V.I", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new() { ActionName = "Scadenza V.T", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" },
-                        new() { ActionName = "R2", ToRecipients = "rimosso@example.com; rimosso@example.com", CcRecipients = "rimosso@example.com" }
-                    ]
-                },
-                new()
-                {
-                    TrainName = "ETR700",
-                    Actions =
-                    [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    ]
-                },
-                new()
-                {
-                    TrainName = "ETR1000",
-                    Actions =
-                    [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "3R1", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    ]
-                },
-                new()
-                {
-                    TrainName = "ETR1000IF",
-                    Actions =
-                    [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenze Francesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    ]
-                },
-                new()
-                {
-                    TrainName = "ETR1001FH",
-                    Actions =
-                    [
-                        new() { ActionName = "Passaggio di consegne", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Chiusura Ticket", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenza 6 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" },
-                        new() { ActionName = "Scadenza 12 mesi", ToRecipients = "rimosso@example.com", CcRecipients = "rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com; rimosso@example.com" }
-                    ]
+                    var destinatari = predefiniti.Trova(flotta, azione);
+                    treno.Actions.Add(new EmailActionConfig
+                    {
+                        ActionName = azione,
+                        ToRecipients = destinatari?.A ?? string.Empty,
+                        CcRecipients = destinatari?.Cc ?? string.Empty,
+                    });
                 }
-            };
+                config.Add(treno);
+            }
             return config;
         }
     }

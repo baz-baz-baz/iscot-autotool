@@ -1,0 +1,27 @@
+{
+  "_nota": "Esempio del formato con indirizzi finti. Il file vero, destinatari_predefiniti.json, sta nella cartella SharePoint condivisa Hitachi Group\\SSB_SST - Interventi ETR500\\OLD MAGAZZINO ETR500 MILANO, accanto alla rubrica emails.db: il programma lo legge da lì, in sola lettura (PROJECT_MEMORY.md §6.1-sexagies-quinquies).",
+  "destinatari": [
+    {
+      "flotta": "E404P",
+      "azione": "Passaggio di consegne",
+      "a": "turno.imc@example.com",
+      "cc": "responsabile.uno@example.com; responsabile.due@example.com"
+    },
+    {
+      "flotta": "ETR700",
+      "azione": "Chiusura Ticket",
+      "a": "analisi.etr700@example.com",
+      "cc": "turno.imc@example.com"
+    }
+  ],
+  "aggiornamenti": [
+    {
+      "flotta": "E404P",
+      "azione": "Passaggio di consegne",
+      "vecchioA": "responsabile.uno@example.com",
+      "vecchioCc": "turno.imc@example.com",
+      "nuovoA": "turno.imc@example.com",
+      "nuovoCc": "responsabile.uno@example.com; responsabile.due@example.com"
+    }
+  ]
+}

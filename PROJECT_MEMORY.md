@@ -250,7 +250,7 @@ iscot-autotool.sln
 │   │   │                         Models, Snapshot, ViewModel, PdfExporter, EmailService,
 │   │   │                         Services (interfacce), View, Assets/logo-isman.png
 │   │   └── email/               EmailService, EmailView, dialogs/, trains/
-│   └── modules/database/*.db        train_software.db, emails.db (copiati in output)
+│   └── modules/database/*.db        train_software.db (sotto Git); emails.db non più qui: arriva da SharePoint (§6.1-sexagies-quinquies)
 ├── PersonalAutomationTool.Tests/    ← xUnit, ProjectReference verso PersonalAutomationTool.
 │                                       Zero dipendenza da WPF: solo classi pure sotto core/ e
 │                                       modules/pdf/, più un uso mirato di InternalsVisibleTo per
@@ -297,8 +297,8 @@ Ibrido, **non uniforme** — è importante saperlo prima di intervenire:
 %USERPROFILE%\Desktop\LOG & DUMP\        ← AppConfig.LogAndDumpFolder (predefinita; la cartella base è
                                            configurabile dalla HOME, §6.1-quinquagies-quater; ricreata se manca)
 └── {TIPO} {TRENO}\                      ← "cartella madre" (es. "ETR700 12")
-    ├── SR1247654 LOG ETR700 117 04.02HR 300526 Cognome\
-    ├── SR1247654 DUMP ETR700 117 04.02HR 300526 Cognome\
+    ├── SR1247654 LOG ETR700 117 04.02HR 300526 Verdi\
+    ├── SR1247654 DUMP ETR700 117 04.02HR 300526 Verdi\
     ├── info_ticket.json                 ← cache dei dati inseriti nel dialog Chiusura Ticket
     ├── FL SR... .pdf / NdL ... .pdf / NC ... .pdf
     └── {scadenzaFrancia}.txt            ← opzionale, per le scadenze francesi
@@ -334,6 +334,7 @@ CARTELLE (crea)  →  [tecnico copia i log dal treno]  →  PDF (rinomina)
 | JSON di configurazione | `Core.Sorgenti.MonitorConfigurazione` (watcher, debounce 300 ms, SHA-256 del contenuto) | `ConfigurazioneModificata` | DESTINATARI MAIL, VERIFICHE (`paths_config.json`) |
 | File `*Verifiche*.xlsx` | `VerificheViewModel` (watcher per cartella + watcher sulla radice "Hitachi Group") | `VerificheAggiornate` | `App` (notifica), PASSAGGIO CONSEGNE (avviso) |
 | Finestra principale | `MainWindow` (visibile e non ridotta a icona) | `VisibilitaApplicazioneCambiata` | HOME (orologio), VERIFICHE |
+| Allegato `REALTIME IMC AV Milano.pdf` in Outlook | `Core.RealtimeImc.ScaricatoreRealtimeImc` — ⚠️ **unica eccezione al "nessun polling"**: `PeriodicTimer` ogni 30 minuti, chiesto esplicitamente (Outlook non ha eventi ascoltabili da fuori; §6.1-sexagies-ter) | `VerificaRealtimeOutlookConclusa` (il PDF scritto in LOG & DUMP lo legge poi `MonitorRealtimeImc`) | `App` (notifica) |
 
 `AppWatcher` è avviato da `App.AvviaAsync` **dopo** `AppConfig.Initialize()` — non dal costruttore di
 `MainWindow` (⚠️ nella 2.0.0 distribuita **non partiva mai**: §6.1-tricies-semel) — e ricreato da solo se va
@@ -358,8 +359,8 @@ pulsante "Aggiorna da VERIFICHE".
 | Store | Percorso | Contenuto |
 |---|---|---|
 | `train_software.db` | `AppPaths.DatabaseFolder` (`%LOCALAPPDATA%\iscot-autotool\modules\database\`) | tabella `flotte(tipo, treno, loco, software)` — mappa loco → treno e versione SW. Contiene anche `renamer_log` |
-| `emails.db` | idem | `indirizzi_email(id, nome, email, categoria)` — rubrica |
-| `destinatari.json` | `AppPaths.DataFolder` | destinatari To/Cc per **treno × azione**; auto-generato al primo avvio |
+| `emails.db` | idem | `indirizzi_email(id, nome, email, categoria)` — rubrica. Copia locale della rubrica nella cartella SharePoint condivisa, aggiornata all'avvio per `user_version` (§6.1-sexagies-quinquies) |
+| `destinatari.json` | `AppPaths.DataFolder` | destinatari To/Cc per **treno × azione**; auto-generato al primo avvio (struttura nel codice, indirizzi da `destinatari_predefiniti.json` su SharePoint; non creato finché non arrivano: §6.1-sexagies-quinquies) |
 | `shortcuts.json` | `AppPaths.DataFolder` | macro-testi "Nulla Riscontrato", "SIM-GIT", … per treno |
 | ~~`data\passaggio_consegne.json`~~ | `{BaseDirectory}\data\` | **non più usato da alcun codice.** Il modulo riscritto ha stato **volatile** per richiesta esplicita del committente: riparte vuoto a ogni avvio e non salva nulla su disco (§6.1-quaterdecies). Un file residuo da versioni precedenti è inerte e può essere cancellato |
 | `info_ticket.json` | dentro ogni cartella madre di `LOG & DUMP` | avvisi/avarie/interventi per locomotore |
@@ -765,6 +766,10 @@ calcolate non contengano duplicati. **Non semplificare in una passata sola.**
 - Diversi `catch { }` sono **silenziosi di proposito** (parsing best-effort su nomi di cartella
   imprevedibili). Non convertirli in errori visibili senza motivo.
 - `Nullable` e `ImplicitUsings` sono abilitati. La build deve restare a **0 warning**.
+- **Nessun dato personale nei file tracciati** (il repository è pubblico): mai indirizzi email reali, nomi di
+  colleghi o percorsi `C:\Users\<nome>`. Nei test e negli esempi: `@example.com`, cognomi inventati, `C:\Users\tecnico`.
+  Gli indirizzi reali stanno solo in `destinatari_predefiniti.json` ed `emails.db` nella cartella SharePoint condivisa,
+  mai nel repository né nell'eseguibile (§6.1-sexagies-quinquies).
 
 ### 5.10 `BuildHtmlBody` — sezione LOG/DUMP nel corpo della Chiusura Ticket, per treno
 
@@ -790,11 +795,11 @@ casi `"Log Dump"`) perché `EmailService.GenerateChiusuraTicketEmail` accetta `a
 parametro generico riusato anche da `TrainViewHelper.GenerateScadenzaEmailWithDialog`: non è stato
 rimosso per non essere una rimozione più ampia di quanto richiesto. I destinatari di **"Chiusura Ticket" per E404P** in `DestinatariManager.GenerateDefaultConfig` sono
 stati aggiornati per assorbire l'audience che riceveva la vecchia email "Log Dump" separata:
-A `rimosso@example.com`, Cc `rimosso@example.com;
-rimosso@example.com; rimosso@example.com; rimosso@example.com;
-rimosso@example.com; rimosso@example.com` (indirizzi forniti e
-**confermati esplicitamente** dall'utente — l'indirizzo A `etr500_cognome_asts@…`, con la
-"a" prima di "sts", è **intenzionale** e diverso non per refuso dall'`etr500_cognome_sts@…`
+A: la casella di analisi diagnostica ETR500; Cc: la casella di servizio ISCOT IMC AV Milano, il
+supporto ADV e quattro referenti Hitachi Rail (gli indirizzi, da §6.1-sexagies-quater, stanno in
+`destinatari_predefiniti.json`, fuori da Git; forniti e
+**confermati esplicitamente** dall'utente — l'indirizzo A della casella ETR500, con una
+"a" in più prima di "sts", è **intenzionale** e diverso non per refuso da quello
 della voce "Log Dump" sottostante). La voce `ActionName = "Log Dump"` resta nel default config,
 invariata e ora irraggiungibile dal codice (§ sopra), quindi il suo destinatario non riceve più
 nulla.
@@ -1161,10 +1166,10 @@ stati usati direttamente come casi di test.
 **Nomi reali di riferimento** (da conservare: sono l'unica fonte verificata del formato su disco per
 questa flotta):
 ```
-SR1234567 LOG  ETR1000   119 02.02CR3    230826 Cognome
-SR1234568 DUMP ETR1000   119 02.02CR3HR  230826 Cognome
-SR1234567 LOG  ETR1000IF 128 BISTANDARD  230826 Cognome
-SR1234567 DUMP ETR1000IF 128 BISTANDARD  230826 Cognome
+SR1234567 LOG  ETR1000   119 02.02CR3    230826 Ferraro
+SR1234568 DUMP ETR1000   119 02.02CR3HR  230826 Ferraro
+SR1234567 LOG  ETR1000IF 128 BISTANDARD  230826 Ferraro
+SR1234567 DUMP ETR1000IF 128 BISTANDARD  230826 Ferraro
 ```
 
 **Il difetto era più ampio di quanto documentato.** La scoperta #1 (§6.1-bis) citava solo
@@ -1558,7 +1563,7 @@ fallirebbe se qualcuno introducesse un salvataggio ClosedXML sul percorso del re
 ### 6.1-octies Sprint 6 — fix percorso Hitachi ETR1000 I-F ("ITA-FRA" → "ITA-FR")
 
 Il committente ha segnalato a runtime l'errore *"Cartella Hitachi non trovata:
-C:\Users\peli\Hitachi Group\SSB_SST - Interventi ETR1000\ETR1000 ITA-FRA"*: la cartella reale su
+C:\Users\<utente>\Hitachi Group\SSB_SST - Interventi ETR1000\ETR1000 ITA-FRA"*: la cartella reale su
 disco si chiama **"ETR1000 ITA-FR"**, senza la "A" finale.
 
 **Causa:** `HitachiPathsManager.CreateDefaultConfig()` (§6.1, intervento 2.3 dello Sprint 1) conteneva
@@ -2374,7 +2379,7 @@ si sono rivelati diversi dalla realtà**, e ciascuno avrebbe prodotto un danno s
 | Struttura uniforme fra flotte | ETR500 ha 5 colonne e uno storico **senza intestazioni**; ETR700 e ETR1000 ne hanno 8 | Colonne scritte a caso sullo storico ETR500 |
 | Foglio storico "dell'anno corrente" | Tre convenzioni: `STORICO 2026`, `STORICO 22-24-25-26`, `STORICO '22-'23-'24-'25-'26` | Nessun foglio trovato su 2 file su 3 |
 | Righe storiche su sfondo grigio `#A6A6A6` | ETR1000 archivia in **giallo**; ETR500/700 usano colori di **tema**, non un RGB | Righe archiviate di un colore estraneo al foglio |
-| Data `AAMMGG` | I nomi reali (`…240826 14_31 Cognome.xlsx`, del 24 agosto 2026) sono **`ddMMyy`**, come l'invariante §5.1 | File datati `260824`, letti dai tecnici come 26 agosto 2024 |
+| Data `AAMMGG` | I nomi reali (`…240826 14_31 Marino.xlsx`, del 24 agosto 2026) sono **`ddMMyy`**, come l'invariante §5.1 | File datati `260824`, letti dai tecnici come 26 agosto 2024 |
 
 **Come sono state risolte, senza sostituire un'assunzione con un'altra:**
 - **Foglio storico**: `VerificheArchivioNaming.EstraiAnni` estrae *tutti* gli anni citati nel nome
@@ -2859,8 +2864,8 @@ coerenza con `GetHitachiDir`).
 
 **Problema.** Con due ticket nella stessa cartella madre (es. due locomotive dello stesso E404P),
 l'oggetto della bozza Outlook ripeteva il software una volta per locomotiva invece di una sola volta
-in fondo: `SR1234567 - SR1234568 E404P 650 04.02HR - 651 04.02HR IMC AV Milano 300826 Cognome` invece
-di `SR1234567 - SR1234568 E404P 650 - 651 04.02HR IMC AV Milano 300826 Cognome`. Segnalato dal
+in fondo: `SR1234567 - SR1234568 E404P 650 04.02HR - 651 04.02HR IMC AV Milano 300826 Rossetti` invece
+di `SR1234567 - SR1234568 E404P 650 - 651 04.02HR IMC AV Milano 300826 Rossetti`. Segnalato dal
 committente con uno screenshot.
 
 **Causa.** `EmailService.BuildSubject` itera le sottocartelle di `LOG & DUMP` (una per ticket) e per
@@ -4305,7 +4310,7 @@ confronto nome). `dotnet build` sull'intera `.sln` → **0 errori, 0 warning**. 
 > report" (stessa riserva di §6.1-vicies-quater(a)-(b), qui più urgente perché è il bug segnalato) —
 > da fare al prossimo turno in officina prima di chiudere lo sprint.
 
-#### La seconda richiesta del committente — aggiornamento database Destinatari Mail — chiarita dopo un giro di domande, `rimosso@example.com` aggiunto al seed
+#### La seconda richiesta del committente — aggiornamento database Destinatari Mail — chiarita dopo un giro di domande, un referente Hitachi Rail aggiunto al seed
 
 Prima verifica: `emails.db` locale (`%LOCALAPPDATA%\iscot-autotool\modules\database\emails.db`) e
 quello del progetto erano **byte per byte identici** (22 righe, `user_version` 1 su entrambi, stesso
@@ -4315,14 +4320,14 @@ per i due backup preventivi già presenti sulla macchina — vedi §6.1-tricies-
 stata inventata** una sezione plausibile per non lasciare la richiesta senza risposta — il committente
 è stato ricontattato per i valori esatti.
 
-Risposta ottenuta: l'indirizzo aggiunto è `rimosso@example.com`, un contatto che **esisteva
+Risposta ottenuta: l'indirizzo aggiunto è quello di un referente Hitachi Rail, un contatto che **esisteva
 già** nelle liste CC hardcoded di `destinatari.json` (ETR700, ETR1000, ETR1000IF, ETR1001FH — tutte
 tranne E404P) ma **non** come scheda propria nella Rubrica (`indirizzi_email`): comparire in un CC
 automatico e comparire nel dialog di selezione manuale (`RubricaDialog`, ricerca per nome/email) sono
 due cose diverse, ed era la seconda a mancare. Inserito nel seed del progetto
 (`PersonalAutomationTool\modules\database\emails.db`) con `categoria = "Hitachi Rail"` — la stessa dei
-colleghi con cui condivide le liste CC (Cognome Cognome, Cognome Cognome, Cognome Cognome,
-Cognome Cognome) — e `PRAGMA user_version` portato da 1 a 2, così
+colleghi con cui condivide le liste CC —
+e `PRAGMA user_version` portato da 1 a 2, così
 `DatabaseSeedSyncService.SincronizzaAllAvvio` lo distribuisce a ogni macchina al primo avvio della
 prossima release (stesso meccanismo di §6.1-tricies-bis, nessun codice nuovo necessario: la modifica è
 **solo dati**). Nessuna modifica a `RubricaDialog`/`DatabaseView`: la query su `indirizzi_email` non ha
@@ -4338,9 +4343,9 @@ menzionate** e restano ai valori precedenti — nessuna estensione non richiesta
 
 | Flotta | `ToRecipients` nuovo | `CcRecipients` nuovo |
 |---|---|---|
-| E404P | `rimosso@example.com` | `cognome.cognome@…; cognome.cognome@…; rimosso@example.com` |
-| ETR700 | `rimosso@example.com` | `cognome.cognome@…; cognome.cognome@…; rimosso@example.com; mario.cognome@…` |
-| ETR1000 | `rimosso@example.com` | `cognome.cognome@…; cognome.cognome@…; rimosso@example.com; mario.cognome@…` |
+| E404P | casella di servizio ISCOT IMC AV Milano | due referenti Hitachi Rail e un referente ISCOT |
+| ETR700 | casella di servizio ISCOT IMC AV Milano | gli stessi tre, più il referente Hitachi Rail aggiunto in Rubrica |
+| ETR1000 | come ETR700 | come ETR700 |
 
 A differenza di `indirizzi_email` (SQLite, sincronizzata a forza da `DatabaseSeedSyncService` per
 versione — vedi sopra), `destinatari.json` **non ha alcun meccanismo di sync forzato**: `AppPaths`
@@ -4372,7 +4377,7 @@ build` → 0 errori, 0 warning. `dotnet test` → **601/601** (595 → 601, +6).
 ### 6.1-tricies-sexies Sprint 34 — Release di produzione 2.0.3: pubblicati il fix ETR500 e l'aggiornamento destinatari ⭐
 
 **Richiesta.** Il committente, dopo aver ricevuto i fix di §6.1-tricies-quinquies (bug critico
-"Scrivi report" su ETR500, indirizzo `rimosso@example.com` in Rubrica, nuovi destinatari
+"Scrivi report" su ETR500, nuovo indirizzo in Rubrica, nuovi destinatari
 "Passaggio di consegne" per E404P/ETR700/ETR1000), ha chiesto di pubblicarli ("rilascia questi
 aggiornamenti") — stessa scelta già fatta in §6.1-tricies-quater per 2.0.2.
 
@@ -4710,10 +4715,10 @@ auto-cancellato. È la parte che i test unitari non potevano coprire.
 ### 6.1-quadragies Sprint 37 — risoluzione dinamica della radice "Hitachi Group": non più fissa sotto `%USERPROFILE%` ⭐⭐
 
 **Richiesta e caso reale.** Segnalato con due screenshot: "Verifica Percorsi Hitachi" segnalava
-**ERRORE** su ogni riga per l'utente `AntonioTodde`, mentre la cartella `Hitachi Group` esisteva
+**ERRORE** su ogni riga per l'utente Windows di un collega, mentre la cartella `Hitachi Group` esisteva
 davvero e conteneva le quattro sottocartelle attese (`SSB_SST - Interventi ETR500/ETR1000`,
 `SSB_SST - INTERVENTI ETR700 ELO BL3`, `SSB_SST - LOG_DUMP_per_Reale`) — ma sotto
-`C:\Users\AntonioTodde\Desktop\Hitachi Group`, non sotto `C:\Users\AntonioTodde\Hitachi Group` come
+`C:\Users\<utente>\Desktop\Hitachi Group`, non sotto `C:\Users\<utente>\Hitachi Group` come
 tre punti del codice assumevano in modo fisso: `HitachiPathsManager.GetHitachiDir` (letto da EXCEL per
 Sposta/Riporta Report), `VerifichePathsManager.Combina` (letto da VERIFICHE), ed
 `HomeViewModel.GetLogDumpReteBasePath` (letto da "Log Dump in rete" — quest'ultima con una propria
@@ -4784,8 +4789,8 @@ che la scansione multi-radice funziona sull'ambiente vero, non solo su cartelle 
 > ⚠️ **Non verificabile da questo ambiente:** il caso che ha motivato l'intervento — Desktop come
 > effettiva radice sincronizzata — su questa macchina la cartella sta invece sotto `%USERPROFILE%`
 > direttamente. Da confermare al prossimo turno in officina, o chiedendo conferma al tecnico
-> `AntonioTodde`: dopo l'aggiornamento, "Verifica Percorsi Hitachi" deve mostrare tutte le righe **OK**
-> con il percorso `C:\Users\AntonioTodde\Desktop\Hitachi Group\...`.
+> che l'ha segnalato: dopo l'aggiornamento, "Verifica Percorsi Hitachi" deve mostrare tutte le righe **OK**
+> con il percorso `C:\Users\<utente>\Desktop\Hitachi Group\...`.
 
 ### 6.1-quadragies-semel Sprint 37 (seguito) — Release di produzione 2.0.5: "Reset a fabbrica" e risoluzione dinamica Hitachi Group
 
@@ -4837,7 +4842,7 @@ Chi ha già installato una versione precedente riceve l'aggiornamento in automat
 
 > ⚠️ **Non verificabile da questo ambiente**, e riguarda entrambi gli interventi di questo sprint:
 > checklist 41 (Reset a fabbrica, il giro completo pulsante → riavvio) e checklist 42 (radice Hitachi
-> Group su Desktop, verificabile solo sulla macchina di Antonio Cognome) restano da eseguire al primo
+> Group su Desktop, verificabile solo sulla macchina del tecnico che l'ha segnalato) restano da eseguire al primo
 > turno utile in officina — il rilascio è stato fatto prima di quella verifica, su richiesta esplicita,
 > stesso schema già seguito per la 2.0.3 (§6.1-tricies-sexies).
 
@@ -6383,6 +6388,502 @@ pubblica senza credenziali:
 - l'aggiornamento effettivo 2.0.12 → 2.0.13 sul PC dell'utente (avviene alla prossima apertura dell'app);
 - il pulsante nell'app vera: aspetto, conferma, avviso, cancellazione sulla LOG & DUMP reale.
 
+### 6.1-sexagies-bis Sprint 51 — Redesign dell'interfaccia (fase 1) e profilo utente ⭐⭐
+
+**Richiesta.** Integrare nel programma il redesign del mockup `UI_Redesign_Preview.html` (radice del repository: solo
+dimostrazione grafica autonoma, nessun legame con il codice). In più, in basso a sinistra, un profilo con "Nome" e
+"Cognome" che precompili tutti i campi in cui si inserisce l'utente, ciascuno modificabile a mano (chi chiude gli
+interventi di un collega).
+
+**Fase 1 di più fasi.** Ogni fase lascia il programma compilabile e funzionante. Questa contiene:
+- cornice nuova (barra laterale, intestazione, barra di stato);
+- tema;
+- profilo utente;
+- IMPOSTAZIONI;
+- HOME ridotta a "Interventi in corso".
+
+Le viste interne dei moduli sono quelle di prima, ospitate nella cornice nuova.
+
+Restano per le fasi successive:
+- Panoramica;
+- Interventi master-detail (PDF, Email ed Excel uniti);
+- anteprima dal vivo del Nuovo intervento;
+- restyle delle viste interne;
+- centro notifiche, palette Ctrl+K e tema scuro;
+- SVILUPPO dentro la finestra (oggi resta una finestra separata).
+
+#### File
+
+| File | Ruolo |
+|---|---|
+| `core/Profilo/ProfiloUtente.cs` (nuovo) | `ProfiloUtente(Nome, Cognome)` con `NomeCompleto`, `Iniziali` e `Normalizzato()`, più la regola `Precompilazione.NuovoValore`. |
+| `core/Profilo/ProfiloUtenteStore.cs` (nuovo) | `profilo_utente.json` nella cartella dati, scrittura atomica (`.tmp` + `File.Move`). |
+| `core/Profilo/ProfiloUtenteCorrente.cs` (nuovo) | Profilo della sessione: `Imposta` salva e annuncia `ProfiloUtenteCambiato(Precedente, Nuovo)` sul bus. |
+| `core/Stili/Tema.xaml` (nuovo) | Colori, caratteri e stili `Tema*`. |
+| `core/Converters/LivelloStatoBrushConverter.cs` (nuovo) | `LivelloStato` → colore del pallino. |
+| `main/ShellViewModel.cs` (nuovo) | Cornice: titolo e percorso, profilo e popup, badge della barra laterale, voci della barra di stato. |
+| `main/MainWindow.xaml(.cs)` | Riscritti: barra laterale, intestazione, barra di stato, `Mostra<T>`, Ctrl+N. |
+| `main/App.xaml` | Carica `Tema.xaml`. |
+| `modules/impostazioni/ImpostazioniView.xaml(.cs)` (nuovi) | Pagina IMPOSTAZIONI. |
+| `modules/home/HomeView.xaml`, `HomeViewModel.cs` | "Interventi in corso" e orologio `HH:mm`. |
+| `modules/cartelle/CartelleView.xaml.cs` | Utente precompilato con il cognome. |
+| `modules/verifiche/CognomeDialog.xaml.cs`, `VerificheViewModel.cs` | Cognome proposto in "Verifica eseguita". |
+| `modules/passaggio_consegne/PassaggioConsegneViewModel.cs`, `PassaggioConsegneView.xaml` | NOME e COGNOME precompilati, pulsante "Usa il mio profilo". |
+
+#### Profilo utente
+
+- **File:** `profilo_utente.json` in `AppPaths.DataFolder`, chiavi `nome` e `cognome`.
+  - Assente, rotto o con chiavi sbagliate → profilo vuoto. Il motivo va solo in `Debug.WriteLine`: non in `crash.log`,
+    che i test scriverebbero.
+  - Il reset a fabbrica lo toglie insieme al resto della cartella dati.
+- **Resta "loggato" (richiesta esplicita):** il profilo si salva su disco al clic su Salva e si rilegge a ogni avvio.
+  Chiudere il programma, spegnere il PC o installare un aggiornamento non lo toccano: `AutoUpdateService` ripulisce
+  solo la propria cartella. Si perde solo cambiandolo dal riquadro, o con il reset a fabbrica.
+- ⚠️ **"Utente" è SEMPRE il cognome (richiesta esplicita).** Ogni campo "Utente" legge `ProfiloUtente.Utente`, che
+  restituisce `Cognome` e mai il nome completo. È lo stesso "Utente" del nome delle cartelle (§5.1). Il nome serve solo
+  dove c'è un campo NOME (Passaggio consegne) e nel riquadro.
+- **Il cognome è obbligatorio:** `ProfiloUtente.ErroreSalvataggio` rifiuta un profilo con il nome e senza il cognome
+  ("Manca il cognome: è quello che il programma usa come «Utente»."). Tutto vuoto si può: vuol dire nessun profilo.
+- **Dove precompila:**
+
+  | Campo | Quando |
+  |---|---|
+  | NUOVO INTERVENTO › Utente (il **cognome**, §5.1) | creazione della vista, "Pulisci", cambio di profilo |
+  | VERIFICHE › "Verifica eseguita" (`CognomeDialog`) | proposto a ogni apertura, già selezionato |
+  | PASSAGGIO CONSEGNE › NOME e COGNOME di ogni rapportino | avvio, "Reset scheda" confermato, cambio di profilo, pulsante "Usa il mio profilo" |
+
+- **Cambio di profilo** (`Precompilazione.NuovoValore`). Un campo si aggiorna solo se è vuoto o se contiene ancora il
+  profilo precedente:
+  - confronto ordinale;
+  - spazi esterni ignorati.
+
+  Quanto scritto a mano non viene mai sovrascritto.
+- ⚠️ **Nessuna precompilazione dopo l'invio riuscito del Passaggio consegne.**
+  - Perché: lo Sprint 38 (§6.1-quadragies-ter) svuota il rapportino apposta, dopo che un collega lo aveva reinviato con
+    il nome del tecnico smontante. Precompilarlo lì riaprirebbe quel rischio.
+  - Al suo posto: il pulsante "Usa il mio profilo: Nome Cognome" accanto a COGNOME, che compila il rapportino visibile.
+    È nascosto se il profilo è vuoto.
+- **Non toccato:** TECNICO del Report Excel. Resta abbinato in automatico dal nome della cartella.
+
+#### Cornice (`MainWindow` + `ShellViewModel`)
+
+- **Barra laterale (236).**
+  - "Nuovo intervento" (Ctrl+N) apre il vecchio modulo CARTELLE. Non è una voce del gruppo: nessuna voce resta evidenziata.
+  - Interventi (badge = cartelle in sospeso), con le sottovoci File e PDF, Email e Report Excel.
+  - Verifiche: pallino verde e badge "N nuove". Il badge somma `TotaleAggiunte` delle variazioni da notificare arrivate
+    mentre la pagina non è aperta, e si azzera entrando.
+  - Passaggio consegne: pallino quando arrivano variazioni delle verifiche.
+  - In fondo:
+    - Impostazioni: pallino rosso se LOG & DUMP non è raggiungibile;
+    - Sviluppo: password e finestra separata, come prima;
+    - riquadro del profilo, con il popup di modifica (Invio salva, Esc annulla).
+- **Intestazione:** percorso › titolo, poi orologio e data della HOME. `CurrentTime` ora è `HH:mm`, quindi cambia una
+  volta al minuto.
+- **Barra di stato:**
+  - LOG & DUMP, Verifiche, Tabulato REALTIME e Rete, cliccabili, ciascuno col suo pallino;
+  - "In background con la X";
+  - versione.
+
+  Nessun timer nuovo. Si aggiornano su:
+  - eventi del bus;
+  - cambio di minuto dell'orologio della HOME (turno, mezzanotte del tabulato);
+  - `Activated` della finestra (rete).
+- **Navigazione:** `Mostra<T>` usa `CacheViste` come prima e non fa nulla se la vista è già quella mostrata. Le voci
+  ascoltano due eventi:
+  - `Click`: cliccare la voce già attiva riporta a EMAIL da una sotto-vista aperta da `TrainViewHelper`, e lì `Checked`
+    non arriva;
+  - `Checked`: UI Automation seleziona senza `Click`. Senza questo evento la voce restava evidenziata sopra la pagina di
+    prima.
+
+  Col mouse arrivano entrambi, e il secondo non fa nulla.
+- ⚠️ `MainContentControl` ha `DataContext="{x:Null}"`: le viste con code-behind non devono ereditare `ShellViewModel`.
+  IMPOSTAZIONI lo riceve esplicitamente. Resta `x:FieldModifier="public"`, perché lo usa `TrainViewHelper`.
+
+#### IMPOSTAZIONI (`modules/impostazioni/`)
+
+Raccoglie ciò che stava nella HOME accanto al lavoro di tutti i giorni. Nessuna logica nuova.
+- **Profilo.**
+- **Cartella LOG & DUMP:** stessi comandi di `CartellaLogDumpViewModel`, raggiunti tramite `Shell.Home`.
+- **Connessione «LOG e DUMP in rete»:** `Home.ImpostazioniReteCommand`. Il ⚙ resta anche nella barra degli interventi.
+- **Verifica percorsi Hitachi.**
+- **Applicazione:** versione, più "Esci definitivamente" (con conferma; `Application.Shutdown` come il menu dell'icona).
+- **Zona pericolosa:** reset a fabbrica.
+- **Overlay di attesa:** lo stesso della HOME (`Home.IsLoading`), per lo spostamento di LOG & DUMP.
+
+#### Tema (`core/Stili/Tema.xaml`)
+
+- **Ordine in `App.xaml`:** dopo i dizionari MaterialDesign, di cui sostituisce il viola con il blu `#2F5CC8` tramite
+  `PrimaryHue*`; prima di `FinestraApplicazione.xaml`.
+- **Chiavi:**
+  - `Brush*`: sfondo, superfici, bordi, testi, primario, successo/attenzione/pericolo con `Tenue` e `Bordo`, pallini,
+    barra laterale;
+  - `Carattere*`: Segoe UI Variable Text, Cascadia Mono (ripiego Consolas), Segoe Fluent Icons (ripiego Segoe MDL2
+    Assets);
+  - stili `Tema*`.
+- ⚠️ **Ogni `Button` ha uno `Style` esplicito (§5.9).** Il riquadro profilo e Sviluppo, con template proprio, hanno
+  `Style="{x:Null}"`. Senza, lo stile MaterialDesign imponeva un'altezza fissa e il riquadro profilo usciva tagliato:
+  difetto visto solo a schermo.
+- **Hardware:** nessuna ombra, nessuna animazione continua.
+- **Nei test:** `AmbienteWpfTest` carica il tema con
+  `pack://application:,,,/PersonalAutomationTool;component/core/Stili/Tema.xaml`.
+
+#### Test
+
+**1196** (1141 dopo lo Sprint 50).
+- **`ProfiloUtenteTests`** (cartelle temporanee, nessun bus reale):
+  - modello, iniziali, normalizzazione;
+  - regola di precompilazione;
+  - file assente, rotto o con chiavi sbagliate;
+  - salvataggio e annuncio; nessuna scrittura se il profilo non cambia.
+  - il profilo sopravvive alla chiusura del programma (oggetti nuovi sullo stesso file);
+  - `Utente` = cognome; senza cognome non si salva.
+- **`PassaggioConsegneViewModelTests`** (+7):
+  - precompilazione all'avvio e con profilo vuoto;
+  - campi modificabili;
+  - rapportino vuoto dopo l'invio, e "Usa il mio profilo";
+  - reset confermato;
+  - cambio di profilo che rispetta i campi scritti a mano.
+- **`ShellViewModelTests`:**
+  - testo del tabulato: assente, di oggi, di ieri, dopo mezzanotte. Indipendente dalle impostazioni internazionali:
+    `dd/MM` e `HH:mm` con `CultureInfo.InvariantCulture`;
+  - turno ai confini delle 6, 14 e 22;
+  - versione;
+  - dal riquadro: senza cognome errore e nessun file; con il cognome salvataggio, errore azzerato, e una sessione
+    nuova lo ritrova.
+- **`HomeViewLayoutTests`**, riscritto:
+  - titolo;
+  - nessun comando passato in IMPOSTAZIONI, tutte le azioni sulla riga;
+  - barra su **una riga a 1300**, cioè 1920×1080 al 125% con la finestra massimizzata (1536 − 236). Per starci le
+    caselle ticket sono passate da 110 a 100 e lo spazio fra i gruppi da 18 a 14;
+  - nessun pulsante oltre il bordo a 1300, 1000, 764 e 560. 764 è la larghezza minima della vista: finestra 1000 meno
+    la barra laterale.
+- **`ImpostazioniViewLayoutTests`:**
+  - riquadro LOG & DUMP con i suoi tre pulsanti; "Applica e sposta…" disattivato, e visibilmente;
+  - comandi identici a quelli di HOME e cornice.
+
+**Verifica a schermo.** Copia rinominata dell'eseguibile (quindi niente auto-update), pilotata con UI Automation:
+- tutte le voci della barra laterale;
+- popup del profilo → salvataggio → Utente "Rossi" in Nuovo intervento, NOME "Mario" e COGNOME "Rossi" nel Passaggio
+  consegne;
+- barra di stato e IMPOSTAZIONI.
+
+Poi, dopo la richiesta "resta loggato, Utente sempre il cognome":
+- solo il nome → messaggio, nessun salvataggio;
+- con il cognome → salvato;
+- processo chiuso di forza (come allo spegnimento) e riaperto → riquadro "Mario Rossi" e Utente "Rossi" in Nuovo
+  intervento.
+
+Il `profilo_utente.json` di prova è stato rimosso dopo la verifica.
+
+⚠️ Non verificati:
+- Ctrl+N: la scorciatoia non si può inviare senza prendere il controllo dello schermo;
+- il clic vero del mouse sulla voce EMAIL già attiva da una sotto-vista (stesso codice di prima);
+- la notifica delle verifiche che apre la pagina;
+- l'aspetto al 100% di ridimensionamento e alla larghezza minima della finestra.
+
+### 6.1-sexagies-ter Sprint 52 — Realtime scaricato da Outlook ogni 30 minuti ⭐⭐
+
+**Richiesta.** Un servizio in background, a consumo quasi nullo, che si collega all'Outlook locale e trova la mail più
+recente con l'allegato `REALTIME IMC AV Milano.pdf`. Se è una versione nuova, o se il file manca in LOG & DUMP (anche
+dopo "Cancella Realtime"), la salva lì. Il servizio deve:
+- verificare ogni 30 minuti, mai due scansioni insieme;
+- fare la prima verifica qualche secondo dopo l'avvio;
+- offrire un pulsante manuale;
+- seguire la cartella LOG & DUMP se viene spostata;
+- mostrare una notifica discreta.
+
+Vincoli: nessuna password e nessun indirizzo o percorso personale nel codice pubblico; i metadati fuori dal repository.
+
+**Architettura** (`core/RealtimeImc/`). Il servizio **scrive soltanto il PDF** in LOG & DUMP. Lettura, stato ed
+eventi restano a `MonitorRealtimeImc` (§6.1-quinquagies-sexies), che lo vede come un file salvato a mano: nessuna
+modifica al parser né al monitor.
+
+| File | Ruolo |
+|---|---|
+| `ScaricamentoRealtimeImc.cs` | Record ed enumerazioni; `DeduplicaRealtimeOutlook.Decidi` (funzione pura) |
+| `ArchivioRealtimeOutlook.cs` | `realtime_outlook.json` e `realtime_outlook.log` nella cartella dati |
+| `SorgenteOutlookRealtimeImc.cs` | Ricerca COM in Outlook dietro `ISorgenteRealtimeOutlook` |
+| `ScaricatoreRealtimeImc.cs` | Pianificazione, thread STA, deduplica con SHA-256, scrittura atomica |
+
+**Outlook.**
+- COM in late binding (`dynamic`), come `EmailService`.
+- **Mai avviato:** `NativeMethods.CLSIDFromProgID` + `GetActiveObject` (oleaut32) si agganciano solo a un Outlook
+  classico già aperto. `Marshal.GetActiveObject` non esiste più in .NET.
+- Outlook chiuso, occupato (finestra modale aperta, `RPC_E_CALL_REJECTED`), chiuso a metà ricerca: ogni
+  `COMException` diventa "non disponibile" e si riprova alla verifica dopo.
+- ⚠️ **Il nuovo Outlook (`olk.exe`) non ha COM.** Se è aperto solo lui, il messaggio lo dice: serve Outlook classico
+  aperto. Trovato sul PC di sviluppo: c'era solo `olk.exe` in esecuzione, con il classico installato ma chiuso.
+- Posta in arrivo (`GetDefaultFolder(6)`), oppure una sua sottocartella scritta a mano in `realtime_outlook.json`
+  (`sottocartellaPostaInArrivo`, livelli separati da `\`, maiuscole indifferenti).
+- `Items.Sort("[ReceivedTime]", true)`, poi `GetFirst`/`GetNext`. Ci si ferma:
+  - alla prima mail con l'allegato (nome confrontato senza maiuscole);
+  - oppure alla prima più vecchia di 72 ore;
+  - oppure dopo 100 elementi.
+
+  Niente `Items.Restrict`: la stringa della data dipende dalle impostazioni internazionali.
+- Si leggono solo `Class`, `ReceivedTime`, `EntryID`, `Attachments` (`FileName`, `Size`, `SaveAsFile`). Mai
+  mittente, destinatari, oggetto o corpo: sono dati personali e farebbero scattare l'avviso di sicurezza di Outlook.
+- Ogni oggetto COM è rilasciato (`Marshal.ReleaseComObject`):
+  - l'elemento scartato subito;
+  - il resto in ordine inverso, in `finally`.
+
+**Thread.** Ogni ricerca gira su un thread STA creato apposta (in background, priorità bassa), che finisce subito dopo.
+- Il servizio attende al massimo 2 minuti. Se Outlook è bloccato, il thread resta in attesa da solo e, finché non
+  finisce, non se ne apre un altro.
+- Un allegato salvato in ritardo da quel thread finisce nella cartella temporanea, che viene ripulita alla verifica
+  dopo. Non arriva mai in LOG & DUMP.
+
+**Deduplica in due passi.**
+1. **Solo metadati, senza scaricare nulla.** Stessi EntryID, ricezione e dimensione dell'ultima versione, con il PDF
+   presente → nulla da fare. Lo stesso vale per una mail più vecchia dell'ultima scaricata (la più recente è stata
+   cancellata): non si torna indietro. PDF assente → si scarica sempre.
+2. **SHA-256 dopo lo scaricamento.** Se l'allegato è uguale al PDF già presente (mail nuova con lo stesso file, o
+   file messo a mano), il file non viene riscritto: si ricorda solo la mail.
+
+Il caso comune (nessuna mail nuova) non legge né scrive alcun file.
+
+**Scrittura atomica.**
+1. Outlook salva l'allegato in `%TEMP%\iscot-autotool-realtime\realtime-<guid>.pdf`, mai direttamente in LOG & DUMP.
+2. Controlli: firma `%PDF-` nel primo KB, poi impronta.
+3. Copia in `LOG & DUMP\~REALTIME IMC AV Milano.pdf.scaricamento`. Il watcher del monitor, filtrato sul nome esatto,
+   lo ignora.
+4. `File.Move(..., overwrite: true)` nella **stessa cartella**: una rinomina atomica, quindi nessuno legge mai un PDF a
+   metà. Il monitor vede un'unica rinomina sul nome del tabulato. Non ha il problema del bug ETR500 (§6.1-tricies-septies),
+   che riguardava spostamenti fra cartelle diverse.
+
+⚠️ Un PDF aperto da un programma che non concede la cancellazione (lettore PDF) fa rispondere a Windows **"accesso
+negato"**, non "violazione di condivisione". `FileOperationRetry` non lo riprova, perciò `SostituisciConRiprove`
+riprova entrambi i casi: 5 tentativi da 250 ms in su, circa 4 s. Se non basta: messaggio "è aperto in un altro
+programma", temporaneo eliminato, si riprova alla verifica dopo.
+
+**Pianificazione.**
+- Prima verifica 20 s dopo l'avvio, da `App.AvviaAsync` (stesso `Task.Run` dei monitor).
+- Poi un `PeriodicTimer` ogni 30 minuti: nessun thread occupato fra una verifica e l'altra. ⚠️ **È l'unica eccezione
+  al "nessun polling" di §2.5**, chiesta esplicitamente: Outlook non offre un evento che si possa ascoltare da un
+  altro processo senza un componente aggiuntivo installato in Outlook stesso.
+- Una verifica in più 5 s dopo `CartellaLogDumpCambiata`.
+- "Aggiorna Realtime" a richiesta.
+- `isScanning` = `Interlocked` su `_inCorso`: una verifica chiesta mentre un'altra è in corso non parte (`InCorso`).
+- La cartella LOG & DUMP si chiede a ogni verifica, e di nuovo sotto il semaforo di scrittura: dopo uno spostamento si
+  scrive subito nella nuova. Nella nuova manca il PDF, quindi lo si rimette.
+- Durante `MigrazioneCartellaLogDump`, `OperazioniMigrazioneLogDump.Predefinite` chiama `SospendiIstanza` e
+  `RiprendiIstanza` accanto a quelle del monitor. `Sospendi` attende la fine di una scrittura già iniziata.
+- `Ferma` è in `App.OnExit`, prima del monitor.
+
+**Dati locali** (`%LOCALAPPDATA%\iscot-autotool`, fuori dal repository, spariscono con il reset a fabbrica):
+- `realtime_outlook.json`: sottocartella e ultima versione (EntryID, ricezione, dimensione, SHA-256, data dello
+  scaricamento). Scritto atomicamente, conservando la sottocartella scritta a mano. File rovinato → dati vuoti: al
+  peggio un riscaricamento, che poi lo SHA-256 riconosce.
+- `realtime_outlook.log`: una riga per verifica (`[automatica]`/`[manuale]`, stato, messaggio, dettaglio tecnico),
+  ruotato oltre 256 KB in `realtime_outlook.old.log`. Non usa `crash.log`, riservato agli errori imprevisti.
+- `.gitignore`: aggiunti `realtime_outlook*.json`, `profilo_utente*.json`, `REALTIME IMC AV Milano*.pdf` e il
+  temporaneo, come rete di sicurezza.
+
+**Interfaccia.**
+- VERIFICHE: "Aggiorna Realtime" accanto a "Cancella Realtime" (`BtnAggiornaRealtime`, `Style="{StaticResource
+  TemaPulsante}"`, tavolozza tenue in blu, alto 32 come l'altro).
+  - Esito riuscito (anche "nulla di nuovo") → avviso in fondo alla vista.
+  - Outlook non disponibile, sottocartella assente, scrittura fallita → `MessageBox` di avviso.
+  - Mentre uno dei due è in corso, entrambi i pulsanti sono spenti.
+- Evento `VerificaRealtimeOutlookConclusa` a ogni verifica. `App` mostra la notifica "Realtime aggiornato" con
+  "Nuovo REALTIME IMC AV Milano.pdf scaricato da Outlook (mail del gg/MM HH:mm)." Solo per le verifiche
+  automatiche, senza lampeggio in barra: con il pulsante, l'esito è già a video. Il clic sulla notifica apre VERIFICHE.
+- ⚠️ Come chiesto, dopo "Cancella Realtime" la verifica successiva (entro 30 minuti, o subito con "Aggiorna Realtime")
+  rimette il PDF della mail più recente, se è delle ultime 72 ore.
+
+**Test** (`ScaricatoreRealtimeImcTests`, 41). Outlook finto, cartelle temporanee vere:
+- thread STA e parametri della ricerca;
+- nuova versione: un solo file in LOG & DUMP, nessun temporaneo, versione ricordata, evento e registro;
+- stessa mail con file presente → niente scaricamento né scrittura;
+- file cancellato → riscaricato;
+- mail nuova con lo stesso PDF, o PDF messo a mano uguale → non riscritto;
+- PDF diverso → sostituito;
+- mail più vecchia → ignorata;
+- `Decidi` in 7 casi;
+- Outlook chiuso, solo il nuovo Outlook, sottocartella assente, nessuna mail: nessuna eccezione, niente in
+  `crash.log`;
+- allegato non PDF → file presente intatto;
+- PDF bloccato → errore, nessun temporaneo, poi riesce;
+- Outlook che non risponde → timeout, nessun secondo thread, allegato tardivo ripulito;
+- due verifiche insieme → la seconda `InCorso`;
+- sospensione durante lo spostamento;
+- cartella cambiata → scrive nella nuova;
+- ciclo periodico fermato da `Dispose`;
+- `CartellaLogDumpCambiata` → verifica;
+- con il **monitor vero**: un solo `TabulatoRealtimeImcAggiornato`;
+- archivio (andata e ritorno, file rovinati), rotazione del registro, firma PDF;
+- `OutlookVero_MaiEccezioni_MaiAvviato`: la ricerca vera su questo PC, senza salvare nulla, con la verifica che
+  Outlook classico non venga avviato.
+
+Suite: **1237/1237**. Build: 0 errori, i soli 4 avvisi NU1902/NU1903.
+
+**Verifica sul PC.** Copia rinominata dell'eseguibile, lasciata aperta per ore. Il registro reale ha mostrato:
+- prima verifica 21 s dopo l'avvio, che ha riconosciuto "aperto solo il nuovo Outlook";
+- una verifica manuale da "Aggiorna Realtime";
+- poi una verifica ogni 30 minuti esatti (21:20:47, 21:50:47, … 23:50).
+
+CPU a riposo misurata: 31 ms in 20 s, cioè 0,013% della macchina. Il registro di prova è stato rimosso.
+
+⚠️ Non verificati: il percorso COM completo con Outlook classico aperto (ordinamento, allegato, `SaveAsFile`) e la
+notifica a schermo di una versione nuova. Sul PC di sviluppo era aperto solo il nuovo Outlook.
+
+### 6.1-sexagies-quater Sprint 53 — Dati personali fuori dal repository pubblico ⭐⭐
+
+**Richiesta.** Dopo il controllo anti-leak dello Sprint 52: togliere dai file tracciati gli indirizzi email reali e i
+percorsi personali, spostando i destinatari predefiniti in un file locale.
+
+**Cosa c'era nei file tracciati.**
+- `DestinatariManager`: le 24 azioni predefinite e i 3 aggiornamenti noti (§6.1-tricies-quinquies), con indirizzi reali
+  scritti nel codice.
+- `modules/database/emails.db`: il seed della Rubrica (23 indirizzi), tracciato e incorporato.
+- `train_software.db`: nelle pagine libere del file restavano frammenti di righe cancellate (nomi di cartelle LOG & DUMP
+  con percorso `C:\Users\…` e cognomi). Invisibili da SQL, leggibili nei byte.
+- Test: indirizzi reali (destinatari), il dominio reale con nomi finti (seed), cognomi veri di tecnici come dati d'esempio.
+- Questo file: indirizzi, nomi dei referenti, il nome utente Windows di un collega, percorsi `C:\Users\…`.
+
+**Cosa è cambiato.**
+- `DestinatariPredefiniti.cs` (nuovo): `DatiDestinatariPredefiniti` legge `destinatari_predefiniti.json`, incorporato
+  come risorsa `Dati.destinatari_predefiniti.json`. Formato: `destinatari[] {flotta, azione, a, cc}` e
+  `aggiornamenti[] {flotta, azione, vecchioA, vecchioCc, nuovoA, nuovoCc}`. Risorsa assente o JSON rovinato →
+  `Vuoti` (destinatari vuoti, nessun aggiornamento), mai un'eccezione.
+- `DestinatariManager`: la struttura (flotte × azioni, ordine di sempre) resta nel codice, in `StrutturaPredefinita`; i
+  destinatari vengono da `Predefiniti` (proprietà `internal`, sostituita nei test), e `ApplyKnownRecipientUpdates` usa
+  `Predefiniti.Aggiornamenti`. Il default generato su questo PC è **identico** a prima: stesso SHA-256 del JSON
+  serializzato prima e dopo il cambio.
+- `destinatari_predefiniti.esempio.json` (tracciato): il formato, con indirizzi `@example.com`.
+- `.csproj`: `emails.db` e `destinatari_predefiniti.json` incorporati con `Condition="Exists(...)"`; il target
+  `AvvisaDatiPrivatiMancanti` dà un warning in **Release** se ne manca uno.
+- `emails.db`: tolto dall'indice (`git rm --cached`, il file resta sul disco) e ignorato. `AppPaths.SeedFacoltativo()`
+  dichiara quali seed possono mancare: `EstraiSeedMancanti` li salta e `DatabaseSeedSyncService` dà `NonNecessaria`
+  (comportamenti già esistenti, ora voluti). Rubrica e DATABASE reggono il file assente (lista vuota / file creato).
+- `.gitignore`: anche `*.db-shm`, `*.db-wal` e `/PersonalAutomationTool.exe`, l'eseguibile di release nella radice, che
+  contiene i dati incorporati.
+- `train_software.db`: `VACUUM`. Stesse 278 righe di `flotte` (SHA-256 del contenuto identico), `user_version` 1,
+  nessun frammento residuo.
+- Test e commenti: indirizzi `@example.com`; cognomi inventati, `Verdi` e `Rossetti`, al posto di quelli veri (golden
+  test aggiornati insieme al loro input).
+- Questo file: descrizioni al posto di indirizzi e nomi ("casella di servizio ISCOT IMC AV Milano", "referente Hitachi
+  Rail"), `C:\Users\<utente>`. Resta l'account GitHub `AlessioBassetto`: è già pubblico come autore dei commit e delle release.
+
+| Situazione | Risultato |
+|---|---|
+| PC con i due file privati (sviluppo, release) | identico a prima |
+| Clone senza i file, installazione nuova | build senza errori (warning in Release); Rubrica vuota, azioni senza destinatari da compilare in DESTINATARI MAIL |
+| Installazione esistente aggiornata con una build senza i file | nulla cambia: `destinatari.json` ed `emails.db` locali restano, nessuna sincronizzazione |
+
+⚠️ **Limiti — da sapere:**
+- La **storia Git** contiene ancora tutto: i commit precedenti hanno `emails.db`, il vecchio `DestinatariManager.cs`, il
+  vecchio `train_software.db` e questo file com'era. Toglierli vuol dire riscrivere la storia (`git filter-repo`) e
+  fare un force push: operazione distruttiva, non fatta, da decidere esplicitamente.
+- *(Superato da §6.1-sexagies-quinquies per le release nuove.)* Gli **eseguibili delle release GitHub** contengono rubrica e destinatari incorporati: serve ai tecnici, ma chi scarica
+  la release può estrarli.
+- *(Superato da §6.1-sexagies-quinquies: i due file non servono più alla build.)* Su un altro clone, il `git pull` del commit che toglie `emails.db` dall'indice **cancella** quel file dal disco: va
+  ricopiato lì a mano, insieme a `destinatari_predefiniti.json`, prima di compilare una release.
+- Nuovi indirizzi reali vanno nei due file della cartella SharePoint condivisa (§6.1-sexagies-quinquies; `emails.db` con
+  `user_version` + 1), mai nel codice o nei test (§5.9).
+
+**Test.** `DestinatariManagerRecipientUpdateTests` usa indirizzi finti iniettati con `Predefiniti`, più nuovi casi:
+- struttura di sempre, voci vuote dove non previste;
+- senza dati, tutto vuoto e nessun aggiornamento;
+- `Analizza`: voci incomplete ignorate, JSON non valido;
+- il file di esempio è nel formato giusto e contiene solo `@example.com`;
+- la risorsa incorporata, se presente, è leggibile.
+
+`AppPathsTests`: un seed facoltativo può mancare solo se manca il suo file sorgente; `SoloIlSeedDellaRubricaEFacoltativo`.
+`AzioneDestinatariTests` e `DestinatariManagerEtr1001FhTests` usano destinatari finti.
+
+Suite **1246/1246** sia con i file privati sia senza (spostati temporaneamente: il caso del clone pulito). Build: 0
+errori, i soli 4 avvisi NU1902/NU1903. Controllo finale su tutti i 250 file che finirebbero in un commit, binari
+compresi: nessun indirizzo reale, nessun cognome di colleghi, solo percorsi `C:\Users\tecnico`/`utente`/`X` di esempio.
+
+### 6.1-sexagies-quinquies Sprint 54 — Rubrica e destinatari dalla cartella SharePoint condivisa ⭐⭐
+
+**Richiesta.** Dopo §6.1-sexagies-quater gli indirizzi erano fuori da Git, ma ancora dentro l'eseguibile pubblico: dalla
+2.0.12 si estraevano in pochi secondi la rubrica (23 indirizzi) e i destinatari scritti nel codice. Il committente ha
+scelto di spostare "i DB" in `Hitachi Group\SSB_SST - Interventi ETR500\OLD MAGAZZINO ETR500 MILANO`, cartella SharePoint
+che ogni tecnico sincronizza già con OneDrive. Interpretato come rubrica e destinatari predefiniti: `train_software.db`
+non contiene dati personali e resta un seed incorporato.
+
+| File | Cartella condivisa | Sul PC del tecnico |
+|---|---|---|
+| `emails.db` | l'originale: si modifica solo qui | copia in `%LOCALAPPDATA%\iscot-autotool\modules\database\` |
+| `destinatari_predefiniti.json` | l'originale | solo in memoria; `destinatari.json` resta la configurazione del tecnico |
+
+Copiati il 14/12/2026 da questo PC: la rubrica del progetto e quella della cartella dati erano identiche (`user_version` 2,
+23 righe).
+
+**Come arrivano: `Modules.Database.DatiCondivisiSharePoint`.**
+- `App`, passo 2-ter: `AvviaAggiornamento()` una sola volta, su un thread del pool, dopo la sincronizzazione del seed
+  flotte. Mai bloccante.
+- Cartella: `HitachiPathResolver.ResolveRoot()` più i due segmenti.
+- Prima i destinatari (pochi KB): letti con un tempo massimo di 30 s, poi `Analizza` e `DestinatariManager.Predefiniti`.
+- Poi la rubrica, copiata in `%TEMP%\iscot-autotool-condivisi\*.tmp`. Non viene mai aperta su SharePoint, così nella
+  cartella condivisa non compaiono file `-journal`. Dopo il controllo dell'intestazione SQLite:
+  - rubrica locale assente → la copia prende il suo posto;
+  - altrimenti `DatabaseSeedSyncService.SincronizzaSeNecessario(..., ["indirizzi_email"])`, con le stesse regole del
+    vecchio seed: solo se lo `user_version` condiviso è più alto, backup preventivo, tabella sostituita in una transazione.
+- I file OneDrive sono "solo online": la lettura li scarica. Oltre il tempo massimo l'esito è `NonRaggiungibile`. La copia
+  abbandonata viene comunque osservata, altrimenti `UnobservedTaskException` produrrebbe un crash report; il temporaneo
+  si pulisce al prossimo avvio.
+- Esiti in `StatoDatoCondiviso`. `NonValido` ed `Errore` vanno in `CrashReporter.RegistraAnomalia`; cartella o rete
+  assenti solo nel log di debug, perché non sono anomalie.
+
+**`destinatari.json` su un PC nuovo.** `Predefiniti` vale `null` finché SharePoint non è stato letto. In quel caso
+`LoadConfig` restituisce la struttura con destinatari vuoti ma **non salva** il file: salvato vuoto, resterebbe vuoto per
+sempre. Lo crea la prima chiamata dopo l'arrivo dei predefiniti. Un `destinatari.json` già esistente non cambia, salvo gli
+`aggiornamenti` noti come prima.
+
+**Fuori dall'eseguibile.**
+- `.csproj`: nessun `EmbeddedResource` per rubrica e destinatari. `None Update` solo su `train_software.db`: con `*.db`,
+  una copia locale di `emails.db` finiva nell'output e, con `IncludeAllContentForSelfExtract`, nel pacchetto. Tolto il
+  target `AvvisaDatiPrivatiMancanti`.
+- `AppPaths.SeedIncorporati` contiene solo `train_software.db`; tolti `SeedFacoltativi`/`SeedFacoltativo()` di
+  §6.1-sexagies-quater. `DatabaseSeedSyncService.TabelleMasterPerFile` contiene solo `flotte`. Rimosso
+  `DatiDestinatariPredefiniti.DallaRisorsa`.
+- Verificato con una pubblicazione vera (`dotnet publish -c Release -r win-x64`, con le copie locali dei due file presenti
+  nel progetto), aprendo poi il pacchetto single-file:
+  - 277 file, nessun `emails.db` né `destinatari*`;
+  - 0 indirizzi non d'esempio in `PersonalAutomationTool.dll`;
+  - negli altri file solo falsi positivi (nomi di algoritmi SSH `…@openssh.com`, byte casuali).
+
+**"Verifica Percorsi Hitachi".** Due righe nuove, "Rubrica condivisa" e "Destinatari predefiniti condivisi" (`CheckFile`,
+in sola lettura): spiegano una rubrica vuota su un PC nuovo.
+
+**Per cambiare gli indirizzi.**
+- Rubrica: modificare `emails.db` nella cartella condivisa (per esempio con DB Browser for SQLite) e **aumentare
+  `PRAGMA user_version`** (oggi vale 2). Senza, i PC che hanno già la rubrica non la riprendono. Sovrascrive la tabella
+  `indirizzi_email` dei tecnici, con un backup preventivo accanto.
+- Destinatari: modificare `destinatari_predefiniti.json` (formato in `destinatari_predefiniti.esempio.json`). Vale per i
+  PC nuovi; per i PC esistenti serve una voce in `aggiornamenti` (vecchio → nuovo), applicata solo dove c'è ancora il
+  valore vecchio.
+- Nessuna release necessaria. Il programma non scrive mai nella cartella condivisa.
+
+⚠️ **Limiti.**
+- Le release già pubblicate (dalla 2.0.0 alla 2.0.13) contengono rubrica e destinatari finché restano scaricabili da
+  GitHub. Lo stesso vale per la storia Git (§6.1-sexagies-quater).
+- Un tecnico che non sincronizza "SSB_SST - Interventi ETR500" non riceve né la rubrica né i predefiniti. Lavora con i dati
+  già sul PC; su un PC nuovo ha la rubrica vuota e i destinatari da compilare a mano.
+- Non provato con l'app vera su un PC nuovo, perché qui non si può isolare `%LOCALAPPDATA%`. È coperto dai test, compreso
+  quello sulla cartella vera di questo PC.
+- Le copie locali `modules/database/emails.db` e `modules/destinatari_mail/destinatari_predefiniti.json`, ignorate da
+  Git, non servono più alla build: gli originali sono su SharePoint.
+
+**Test.** `DatiCondivisiSharePointTests` (16 casi):
+- percorsi;
+- cartella o file mancanti;
+- rubrica copiata, sincronizzata, lasciata com'è (stessa versione: le modifiche del tecnico restano), vuota creata da
+  DATABASE e poi riempita, non SQLite;
+- errori di lettura; OneDrive lento, con resa entro il tempo massimo; temporanei rimossi;
+- destinatari letti, destinatari rovinati;
+- la cartella vera di questo PC, in sola lettura;
+- `IlProgrammaCompilatoNonContieneIndirizziReali`, che scandisce la DLL.
+
+`DestinatariManagerRecipientUpdateTests`: predefiniti non arrivati → nessun file; arrivati dopo → file completo; file già
+esistente intatto. `AppPathsTests.LaRubricaNonEUnSeedIncorporato`. `DatabaseSeedSyncServiceTests`: percorso reale con
+`train_software.db`.
+
+Suite **1264/1264**. Build: 0 errori, i soli 4 avvisi NU1902/NU1903. I file condivisi sono rimasti identici dopo i test.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
@@ -7079,7 +7580,7 @@ non può proteggerle. Ogni modifica al parsing va verificata su casi reali presi
     **lo stesso** `.exe` da cui si è partiti, e che l'istanza singola non blocchi la riapertura
     ("l'applicazione è già in esecuzione" non deve comparire).
 42. **HOME / risoluzione dinamica di "Hitachi Group"** (§6.1-quadragies) ⭐⭐ *da fare sulla macchina del
-    tecnico `AntonioTodde` (o su un PC con SharePoint sincronizzato sul Desktop): è il caso reale che ha
+    tecnico che l'ha segnalato (o su un PC con SharePoint sincronizzato sul Desktop): è il caso reale che ha
     motivato l'intervento e questo ambiente non lo riproduce.*
     **(a)** "Verifica Percorsi Hitachi" deve mostrare **OK** su tutte le righe Report/Verifiche/Log Dump,
     col percorso effettivo sotto `Desktop\Hitachi Group\...` nel dettaglio.

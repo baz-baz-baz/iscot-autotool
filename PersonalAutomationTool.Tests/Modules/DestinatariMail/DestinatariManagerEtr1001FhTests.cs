@@ -24,8 +24,14 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
     [Collection("SharedAppDataState")]
     public sealed class DestinatariManagerEtr1001FhTests : IDisposable
     {
+        /// <summary>Destinatari predefiniti finti: quelli veri non sono nel codice pubblico (§6.1-sexagies-quater).</summary>
+        private static readonly DatiDestinatariPredefiniti Finti = new(
+            [new DestinatariAzione("ETR1001FH", "Chiusura Ticket", "analisi.etr1000@example.com", "turno.imc@example.com")],
+            []);
+
         private readonly string _configPath;
         private readonly string? _preexistingContent;
+        private readonly DatiDestinatariPredefiniti? _predefinitiPrecedenti = DestinatariManager.Predefiniti;
 
         public DestinatariManagerEtr1001FhTests()
         {
@@ -37,10 +43,13 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
                 _preexistingContent = File.ReadAllText(_configPath);
                 File.Delete(_configPath);
             }
+
+            DestinatariManager.Predefiniti = Finti;
         }
 
         public void Dispose()
         {
+            DestinatariManager.Predefiniti = _predefinitiPrecedenti;
             try
             {
                 if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);
@@ -59,7 +68,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
                   {
                     "TrainName": "ETR1000FH",
                     "Actions": [
-                      { "ActionName": "Chiusura Ticket", "ToRecipients": "rimosso@example.com", "CcRecipients": "" }
+                      { "ActionName": "Chiusura Ticket", "ToRecipients": "tecnico.custom@example.com", "CcRecipients": "" }
                     ]
                   }
                 ]
@@ -70,7 +79,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
             Assert.DoesNotContain(config, t => t.TrainName.Equals("ETR1000FH", StringComparison.OrdinalIgnoreCase));
             var migrated = config.FirstOrDefault(t => t.TrainName == "ETR1001FH");
             Assert.NotNull(migrated);
-            Assert.Equal("rimosso@example.com", migrated!.Actions.Single().ToRecipients);
+            Assert.Equal("tecnico.custom@example.com", migrated!.Actions.Single().ToRecipients);
 
             // La migrazione deve anche persistere su disco, non solo in memoria: una lettura
             // successiva (nuovo processo, nuovo avvio dell'app) deve vedere già la chiave nuova.

@@ -206,7 +206,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
             TipoTreno: "ETR 700",
             Sottotitolo: "ETR 700 (da aggiornare durante il turno con verifica presso ufficio CT Hitachi)",
             Nome: "Alessio",
-            Cognome: "Cognome",
+            Cognome: "Rossetti",
             Data: "24/08/2026",
             OraInizio: "06:00",
             OraFine: "14:00",

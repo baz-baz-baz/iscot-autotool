@@ -28,7 +28,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// <para>
         /// ⚠️ <b>La data è <c>ddMMyy</c>, non <c>AAMMGG</c>.</b> La specifica la chiamava "AAMMGG",
         /// ma l'esempio che la accompagnava — <c>240826</c> — e i nomi dei file reali forniti dal
-        /// committente (<c>Verifiche ETR500 240826 14_31 Cognome.xlsx</c>, del 24 agosto 2026)
+        /// committente (<c>Verifiche ETR500 240826 14_31 Marino.xlsx</c>, del 24 agosto 2026)
         /// dicono l'opposto: giorno, mese, anno a due cifre. È anche la convenzione di **tutta**
         /// l'applicazione, fissata dall'invariante §5.1 di PROJECT_MEMORY.md ("la data è sempre
         /// <c>ddMMyy</c>"). Interpretare l'etichetta alla lettera avrebbe prodotto <c>260824</c>,

@@ -48,7 +48,7 @@ namespace PersonalAutomationTool.Tests.Modules.Email
             "<p style='font-size: 14pt;'>{SALUTO}</p>" +
             "<p style='font-size: 14pt;'>con la presente vi invio la chiusura del ticket in oggetto.</p>" +
             "<p style='font-size: 14pt;'>Confermo l'inserimento in rete dei seguenti files:</p>" +
-            "<p style='font-size: 14pt;'><b>SR1247654 LOG ETR700 117 04.02HR 300526 Cognome</b><br><b>SR1247654 DUMP ETR700 117 04.02HR 300526 Cognome</b></p>" +
+            "<p style='font-size: 14pt;'><b>SR1247654 LOG ETR700 117 04.02HR 300526 Verdi</b><br><b>SR1247654 DUMP ETR700 117 04.02HR 300526 Verdi</b></p>" +
             "<p style='font-size: 14pt;'>Di seguito la descrizione delle avarie segnalate dal PdC e dell'intervento effettuato:</p>" +
             "<table style='width: 100%; border-collapse: collapse; border: 1px solid #ddd; margin-top: 20px; margin-bottom: 20px;'>" +
             "<thead><tr style='background-color: #A6A6A6; color: black; font-weight: bold; text-align: center;'>" +
@@ -119,8 +119,8 @@ namespace PersonalAutomationTool.Tests.Modules.Email
                 }
             };
 
-            var logFolders = new List<string> { "SR1247654 LOG ETR700 117 04.02HR 300526 Cognome" };
-            var dumpFolders = new List<string> { "SR1247654 DUMP ETR700 117 04.02HR 300526 Cognome" };
+            var logFolders = new List<string> { "SR1247654 LOG ETR700 117 04.02HR 300526 Verdi" };
+            var dumpFolders = new List<string> { "SR1247654 DUMP ETR700 117 04.02HR 300526 Verdi" };
             var bottomTickets = new List<string> { "1247654", "1247655" };
 
             string actualHtml = EmailService.BuildHtmlBody("ETR700", "Chiusura Ticket", logFolders, dumpFolders, locoGroups, bottomTickets);
@@ -153,8 +153,8 @@ namespace PersonalAutomationTool.Tests.Modules.Email
                 }
             };
 
-            var logFolders = new List<string> { "SR1300001 LOG E404P 650 04.02HR 010726 Cognome" };
-            var dumpFolders = new List<string> { "SR1300001 DUMP E404P 650 04.02HR 010726 Cognome" };
+            var logFolders = new List<string> { "SR1300001 LOG E404P 650 04.02HR 010726 Rossetti" };
+            var dumpFolders = new List<string> { "SR1300001 DUMP E404P 650 04.02HR 010726 Rossetti" };
             var bottomTickets = new List<string> { "1300001" };
 
             string actualHtml = EmailService.BuildHtmlBody("E404P", "Chiusura Ticket", logFolders, dumpFolders, locoGroups, bottomTickets);
@@ -164,7 +164,7 @@ namespace PersonalAutomationTool.Tests.Modules.Email
                 "<p style='font-size: 14pt;'>{SALUTO}</p>" +
                 "<p style='font-size: 14pt;'>con la presente vi invio la chiusura del ticket in oggetto.</p>" +
                 "<p style='font-size: 14pt;'>Confermo l'inserimento in rete dei seguenti files:</p>" +
-                "<p style='font-size: 14pt;'><b>SR1300001 LOG E404P 650 04.02HR 010726 Cognome</b><br><b>SR1300001 DUMP E404P 650 04.02HR 010726 Cognome</b></p>" +
+                "<p style='font-size: 14pt;'><b>SR1300001 LOG E404P 650 04.02HR 010726 Rossetti</b><br><b>SR1300001 DUMP E404P 650 04.02HR 010726 Rossetti</b></p>" +
                 "<p style='font-size: 14pt;'>Di seguito la descrizione delle avarie segnalate dal PdC e dell'intervento effettuato:</p>" +
                 "<table style='width: 100%; border-collapse: collapse; border: 1px solid #ddd; margin-top: 20px; margin-bottom: 20px;'>" +
                 "<thead><tr style='background-color: #A6A6A6; color: black; font-weight: bold; text-align: center;'>" +

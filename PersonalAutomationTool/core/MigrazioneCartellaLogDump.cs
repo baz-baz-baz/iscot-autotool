@@ -41,13 +41,16 @@ namespace PersonalAutomationTool.Core
     {
         /// <summary>
         /// Le azioni reali: <see cref="AppWatcher"/> e <see cref="RealtimeImc.MonitorRealtimeImc"/> (entrambi
-        /// tengono aperta la cartella), <see cref="RenamerLog"/>, <see cref="EventBus.Predefinito"/>.
+        /// tengono aperta la cartella), <see cref="RealtimeImc.ScaricatoreRealtimeImc"/> (che vi scrive),
+        /// <see cref="RenamerLog"/>, <see cref="EventBus.Predefinito"/>.
         /// </summary>
         public static OperazioniMigrazioneLogDump Predefinite { get; } = new(
             FermaSorveglianza: () =>
             {
                 AppWatcher.Stop();
                 RealtimeImc.MonitorRealtimeImc.SospendiIstanza();
+                // Nessun PDF scaricato da Outlook nella vecchia cartella mentre la si copia (§6.1-sexagies-ter).
+                RealtimeImc.ScaricatoreRealtimeImc.SospendiIstanza();
             },
             AvviaSorveglianza: cartella =>
             {
@@ -55,6 +58,7 @@ namespace PersonalAutomationTool.Core
                 // Non riceve la cartella: la chiede a LogDumpPathManager, che a questo punto restituisce la
                 // nuova (o la vecchia, se lo spostamento è stato annullato).
                 RealtimeImc.MonitorRealtimeImc.RiprendiIstanza();
+                RealtimeImc.ScaricatoreRealtimeImc.RiprendiIstanza();
             },
             RimappaStorico: (vecchia, nuova) => RenamerLog.RimappaRadice(vecchia, nuova),
             NotificaCambio: (vecchia, nuova) =>

@@ -80,8 +80,8 @@ namespace PersonalAutomationTool.Tests.Modules.Database
 
             Exec(seed,
                 "CREATE TABLE indirizzi_email (id INTEGER PRIMARY KEY, nome TEXT, email TEXT, categoria TEXT)",
-                "INSERT INTO indirizzi_email (id, nome, email, categoria) VALUES (1, 'Mario Rossi', 'rimosso@example.com', 'Generale')",
-                "INSERT INTO indirizzi_email (id, nome, email, categoria) VALUES (2, 'Nuovo Destinatario', 'rimosso@example.com', 'Ticket')",
+                "INSERT INTO indirizzi_email (id, nome, email, categoria) VALUES (1, 'Mario Rossi', 'mario.rossi@example.com', 'Generale')",
+                "INSERT INTO indirizzi_email (id, nome, email, categoria) VALUES (2, 'Nuovo Destinatario', 'nuovo@example.com', 'Ticket')",
                 "PRAGMA user_version = 1;");
 
             var esito = DatabaseSeedSyncService.SincronizzaSeNecessario(locale, seed, ["indirizzi_email"]);
@@ -93,8 +93,8 @@ namespace PersonalAutomationTool.Tests.Modules.Database
 
             var indirizzi = LeggiIndirizzi(locale);
             Assert.Equal(2, indirizzi.Count);
-            Assert.Contains(("Mario Rossi", "rimosso@example.com"), indirizzi);
-            Assert.Contains(("Nuovo Destinatario", "rimosso@example.com"), indirizzi);
+            Assert.Contains(("Mario Rossi", "mario.rossi@example.com"), indirizzi);
+            Assert.Contains(("Nuovo Destinatario", "nuovo@example.com"), indirizzi);
             Assert.DoesNotContain(indirizzi, i => i.Email == "mario.vecchio@example.com");
 
             Assert.Equal(1, LeggiUserVersion(locale));
@@ -268,22 +268,28 @@ namespace PersonalAutomationTool.Tests.Modules.Database
         [Fact]
         public void SincronizzaDaRisorsaIncorporata_UsaIlSeedRealeDellAssembly()
         {
-            string locale = PathFor("emails.db");
-            Exec(locale,
-                "CREATE TABLE indirizzi_email (id INTEGER PRIMARY KEY, nome TEXT, email TEXT, categoria TEXT)",
-                "PRAGMA user_version = 0;");
-
+            // La rubrica non è più un seed incorporato (arriva da SharePoint, §6.1-sexagies-quinquies): il percorso
+            // reale si verifica con train_software.db, l'unico seed dell'assembly.
             Assembly assembly = typeof(PersonalAutomationTool.Core.AppPaths).Assembly;
+            string locale = PathFor("train_software.db");
+            using (Stream seed = assembly.GetManifestResourceStream("Seed.train_software.db")!)
+            using (FileStream file = File.Create(locale))
+            {
+                seed.CopyTo(file);
+            }
+
+            // Una copia locale "vecchia": stessa struttura, flotte vuota, mai versionata.
+            Exec(locale, "DELETE FROM flotte;", "PRAGMA user_version = 0;");
 
             var esito = DatabaseSeedSyncService.SincronizzaDaRisorsaIncorporata(
-                locale, assembly, "Seed.emails.db", ["indirizzi_email"]);
+                locale, assembly, "Seed.train_software.db", ["flotte"]);
 
             Assert.Equal(EsitoSincronizzazioneSeed.Eseguita, esito.Esito);
             Assert.True(esito.VersioneSeed >= 1);
-            Assert.True(esito.RigheSincronizzate["indirizzi_email"] > 0);
+            Assert.True(esito.RigheSincronizzate["flotte"] > 0);
 
             // Il temporaneo usato per l'ATTACH non deve restare sul disco dopo la sincronizzazione.
-            var residui = Directory.GetFiles(Path.GetTempPath(), "emails.db.seed-*");
+            var residui = Directory.GetFiles(Path.GetTempPath(), "train_software.db.seed-*");
             Assert.Empty(residui);
         }
 

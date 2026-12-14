@@ -122,12 +122,11 @@ public partial class App : Application
             // 2. Motore SQLite nativo, con un fallimento visibile invece che inghiottito più tardi.
             InizializzaSqliteNativo();
 
-            // 2-bis. Allineamento forzato delle tabelle anagrafiche master (flotte, destinatari mail)
-            // al seed incorporato in questa release. Senza questo passo un aggiornamento tramite
-            // Auto-Updater lasciava intatto il vecchio train_software.db/emails.db già presente sul PC
-            // del tecnico — EstraiSeedMancanti (sopra, dentro AppConfig.Initialize) scrive un seed solo
-            // se il file non esiste ancora. Deve girare dopo l'init nativo di SQLite e prima di
-            // qualunque modulo (FlotteCache, RubricaDialog, DatabaseView) che legga questi database.
+            // 2-bis. Allineamento forzato della tabella anagrafica master (flotte) al seed incorporato in
+            // questa release. Senza questo passo un aggiornamento tramite Auto-Updater lasciava intatto il
+            // vecchio train_software.db già presente sul PC del tecnico — EstraiSeedMancanti (sopra, dentro
+            // AppConfig.Initialize) scrive un seed solo se il file non esiste ancora. Deve girare dopo l'init
+            // nativo di SQLite e prima di qualunque modulo (FlotteCache, DatabaseView) che legga il database.
             try
             {
                 PersonalAutomationTool.Modules.Database.DatabaseSeedSyncService.SincronizzaAllAvvio();
@@ -136,6 +135,11 @@ public partial class App : Application
             {
                 CrashReporter.Segnala(ex, "Sincronizzazione seed database (DatabaseSeedSyncService)", fatale: false);
             }
+
+            // 2-ter. Rubrica e destinatari predefiniti dalla cartella SharePoint condivisa (§6.1-sexagies-quinquies):
+            // non sono più nell'eseguibile pubblico. In background, mai bloccante: un file OneDrive "solo online"
+            // va scaricato, e senza rete il programma usa i dati già presenti sul PC.
+            PersonalAutomationTool.Modules.Database.DatiCondivisiSharePoint.AvviaAggiornamento();
 
             // 3. Auto-update zero-click (§6.1-vicies-septies): niente MainWindow finché il controllo — con
             //    timeout breve, mai bloccante oltre pochi secondi — non è concluso.
@@ -195,6 +199,17 @@ public partial class App : Application
             {
                 CrashReporter.RegistraAnomalia("Avvio della sorveglianza del tabulato REALTIME IMC non riuscito", ex);
             }
+
+            // Lo stesso tabulato preso da Outlook ogni 30 minuti (§6.1-sexagies-ter): la prima verifica è fra 20 secondi,
+            // a finestra aperta. Scrive il PDF in LOG & DUMP, dove lo legge il monitor appena avviato.
+            try
+            {
+                Core.RealtimeImc.ScaricatoreRealtimeImc.Avvia(EventBus.Predefinito);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("Avvio dello scaricamento del Realtime da Outlook non riuscito", ex);
+            }
         });
 
         var finestraPrincipale = new MainWindow();
@@ -242,6 +257,14 @@ public partial class App : Application
             _trayIcon?.MostraNotifica(evento.Titolo, evento.Testo, contesto: evento);
             finestraPrincipale.SegnalaInBarra();
         }));
+
+        // Nuovo Realtime scaricato da Outlook dalla verifica automatica: notifica discreta, senza lampeggio in barra.
+        // Con "Aggiorna Realtime" l'esito lo mostra già VERIFICHE, sotto gli occhi dell'utente.
+        _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificaRealtimeOutlookConclusa>(evento =>
+        {
+            if (evento.Esito.NuovaVersione && !evento.Esito.Manuale)
+                _trayIcon?.MostraNotifica("Realtime aggiornato", evento.Esito.Messaggio, contesto: evento);
+        }));
     }
 
     /// <summary>
@@ -267,7 +290,7 @@ public partial class App : Application
         {
             finestraPrincipale.ApriVerifiche().MostraVariazioni();
         }
-        else if (contesto is TreniConVerificheEntrati)
+        else if (contesto is TreniConVerificheEntrati or VerificaRealtimeOutlookConclusa)
         {
             finestraPrincipale.ApriVerifiche();
         }
@@ -367,6 +390,7 @@ public partial class App : Application
         EseguiPassoDiChiusura("sorveglianza dei file VERIFICHE", () => VerificheViewModel.Instance?.FermaMonitoraggio());
         EseguiPassoDiChiusura("sorveglianza dei database", MonitorDatabase.Ferma);
         EseguiPassoDiChiusura("sorveglianza della configurazione", MonitorConfigurazione.Ferma);
+        EseguiPassoDiChiusura("scaricamento del Realtime da Outlook", Core.RealtimeImc.ScaricatoreRealtimeImc.Ferma);
         EseguiPassoDiChiusura("sorveglianza del tabulato REALTIME IMC", Core.RealtimeImc.MonitorRealtimeImc.Ferma);
         EseguiPassoDiChiusura("sorveglianza di LOG & DUMP", AppWatcher.Stop);
         EseguiPassoDiChiusura("connessioni SQLite", Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools);

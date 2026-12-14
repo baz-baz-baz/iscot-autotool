@@ -7,8 +7,8 @@ using System.Windows.Threading;
 namespace PersonalAutomationTool.Tests
 {
     /// <summary>
-    /// Thread STA con un'<see cref="Application"/> WPF che carica gli stessi dizionari MaterialDesign di
-    /// <c>App.xaml</c> (alcuni controlli li usano come StaticResource), per costruire finestre e viste nei
+    /// Thread STA con un'<see cref="Application"/> WPF che carica gli stessi dizionari MaterialDesign e del tema
+    /// di <c>App.xaml</c> (alcuni controlli li usano come StaticResource), per costruire finestre e viste nei
     /// test senza mostrarle. Un'unica istanza per processo: WPF ammette una sola <see cref="Application"/>,
     /// quindi ogni classe di test che ne ha bisogno passa da qui.
     /// </summary>
@@ -21,7 +21,10 @@ namespace PersonalAutomationTool.Tests
             "pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Light.xaml",
             "pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Defaults.xaml",
             "pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Primary/MaterialDesignColor.DeepPurple.xaml",
-            "pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Accent/MaterialDesignColor.Lime.xaml"
+            "pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Accent/MaterialDesignColor.Lime.xaml",
+            // Tema del redesign (colori, caratteri, stili Tema*): qui l'assembly va nominato, perché
+            // "application" nei test è l'host dei test e non il programma.
+            "pack://application:,,,/PersonalAutomationTool;component/core/Stili/Tema.xaml"
         ];
 
         /// <summary>Esegue <paramref name="azione"/> sul thread WPF e ne rilancia l'eventuale eccezione.</summary>
