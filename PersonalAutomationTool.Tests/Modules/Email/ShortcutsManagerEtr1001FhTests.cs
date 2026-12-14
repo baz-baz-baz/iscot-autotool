@@ -16,35 +16,30 @@ namespace PersonalAutomationTool.Tests.Modules.Email
     /// generici invece delle scorciatoie scelte dal tecnico (non un errore, ma una regressione
     /// silenziosa dell'esperienza d'uso).
     /// <para>
-    /// Stesso schema backup/restore di <see cref="PersonalAutomationTool.Tests.Core.HitachiPathsManagerTests"/>:
-    /// <c>shortcuts.json</c> vive in <c>AppPaths.DataFolder</c> (<c>%LOCALAPPDATA%\iscot-autotool</c>), lo stesso percorso
-    /// letto dall'applicazione installata.
+    /// Stesso schema di <see cref="PersonalAutomationTool.Tests.Core.HitachiPathsManagerTests"/>:
+    /// <c>shortcuts.json</c> vive in <c>AppPaths.DataFolder</c>, che nei test è la cartella temporanea di
+    /// <see cref="CartelleDiProva"/> e mai quella dell'applicazione installata. Ogni test parte senza il
+    /// file e lo rimuove alla fine.
     /// </para>
     /// </summary>
     [Collection("SharedAppDataState")]
     public sealed class ShortcutsManagerEtr1001FhTests : IDisposable
     {
         private readonly string _configPath;
-        private readonly string? _preexistingContent;
 
         public ShortcutsManagerEtr1001FhTests()
         {
             AppPaths.Initialize();
             _configPath = AppPaths.DataFile("shortcuts.json");
 
-            if (File.Exists(_configPath))
-            {
-                _preexistingContent = File.ReadAllText(_configPath);
-                File.Delete(_configPath);
-            }
+            if (File.Exists(_configPath)) File.Delete(_configPath);
         }
 
         public void Dispose()
         {
             try
             {
-                if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);
-                else if (File.Exists(_configPath)) File.Delete(_configPath);
+                if (File.Exists(_configPath)) File.Delete(_configPath);
             }
             catch { /* pulizia best-effort */ }
         }

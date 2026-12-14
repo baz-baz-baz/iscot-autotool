@@ -157,12 +157,19 @@ namespace PersonalAutomationTool.Tests.Core
         {
             // Il punto dell'intero intervento: lo stato scrivibile non deve dipendere da dove si trova
             // l'eseguibile né da come è stato pubblicato. Sprint 29: profilo locale, non roaming.
-            AppPaths.Initialize();
-
+            // Solo il percorso calcolato: la cartella vera non viene creata né toccata (CartelleDiProva).
             string atteso = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iscot-autotool");
 
-            Assert.Equal(atteso, AppPaths.DataFolder, ignoreCase: true);
+            Assert.Equal(atteso, AppPaths.CartellaDatiDiSistema, ignoreCase: true);
+        }
+
+        [Fact]
+        public void InitializeCreaLaCartellaDatiPredefinitaELaUsa()
+        {
+            AppPaths.Initialize();
+
+            Assert.Equal(AppPaths.CartellaDatiPredefinita, AppPaths.DataFolder, ignoreCase: true);
             Assert.True(Directory.Exists(AppPaths.DataFolder));
         }
 
@@ -172,7 +179,24 @@ namespace PersonalAutomationTool.Tests.Core
             string atteso = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PersonalAutomationTool");
 
-            Assert.Equal(atteso, AppPaths.LegacyDataFolder, ignoreCase: true);
+            Assert.Equal(atteso, AppPaths.CartellaLegacyDiSistema, ignoreCase: true);
+        }
+
+        [Fact]
+        public void NeiTestNessunaCartellaDiAppPathsEQuellaVeraDellUtente()
+        {
+            // La garanzia che un "dotnet test" non riscriva più la configurazione di chi lo fa girare: dati,
+            // temporanei e cartella della 2.0.0 stanno tutti sotto la radice temporanea di CartelleDiProva.
+            AppPaths.Initialize();
+
+            Assert.Equal(Path.Combine(CartelleDiProva.Radice, "iscot-autotool"), AppPaths.CartellaDatiPredefinita);
+            Assert.Equal(Path.Combine(CartelleDiProva.Radice, "PersonalAutomationTool"), AppPaths.LegacyDataFolder);
+            foreach (string cartella in new[] { AppPaths.DataFolder, AppPaths.DatabaseFolder, AppPaths.TempFolder, AppPaths.LegacyDataFolder })
+            {
+                Assert.StartsWith(CartelleDiProva.Radice + Path.DirectorySeparatorChar, cartella, StringComparison.OrdinalIgnoreCase);
+                Assert.False(cartella.StartsWith(AppPaths.CartellaDatiDiSistema, StringComparison.OrdinalIgnoreCase), cartella);
+                Assert.False(cartella.StartsWith(AppPaths.CartellaLegacyDiSistema, StringComparison.OrdinalIgnoreCase), cartella);
+            }
         }
 
         [Fact]

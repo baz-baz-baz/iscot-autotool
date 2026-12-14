@@ -125,17 +125,51 @@ namespace PersonalAutomationTool.Core
         /// <summary>
         /// Dove <see cref="Initialize"/> colloca la cartella dati. Calcolata senza bisogno di
         /// <see cref="Initialize"/>: la usa anche <see cref="CrashReporter"/>, che deve poter scrivere il
-        /// log proprio quando l'avvio fallisce prima di arrivarci.
+        /// log proprio quando l'avvio fallisce prima di arrivarci. È <see cref="CartellaDatiDiSistema"/>,
+        /// salvo nei test (<see cref="RadiceSostitutiva"/>).
         /// </summary>
         public static string CartellaDatiPredefinita =>
-            Path.Combine(CartellaSpeciale(Environment.SpecialFolder.LocalApplicationData), NomeCartellaApplicazione);
+            RadiceSostitutiva is { } radice ? Path.Combine(radice, NomeCartellaApplicazione) : CartellaDatiDiSistema;
 
         /// <summary>
         /// Cartella dati della 2.0.0 (<c>%APPDATA%\PersonalAutomationTool</c>): sola origine di
-        /// migrazione, mai scritta.
+        /// migrazione, mai scritta. È <see cref="CartellaLegacyDiSistema"/>, salvo nei test
+        /// (<see cref="RadiceSostitutiva"/>).
         /// </summary>
         public static string LegacyDataFolder =>
+            RadiceSostitutiva is { } radice ? Path.Combine(radice, NomeCartellaLegacy) : CartellaLegacyDiSistema;
+
+        /// <summary>
+        /// La cartella dati vera della macchina, <c>%LOCALAPPDATA%\iscot-autotool</c>: solo calcolata, mai
+        /// creata né letta da qui. Separata da <see cref="CartellaDatiPredefinita"/> perché i test possano
+        /// verificarne il percorso senza usarla.
+        /// </summary>
+        internal static string CartellaDatiDiSistema =>
+            Path.Combine(CartellaSpeciale(Environment.SpecialFolder.LocalApplicationData), NomeCartellaApplicazione);
+
+        /// <summary>
+        /// La cartella vera della 2.0.0, <c>%APPDATA%\PersonalAutomationTool</c>: solo calcolata, come
+        /// <see cref="CartellaDatiDiSistema"/>.
+        /// </summary>
+        internal static string CartellaLegacyDiSistema =>
             Path.Combine(CartellaSpeciale(Environment.SpecialFolder.ApplicationData), NomeCartellaLegacy);
+
+        /// <summary>
+        /// Solo per i test: cartella che prende il posto sia di <c>%LOCALAPPDATA%</c> sia di
+        /// <c>%APPDATA%</c>. La cartella dati diventa <c>&lt;radice&gt;\iscot-autotool</c> e quella della
+        /// 2.0.0 <c>&lt;radice&gt;\PersonalAutomationTool</c>; temporanei e <c>crash.log</c> le seguono,
+        /// perché ne derivano. Va impostata prima di <see cref="Initialize"/>: il progetto di test lo fa
+        /// in un inizializzatore di modulo, prima di qualunque test.
+        ///
+        /// <para>
+        /// <b>Perché esiste.</b> Fino alla 2.0.15 i test chiamavano <see cref="Initialize"/> sulla
+        /// cartella vera, e le suite su <c>destinatari.json</c>, <c>shortcuts.json</c>,
+        /// <c>hitachi_paths.json</c> e <c>paths_config.json</c> ne facevano backup, cancellazione e
+        /// ripristino: a ogni <c>dotnet test</c> la configurazione dell'utente veniva riscritta, e
+        /// un'interruzione a metà l'avrebbe lasciata con i dati di prova.
+        /// </para>
+        /// </summary>
+        internal static string? RadiceSostitutiva { get; set; }
 
         /// <summary>
         /// Percorso completo di un file di configurazione dentro <see cref="DataFolder"/>.

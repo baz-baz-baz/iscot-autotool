@@ -49,19 +49,15 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
             ]);
 
         private readonly string _configPath;
-        private readonly string? _preexistingContent;
         private readonly DatiDestinatariPredefiniti? _predefinitiPrecedenti;
 
         public DestinatariManagerRecipientUpdateTests()
         {
+            // Cartella dati temporanea di CartelleDiProva, mai quella dell'applicazione installata.
             AppPaths.Initialize();
             _configPath = AppPaths.DataFile("destinatari.json");
 
-            if (File.Exists(_configPath))
-            {
-                _preexistingContent = File.ReadAllText(_configPath);
-                File.Delete(_configPath);
-            }
+            if (File.Exists(_configPath)) File.Delete(_configPath);
 
             _predefinitiPrecedenti = DestinatariManager.Predefiniti;
             DestinatariManager.Predefiniti = Finti;
@@ -72,8 +68,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
             DestinatariManager.Predefiniti = _predefinitiPrecedenti;
             try
             {
-                if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);
-                else if (File.Exists(_configPath)) File.Delete(_configPath);
+                if (File.Exists(_configPath)) File.Delete(_configPath);
             }
             catch { /* pulizia best-effort */ }
         }

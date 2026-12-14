@@ -7,25 +7,19 @@ namespace PersonalAutomationTool.Tests.Core
 {
     /// <summary>
     /// Tier 2: <c>HitachiPathsManager</c> legge/scrive <c>hitachi_paths.json</c> in
-    /// <c>Core.AppPaths.DataFolder</c> (<c>%LOCALAPPDATA%\iscot-autotool</c> dallo Sprint 29,
-    /// <c>%APPDATA%\PersonalAutomationTool</c> dallo Sprint 16,
-    /// §6.1-duodevicies di PROJECT_MEMORY.md — prima era <c>AppDomain.CurrentDomain.BaseDirectory</c>,
-    /// e questi test operavano su un file isolato nella cartella di output di
-    /// <c>PersonalAutomationTool.Tests</c>, mai sull'installazione reale). Da quel percorso in poi
-    /// **non esiste più un "posto sicuro per i test"** distinto dalla configurazione reale del
-    /// tecnico: il file che questi test toccano è lo stesso che legge/scrive l'applicazione
-    /// installata. Il test resta comunque non distruttivo perché fa esattamente ciò che faceva già
-    /// prima — backup del contenuto preesistente prima di ogni test, ripristino dopo — solo ora sul
-    /// percorso vero invece che su una copia isolata. <c>AppPaths.Initialize()</c> in ogni test è
-    /// necessario perché il percorso dipenda in modo deterministico da <c>%APPDATA%</c> e non
-    /// dall'ordine casuale con cui gira il resto della suite (vedi il <c>remarks</c> sotto).
+    /// <c>Core.AppPaths.DataFolder</c>. Nei test è la cartella temporanea di
+    /// <see cref="CartelleDiProva"/>, mai <c>%LOCALAPPDATA%\iscot-autotool</c>: fino alla 2.0.15 era
+    /// quella vera, e il backup/ripristino che questa classe faceva riscriveva la configurazione del
+    /// tecnico a ogni esecuzione. Ora ogni test parte senza il file e lo rimuove alla fine.
+    /// <c>AppPaths.Initialize()</c> in ogni test rende <c>_configPath</c> deterministico
+    /// indipendentemente dall'ordine con cui gira il resto della suite (vedi il <c>remarks</c> sotto).
     /// </summary>
     /// <remarks>
     /// <b>Perché una collection dedicata.</b> xUnit esegue in parallelo classi di test appartenenti a
-    /// collection diverse. Questa classe manipola uno stato **globale**: il file reale
-    /// <c>hitachi_paths.json</c> sotto <c>%APPDATA%</c>, più la cache statica interna di
-    /// <see cref="HitachiPathsManager"/>. Cancellarlo e ricrearlo mentre un altro test in parallelo
-    /// legge la stessa configurazione produrrebbe fallimenti sporadici e non riproducibili — la
+    /// collection diverse. Questa classe manipola uno stato **globale**: il file
+    /// <c>hitachi_paths.json</c> della cartella dati condivisa da tutta la suite, più la cache statica
+    /// interna di <see cref="HitachiPathsManager"/>. Cancellarlo e ricrearlo mentre un altro test in
+    /// parallelo legge la stessa configurazione produrrebbe fallimenti sporadici e non riproducibili — la
     /// classe di instabilità più fastidiosa da diagnosticare a posteriori. Isolarla in una collection
     /// propria la serializza rispetto a chiunque altro dichiari la stessa collection.
     /// </remarks>
@@ -33,7 +27,6 @@ namespace PersonalAutomationTool.Tests.Core
     public sealed class HitachiPathsManagerTests : IDisposable
     {
         private readonly string _configPath;
-        private readonly string? _preexistingContent;
 
         public HitachiPathsManagerTests()
         {
@@ -43,19 +36,14 @@ namespace PersonalAutomationTool.Tests.Core
             AppPaths.Initialize();
             _configPath = AppPaths.DataFile("hitachi_paths.json");
 
-            if (File.Exists(_configPath))
-            {
-                _preexistingContent = File.ReadAllText(_configPath);
-                File.Delete(_configPath);
-            }
+            if (File.Exists(_configPath)) File.Delete(_configPath);
         }
 
         public void Dispose()
         {
             try
             {
-                if (_preexistingContent != null) File.WriteAllText(_configPath, _preexistingContent);
-                else if (File.Exists(_configPath)) File.Delete(_configPath);
+                if (File.Exists(_configPath)) File.Delete(_configPath);
             }
             catch { /* best-effort cleanup */ }
         }
