@@ -12,10 +12,15 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         /// <summary>"Non ci sono attività da svolgere" — verde, dicitura fissa "Nessuna attività in sospeso."</summary>
         NessunaAttivita,
 
-        /// <summary>"Ci sono attività previste" — ambra, corpo lasciato vuoto per la digitazione manuale.</summary>
+        /// <summary>
+        /// "Ci sono attività previste" — ambra. Nel corpo i treni con verifiche in arrivo secondo il Realtime, se ce ne
+        /// sono, poi lo spazio per la digitazione manuale. Proposto da solo quando il Realtime ne ha (§6.1-septuagies).
+        /// </summary>
         AttivitaPreviste,
 
-        /// <summary>"Ci sono attività imminenti o in corso" — rosso, corpo lasciato vuoto per la digitazione manuale.</summary>
+        /// <summary>
+        /// "Ci sono attività imminenti o in corso" — rosso. Corpo come per <see cref="AttivitaPreviste"/>.
+        /// </summary>
         AttivitaImminentiOInCorso
     }
 
@@ -40,8 +45,11 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         /// <summary>
         /// Crea in Outlook una bozza con oggetto, destinatari e PDF allegato, e la mostra all'utente
         /// <b>senza inviarla</b>: l'invio resta sempre un'azione manuale (invariante §5.5).
+        /// <paramref name="previste"/>: i treni con verifiche in arrivo secondo il Realtime, da scrivere nel corpo
+        /// (§6.1-septuagies); <see langword="null"/> se non ce ne sono.
         /// </summary>
-        void ApriBozza(RapportinoSnapshot rapportino, string percorsoPdf, string destinatariKey, string oggetto, StatoTurno stato);
+        void ApriBozza(RapportinoSnapshot rapportino, string percorsoPdf, string destinatariKey, string oggetto, StatoTurno stato,
+            AttivitaPrevisteRealtime? previste = null);
     }
 
     /// <summary>
@@ -54,8 +62,10 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         /// <summary>
         /// Mostra il dialog e restituisce lo stato scelto, oppure <c>null</c> se l'utente lo ha chiuso
         /// o ha premuto "Annulla": in quel caso la generazione della mail deve interrompersi.
+        /// Con <paramref name="suggerimento"/> (treni con verifiche in arrivo secondo il Realtime) il dialog li elenca
+        /// e "Ci sono attività previste" è già scelta: basta confermare (§6.1-septuagies).
         /// </summary>
-        StatoTurno? ChiediStato();
+        StatoTurno? ChiediStato(AttivitaPrevisteRealtime? suggerimento = null);
     }
 
     /// <summary>
@@ -79,9 +89,9 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
     /// <summary>Implementazione di produzione: apre <see cref="StatoTurnoDialog"/> come finestra modale.</summary>
     public sealed class WpfStatoTurnoDialogService : IStatoTurnoDialogService
     {
-        public StatoTurno? ChiediStato()
+        public StatoTurno? ChiediStato(AttivitaPrevisteRealtime? suggerimento = null)
         {
-            var dialog = new StatoTurnoDialog
+            var dialog = new StatoTurnoDialog(suggerimento)
             {
                 Owner = Application.Current?.MainWindow
             };

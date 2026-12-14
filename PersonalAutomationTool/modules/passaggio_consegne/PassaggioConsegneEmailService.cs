@@ -42,7 +42,8 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
         /// </summary>
         private const string AzioneRipiego = "Chiusura Ticket";
 
-        public void ApriBozza(RapportinoSnapshot rapportino, string percorsoPdf, string destinatariKey, string oggetto, StatoTurno stato)
+        public void ApriBozza(RapportinoSnapshot rapportino, string percorsoPdf, string destinatariKey, string oggetto, StatoTurno stato,
+            AttivitaPrevisteRealtime? previste = null)
         {
             ArgumentNullException.ThrowIfNull(rapportino);
 
@@ -80,7 +81,7 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                 }
 
                 string flotta = (rapportino.TipoTreno ?? string.Empty).Replace(" ", string.Empty);
-                mailItem.HTMLBody = EmailService.ComponiCorpoConFirma(BuildHtmlBody(flotta, stato, DateTime.Now), firmaHtml);
+                mailItem.HTMLBody = EmailService.ComponiCorpoConFirma(BuildHtmlBody(flotta, stato, DateTime.Now, previste), firmaHtml);
 
                 if (File.Exists(percorsoPdf)) mailItem.Attachments.Add(percorsoPdf);
 
@@ -129,17 +130,18 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
 
         /// <summary>
         /// Corpo del messaggio, secondo la struttura fissa richiesta: saluto per fascia oraria,
-        /// etichetta di flotta colorata in base allo stato del turno, testo centrale (dicitura fissa
-        /// se non ci sono attività, due righe vuote da compilare a mano altrimenti) e chiusura
-        /// "Saluti". Il dettaglio del turno resta nel PDF allegato, non nel corpo.
+        /// etichetta di flotta colorata in base allo stato del turno, testo centrale e chiusura
+        /// "Saluti". Il testo centrale è la dicitura fissa se non ci sono attività; altrimenti i treni con
+        /// verifiche in arrivo secondo il Realtime (<paramref name="previste"/>, §6.1-septuagies), se ce ne
+        /// sono, e due righe vuote da compilare a mano. Il dettaglio del turno resta nel PDF allegato.
         /// </summary>
-        internal static string BuildHtmlBody(string flotta, StatoTurno stato, DateTime adesso)
+        internal static string BuildHtmlBody(string flotta, StatoTurno stato, DateTime adesso, AttivitaPrevisteRealtime? previste = null)
         {
             string saluto = DetermineSaluto(adesso);
             string colore = ColoreStato(stato);
             string centro = stato == StatoTurno.NessunaAttivita
                 ? "<p style=\"margin: 0 0 12px 0;\">Nessuna attività in sospeso.</p>"
-                : "<br/><br/>";
+                : HtmlAttivitaPreviste(previste) + "<br/><br/>";
 
             var corpo = new System.Text.StringBuilder();
             corpo.Append("<div style=\"font-family: Calibri, Arial, sans-serif; font-size: 21px; color: #000000;\">");
@@ -149,6 +151,28 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             corpo.Append("<p style=\"margin: 12px 0 0 0;\">Saluti</p>");
             corpo.Append("</div>");
             return corpo.ToString();
+        }
+
+        /// <summary>
+        /// I treni con verifiche in arrivo, uno per paragrafo con le sue verifiche sotto: paragrafi e rientri invece
+        /// di elenchi HTML, che Outlook (motore di Word) disegna con margini diversi da una versione all'altra.
+        /// Vuoto senza treni.
+        /// </summary>
+        internal static string HtmlAttivitaPreviste(AttivitaPrevisteRealtime? previste)
+        {
+            if (previste is not { Treni.Count: > 0 }) return string.Empty;
+
+            var html = new System.Text.StringBuilder();
+            string dal = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"secondo il Realtime del {previste.TabulatoDel:dd/MM} alle {previste.TabulatoDel:HH:mm}");
+            html.Append($"<p style=\"margin: 0 0 8px 0;\">Treni con verifiche in arrivo, {Escape(dal)}:</p>");
+            foreach (var treno in previste.Treni)
+            {
+                html.Append($"<p style=\"margin: 8px 0 2px 0;\"><b>{Escape(treno.Intestazione)}</b></p>");
+                foreach (var verifica in treno.Verifiche)
+                    html.Append($"<p style=\"margin: 0 0 2px 28px;\">&#8226; {Escape(verifica.Testo)}</p>");
+            }
+            return html.ToString();
         }
 
         /// <summary>

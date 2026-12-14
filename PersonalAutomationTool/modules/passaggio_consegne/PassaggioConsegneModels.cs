@@ -111,6 +111,13 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             set => SetProperty(ref _oraUscita, value);
         }
 
+        /// <summary>
+        /// L'ultimo valore scritto dal Realtime in ognuna delle 4 colonne data/ora (§6.1-septuagies). Una cella si
+        /// aggiorna dal Realtime solo se vale ancora <see cref="NonMovimentato"/>, è vuota o contiene proprio questo
+        /// valore: quello che il tecnico ha scritto a mano non viene mai sovrascritto.
+        /// </summary>
+        private string? _dataIngressoRealtime, _oraIngressoRealtime, _dataUscitaRealtime, _oraUscitaRealtime;
+
         /// <summary>Svuota la riga riportandola allo stato "mai compilata".</summary>
         public void Svuota()
         {
@@ -120,6 +127,7 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             OraIngresso = string.Empty;
             DataUscita = string.Empty;
             OraUscita = string.Empty;
+            DimenticaRealtime();
         }
 
         /// <summary>
@@ -134,7 +142,38 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
             OraIngresso = NonMovimentato;
             DataUscita = NonMovimentato;
             OraUscita = NonMovimentato;
+            DimenticaRealtime();
         }
+
+        /// <summary>
+        /// Ingresso e uscita del treno secondo il Realtime: <see langword="null"/> dove il Realtime non dice nulla, e
+        /// la cella resta com'è. Ogni cella cambia solo se non è stata scritta a mano (vedi
+        /// <see cref="_dataIngressoRealtime"/>). Vero se almeno una cella è cambiata.
+        /// </summary>
+        internal bool AggiornaDaRealtime(string? dataIngresso, string? oraIngresso, string? dataUscita, string? oraUscita)
+        {
+            bool cambiata = false;
+            DataIngresso = Cella(DataIngresso, ref _dataIngressoRealtime, dataIngresso, ref cambiata);
+            OraIngresso = Cella(OraIngresso, ref _oraIngressoRealtime, oraIngresso, ref cambiata);
+            DataUscita = Cella(DataUscita, ref _dataUscitaRealtime, dataUscita, ref cambiata);
+            OraUscita = Cella(OraUscita, ref _oraUscitaRealtime, oraUscita, ref cambiata);
+            return cambiata;
+        }
+
+        private static string Cella(string attuale, ref string? scrittoDalRealtime, string? nuovo, ref bool cambiata)
+        {
+            if (nuovo is null || attuale == nuovo) return attuale;
+
+            bool libera = string.IsNullOrWhiteSpace(attuale) || attuale == NonMovimentato || attuale == scrittoDalRealtime;
+            if (!libera) return attuale;
+
+            scrittoDalRealtime = nuovo;
+            cambiata = true;
+            return nuovo;
+        }
+
+        private void DimenticaRealtime() =>
+            _dataIngressoRealtime = _oraIngressoRealtime = _dataUscitaRealtime = _oraUscitaRealtime = null;
     }
 
     /// <summary>
