@@ -1,0 +1,559 @@
+<UserControl x:Class="PersonalAutomationTool.Modules.Panoramica.PanoramicaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:PersonalAutomationTool.Core.Converters"
+             Background="{StaticResource BrushSfondo}">
+    <!-- PANORAMICA (redesign UI, UI_Redesign_Preview.html): la pagina d'apertura. Solo lettura: ogni numero viene da ciò
+         che i moduli sanno già, ogni pulsante porta dove si interviene. Contesto: PanoramicaViewModel, impostato da
+         MainWindow. Nessuna ombra e nessuna animazione (§3 di PROJECT_MEMORY.md). -->
+    <UserControl.Resources>
+        <!-- Larghezza della colonna Ticket: zero sulle finestre strette (PanoramicaView.Adatta). -->
+        <GridLength x:Key="LarghezzaColonnaTicket">150</GridLength>
+        <Visibility x:Key="VisibilitaColonnaTicket">Visible</Visibility>
+        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+        <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
+
+        <!-- Card cliccabile degli indicatori in alto: il bordo diventa blu al passaggio del mouse. -->
+        <Style x:Key="PulsanteIndicatore" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="{StaticResource BrushSuperficie}" BorderBrush="{StaticResource BrushBordo}"
+                                BorderThickness="1" CornerRadius="10" Padding="16,14" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Stretch"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BrushPrimario}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BrushPrimario}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Riga cliccabile della tabella degli interventi. -->
+        <Style x:Key="PulsanteRiga" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="Transparent" BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0"
+                                Padding="18,9" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Stretch"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BrushSuperficie2}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BrushPrimarioTenue}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Pulsante piccolo dentro le card. -->
+        <Style x:Key="PulsantePiccolo" TargetType="Button" BasedOn="{StaticResource TemaPulsante}">
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Padding" Value="11,0"/>
+        </Style>
+
+        <!-- Testo colorato secondo il Tono del contesto (Indicatore). -->
+        <Style x:Key="TestoTono" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushTesto3}"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tono}" Value="Info">
+                    <Setter Property="Foreground" Value="{StaticResource BrushPrimarioTesto}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tono}" Value="Successo">
+                    <Setter Property="Foreground" Value="{StaticResource BrushSuccesso}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tono}" Value="Attenzione">
+                    <Setter Property="Foreground" Value="{StaticResource BrushAttenzione}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tono}" Value="Pericolo">
+                    <Setter Property="Foreground" Value="{StaticResource BrushPericolo}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Cerchio dell'icona di una voce di "Da fare adesso", del colore del suo Tono. -->
+        <Style x:Key="CerchioTono" TargetType="Border">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Background" Value="{StaticResource BrushSuperficie3}"/>
+            <Setter Property="TextElement.Foreground" Value="{StaticResource BrushTesto2}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tono}" Value="Info">
+                    <Setter Property="Background" Value="{StaticResource BrushPrimarioTenue}"/>
+                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushPrimarioTesto}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tono}" Value="Attenzione">
+                    <Setter Property="Background" Value="{StaticResource BrushAttenzioneTenue}"/>
+                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushAttenzione}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tono}" Value="Pericolo">
+                    <Setter Property="Background" Value="{StaticResource BrushPericoloTenue}"/>
+                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushPericolo}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Badge dell'età di un intervento ("9 giorni"), del colore di TonoEta. -->
+        <Style x:Key="BadgeEta" TargetType="Border" BasedOn="{StaticResource TemaBadge}">
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="TextElement.Foreground" Value="{StaticResource BrushTesto2}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding TonoEta}" Value="Attenzione">
+                    <Setter Property="Background" Value="{StaticResource BrushAttenzioneTenue}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource BrushAttenzioneBordo}"/>
+                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushAttenzione}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TonoEta}" Value="Pericolo">
+                    <Setter Property="Background" Value="{StaticResource BrushPericoloTenue}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource BrushPericoloBordo}"/>
+                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushPericolo}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Badge dello stato di un treno nel tabulato: gli stessi titoli della colonna TABULATO di VERIFICHE. -->
+        <Style x:Key="BadgePresenza" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{StaticResource BrushTesto3}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Stato}" Value="InCantiere">
+                    <Setter Property="Background" Value="{StaticResource BrushSuccesso}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Stato}" Value="InArrivo">
+                    <Setter Property="Background" Value="{StaticResource BrushPrimario}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Stato}" Value="Chiuso">
+                    <Setter Property="Background" Value="#8A6A4A"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Tacca di un passo dell'intervento. -->
+        <Style x:Key="Tacca" TargetType="Border">
+            <Setter Property="Width" Value="15"/>
+            <Setter Property="Height" Value="6"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Margin" Value="0,0,3,0"/>
+            <Setter Property="Background" Value="{StaticResource BrushBordoForte}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Stato}" Value="Fatto">
+                    <Setter Property="Background" Value="{StaticResource BrushPuntoOk}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Stato}" Value="Parziale">
+                    <Setter Property="Background" Value="{StaticResource BrushPuntoAttenzione}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Intestazione di colonna della tabella. -->
+        <Style x:Key="IntestazioneColonna" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushTesto3}"/>
+        </Style>
+
+        <Style x:Key="TitoloIndicatore" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushTesto2}"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="ValoreIndicatore" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="28"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource BrushTesto}"/>
+            <Setter Property="Margin" Value="0,6,0,2"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="Scorrimento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,22,28,32">
+
+            <!-- ===== Intestazione: giorno, saluto, turno ===== -->
+            <DockPanel x:Name="Intestazione" LastChildFill="True">
+                <WrapPanel x:Name="AzioniIntestazione" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Button Style="{StaticResource TemaPulsante}" Command="{Binding VaiCommand}" CommandParameter="PassaggioConsegne" Margin="0,0,8,0"
+                            ToolTip="Rapportino di turno per flotta">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8AB;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                            <TextBlock Text="Passaggio consegne"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource TemaPulsantePrimario}" Command="{Binding VaiCommand}" CommandParameter="NuovoIntervento"
+                            ToolTip="Crea le cartelle LOG e DUMP di un nuovo intervento (Ctrl+N)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8F4;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                            <TextBlock Text="Nuovo intervento"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+                <StackPanel>
+                    <TextBlock Text="{Binding DataEstesa}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto3}"/>
+                    <TextBlock Text="{Binding Saluto}" Style="{StaticResource TemaTitoloPagina}" FontSize="24" Margin="0,2,0,0"/>
+                    <TextBlock Text="{Binding Sottotitolo}" Style="{StaticResource TemaSottotitoloPagina}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- ===== Indicatori: ognuno porta alla pagina da cui viene ===== -->
+            <UniformGrid x:Name="GrigliaIndicatori" Columns="4" Margin="-6,18,-6,0">
+                <Button Style="{StaticResource PulsanteIndicatore}" Margin="6" Command="{Binding VaiCommand}" CommandParameter="Interventi"
+                        ToolTip="Cartelle madri in LOG &amp; DUMP: le stesse di Interventi, ordinate dalla più vecchia">
+                    <StackPanel DataContext="{Binding KpiInterventi}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushPrimarioTenue}">
+                                <TextBlock Text="&#xE8B7;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushPrimarioTesto}" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Interventi in sospeso" Style="{StaticResource TitoloIndicatore}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Valore}" Style="{StaticResource ValoreIndicatore}"/>
+                        <TextBlock Text="{Binding Testo}" Style="{StaticResource TestoTono}" ToolTip="{Binding Testo}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource PulsanteIndicatore}" Margin="6" Command="{Binding VaiCommand}" CommandParameter="Verifiche"
+                        ToolTip="Verifiche aperte nei file Verifiche di ETR500, ETR700 ed ETR1000, aggiornate in tempo reale">
+                    <StackPanel DataContext="{Binding KpiVerifiche}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushPrimarioTenue}">
+                                <TextBlock Text="&#xE9D5;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushPrimarioTesto}" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Verifiche aperte" Style="{StaticResource TitoloIndicatore}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Valore}" Style="{StaticResource ValoreIndicatore}"/>
+                        <TextBlock Text="{Binding Testo}" Style="{StaticResource TestoTono}" ToolTip="{Binding Testo}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource PulsanteIndicatore}" Margin="6" Command="{Binding VaiCommand}" CommandParameter="Verifiche"
+                        ToolTip="Treni con verifiche aperte che il tabulato REALTIME IMC dà in cantiere (colonna TABULATO di Verifiche)">
+                    <StackPanel DataContext="{Binding KpiTreni}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushSuccessoTenue}">
+                                <TextBlock Text="&#xE7C0;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushSuccesso}" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Treni con verifiche in cantiere" Style="{StaticResource TitoloIndicatore}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Valore}" Style="{StaticResource ValoreIndicatore}"/>
+                        <TextBlock Text="{Binding Testo}" Style="{StaticResource TestoTono}" ToolTip="{Binding Testo}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource PulsanteIndicatore}" Margin="6" Command="{Binding VaiCommand}" CommandParameter="Interventi"
+                        ToolTip="File .zip nelle cartelle degli interventi che il registro di «LOG e DUMP in rete» non dà ancora sul server">
+                    <StackPanel DataContext="{Binding KpiZip}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushAttenzioneTenue}">
+                                <TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushAttenzione}" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="ZIP da inviare in rete" Style="{StaticResource TitoloIndicatore}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Valore}" Style="{StaticResource ValoreIndicatore}"/>
+                        <TextBlock Text="{Binding Testo}" Style="{StaticResource TestoTono}" ToolTip="{Binding Testo}"/>
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
+
+            <!-- ===== Corpo: due colonne, una sola su finestre strette (PanoramicaView.Adatta) ===== -->
+            <Grid x:Name="GrigliaCorpo" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="ColonnaSinistra" Width="1.65*"/>
+                    <ColumnDefinition x:Name="ColonnaDestra" Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel x:Name="PannelloSinistro" Grid.Column="0" Margin="0,0,8,0">
+
+                    <!-- Da fare adesso -->
+                    <Border Style="{StaticResource TemaCard}" Padding="0" Margin="0,0,0,16">
+                        <StackPanel>
+                            <DockPanel Margin="18,16,18,12">
+                                <Border DockPanel.Dock="Right" Style="{StaticResource TemaBadge}" VerticalAlignment="Top">
+                                    <TextBlock Text="{Binding DaFare.Count}" Style="{StaticResource TemaTestoBadge}"/>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="Da fare adesso" Style="{StaticResource TemaTitoloCard}"/>
+                                    <TextBlock Text="In ordine di urgenza: ogni voce porta dove si risolve." Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding DaFare}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,11">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Left" Style="{StaticResource CerchioTono}" Margin="0,0,12,0">
+                                                    <TextBlock Text="{Binding Icona}" Style="{StaticResource TemaIcona}" FontSize="14" HorizontalAlignment="Center"/>
+                                                </Border>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource PulsantePiccolo}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                        Content="{Binding Pulsante}" CommandParameter="{Binding}"
+                                                        Command="{Binding DataContext.EseguiVoceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Titolo}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Dettaglio}" Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
+                                    Visibility="{Binding NienteDaFare, Converter={StaticResource VisibileSeVero}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE73E;" Style="{StaticResource TemaIcona}" Foreground="{StaticResource BrushSuccesso}" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Niente di urgente: nessun intervento fermo da troppo tempo e nessun avviso." Style="{StaticResource TemaTestoTenue}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Interventi in sospeso, dal più vecchio -->
+                    <Border Style="{StaticResource TemaCard}" Padding="0" Margin="0,0,0,16">
+                        <StackPanel>
+                            <DockPanel Margin="18,16,10,12">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding VaiCommand}" CommandParameter="Interventi"
+                                        VerticalAlignment="Top" MinHeight="30" FontSize="12.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Vedi tutti"/>
+                                        <TextBlock Text="&#xE76C;" Style="{StaticResource TemaIcona}" FontSize="10" Margin="6,1,0,0"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel>
+                                    <TextBlock Text="Interventi in sospeso" Style="{StaticResource TemaTitoloCard}"/>
+                                    <TextBlock Text="Avanzamento ricavato dai file nelle cartelle. Il Report Interventi non lascia traccia nella cartella e non è contato."
+                                               Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Grid Margin="18,0,18,7">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" MinWidth="90"/>
+                                    <ColumnDefinition Width="{DynamicResource LarghezzaColonnaTicket}"/>
+                                    <ColumnDefinition Width="92"/>
+                                    <ColumnDefinition Width="118"/>
+                                    <ColumnDefinition Width="*" MinWidth="130"/>
+                                    <ColumnDefinition Width="16"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="TRENO" Style="{StaticResource IntestazioneColonna}"/>
+                                <TextBlock Grid.Column="1" Text="TICKET" Style="{StaticResource IntestazioneColonna}" Visibility="{DynamicResource VisibilitaColonnaTicket}"/>
+                                <TextBlock Grid.Column="2" Text="IN SOSPESO" Style="{StaticResource IntestazioneColonna}"/>
+                                <TextBlock Grid.Column="3" Text="AVANZAMENTO" Style="{StaticResource IntestazioneColonna}"/>
+                                <TextBlock Grid.Column="4" Text="PROSSIMO PASSO" Style="{StaticResource IntestazioneColonna}"/>
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding Interventi}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource PulsanteRiga}" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.ApriInterventoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                ToolTip="{Binding Percorso}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" MinWidth="90"/>
+                                                    <ColumnDefinition Width="{DynamicResource LarghezzaColonnaTicket}"/>
+                                                    <ColumnDefinition Width="92"/>
+                                                    <ColumnDefinition Width="118"/>
+                                                    <ColumnDefinition Width="*" MinWidth="130"/>
+                                                    <ColumnDefinition Width="16"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Nome}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource BrushTesto}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Ticket}" Visibility="{DynamicResource VisibilitaColonnaTicket}" FontFamily="{StaticResource CarattereMono}" FontSize="11.5"
+                                                           Foreground="{StaticResource BrushTesto3}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <Border Grid.Column="2" Style="{StaticResource BadgeEta}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE823;" Style="{StaticResource TemaIcona}" FontSize="10" Margin="0,0,4,0"/>
+                                                        <TextBlock Text="{Binding Eta}" FontSize="11" FontWeight="SemiBold"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent"
+                                                            ToolTip="{Binding Suggerimento}">
+                                                    <ItemsControl ItemsSource="{Binding Passi}" Focusable="False" VerticalAlignment="Center">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal"/>
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Style="{StaticResource Tacca}"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Text="{Binding Avanzamento}" FontSize="11" Foreground="{StaticResource BrushTesto3}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="4" Text="{Binding ProssimoPasso}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource BrushTesto2}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Completo}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource BrushSuccesso}"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Grid.Column="5" Text="&#xE76C;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{StaticResource BrushTesto3}"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
+                                    Visibility="{Binding NessunIntervento, Converter={StaticResource VisibileSeVero}}">
+                                <TextBlock Text="Nessun intervento in sospeso in LOG &amp; DUMP." Style="{StaticResource TemaTestoTenue}"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="PannelloDestro" Grid.Column="1" Margin="8,0,0,0">
+
+                    <!-- Treni del tabulato REALTIME IMC -->
+                    <Border Style="{StaticResource TemaCard}" Padding="0" Margin="0,0,0,16">
+                        <StackPanel>
+                            <StackPanel Margin="18,16,18,12">
+                                <TextBlock Text="Treni in cantiere oggi" Style="{StaticResource TemaTitoloCard}"/>
+                                <TextBlock Text="{Binding DescrizioneTabulato}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource BrushTesto3}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TabulatoNonDiOggi}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource BrushAttenzione}"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Treni}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,9">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource BadgePresenza}">
+                                                    <TextBlock Text="{Binding Titolo}" FontSize="10.5" FontWeight="Bold" Foreground="White"/>
+                                                </Border>
+                                                <Border DockPanel.Dock="Right" Margin="0,0,8,0" ToolTip="Verifiche aperte">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border" BasedOn="{StaticResource TemaBadge}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Verifiche}" Value="0">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE9D5;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{StaticResource BrushTesto2}" Margin="0,0,4,0"/>
+                                                        <TextBlock Text="{Binding Verifiche}" Style="{StaticResource TemaTestoBadge}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding Treno}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource BrushTesto}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Dettaglio}" FontSize="11.5" Foreground="{StaticResource BrushTesto3}" TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding Dettaglio}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding AltriTreni}" Margin="18,6,18,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource TemaTestoTenue}">
+                                        <Style.Triggers>
+                                            <Trigger Property="Text" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
+                                    Visibility="{Binding TabulatoPresente, Converter={StaticResource NascostoSeVero}}">
+                                <TextBlock Style="{StaticResource TemaTestoTenue}"
+                                           Text="Salva in LOG &amp; DUMP «REALTIME IMC AV Milano.pdf», oppure lascia che il programma lo scarichi da Outlook: viene letto da solo."/>
+                            </Border>
+                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding TabulatoPresente}" Value="True"/>
+                                                    <Condition Binding="{Binding NessunTreno}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="Nessun treno in cantiere o in arrivo nel tabulato." Style="{StaticResource TemaTestoTenue}"/>
+                            </Border>
+                            <Border Height="8"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Attività recenti (solo questa sessione, solo in memoria) -->
+                    <Border Style="{StaticResource TemaCard}" Padding="0" Margin="0,0,0,16">
+                        <StackPanel>
+                            <StackPanel Margin="18,16,18,10">
+                                <TextBlock Text="Attività recenti" Style="{StaticResource TemaTitoloCard}"/>
+                                <TextBlock Text="Le operazioni di questa sessione." Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Attivita}" Focusable="False" Margin="0,0,0,10">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="18,5">
+                                            <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrushSuperficie3}"
+                                                    VerticalAlignment="Top" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Icona}" Style="{StaticResource TemaIcona}" FontSize="11" Foreground="{StaticResource BrushTesto2}" HorizontalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock FontSize="12.5" Foreground="{StaticResource BrushTesto2}" TextWrapping="Wrap">
+                                                    <Run Text="{Binding Testo, Mode=OneWay}"/><Run Text="{Binding Separatore, Mode=OneWay}"/><Run Text="{Binding Oggetto, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Ora}" FontSize="11" Foreground="{StaticResource BrushTesto3}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Nessuna operazione ancora in questa sessione." Style="{StaticResource TemaTestoTenue}" Margin="18,0,18,16"
+                                       Visibility="{Binding NessunaAttivita, Converter={StaticResource VisibileSeVero}}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -15,6 +15,15 @@ namespace PersonalAutomationTool.Modules.Home
             InitializeComponent();
         }
 
+        /// <summary>
+        /// La riga selezionata resta in vista anche quando la seleziona il programma: dalla Panoramica, un clic su un
+        /// intervento apre questa pagina con quella cartella già selezionata.
+        /// </summary>
+        private void Griglia_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (sender is DataGrid griglia && griglia.SelectedItem is { } riga) griglia.ScrollIntoView(riga);
+        }
+
         public void Dispose() => (DataContext as IDisposable)?.Dispose();
     }
 }

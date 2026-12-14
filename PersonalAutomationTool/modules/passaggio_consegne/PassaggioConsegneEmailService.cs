@@ -85,6 +85,8 @@ namespace PersonalAutomationTool.Modules.PassaggioConsegne
                 if (File.Exists(percorsoPdf)) mailItem.Attachments.Add(percorsoPdf);
 
                 mailItem.Display(false);
+                Core.Attivita.RegistroAttivita.Predefinito.Registra(Core.Attivita.TipoAttivita.Consegne, "Passaggio consegne pronto in Outlook",
+                    flotta.Length > 0 ? flotta : string.Empty);
             }
             finally
             {

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Windows;
+using PersonalAutomationTool.Core.Attivita;
 using PersonalAutomationTool.Modules.DestinatariMail;
 using PersonalAutomationTool.Modules.Email.Dialogs;
 
@@ -81,6 +82,7 @@ namespace PersonalAutomationTool.Modules.Email
 
                 // Mostra l'email a schermo
                 mailItem.Display(false);
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Email, $"Email «{actionType}» pronta in Outlook", cartella);
             }
             catch (Exception ex)
             {

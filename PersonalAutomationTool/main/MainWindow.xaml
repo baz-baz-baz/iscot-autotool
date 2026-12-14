@@ -53,6 +53,15 @@
                     </DockPanel>
                 </Button>
 
+                <!-- Pagina d'apertura: che cosa c'è da fare oggi, da tutti i moduli. -->
+                <RadioButton DockPanel.Dock="Top" x:Name="RbPanoramica" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
+                             Click="Nav_Panoramica" Margin="0,10,0,1" ToolTip="Da fare adesso, interventi in sospeso, treni in cantiere, attività recenti">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE80A;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
+                        <TextBlock Text="Panoramica" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </RadioButton>
+
                 <TextBlock DockPanel.Dock="Top" Text="LAVORO QUOTIDIANO" Style="{StaticResource TemaEtichettaLaterale}"/>
 
                 <!-- Interventi in corso (la vecchia HOME) e i moduli che lavorano sulle sue cartelle -->

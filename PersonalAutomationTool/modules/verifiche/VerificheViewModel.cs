@@ -622,6 +622,8 @@ namespace PersonalAutomationTool.Modules.Verifiche
 
                 if (esito.Riuscita)
                 {
+                    Core.Attivita.RegistroAttivita.Predefinito.Registra(Core.Attivita.TipoAttivita.Verifica, "Verifica eseguita",
+                        string.IsNullOrWhiteSpace(riga.Loco) ? riga.Treno : $"{riga.Treno} · loco {riga.Loco}");
                     // Ricarica: la riga archiviata diventa barra rossa e sparisce dall'elenco a video.
                     await ReloadAllDataAsync().ConfigureAwait(true);
                     MessageBox.Show(esito.Messaggio, "Verifica Eseguita", MessageBoxButton.OK, MessageBoxImage.Information);

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows.Input;
 using System.Windows.Threading;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Attivita;
 using PersonalAutomationTool.Core.Dialogs;
 using PersonalAutomationTool.Core.Eventi;
 
@@ -340,6 +341,7 @@ namespace PersonalAutomationTool.Modules.Home
 
                 // Storico inverso per l'annulla (intervento 4.3, Sprint 3).
                 RenamerLog.RecordBatch(RenameBatchKind.HomeTicket, plan);
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Rinomina, "Ticket aggiornato", Path.GetFileName(path));
 
                 await ReloadAndPreserveStateAsync();
 
@@ -433,6 +435,7 @@ namespace PersonalAutomationTool.Modules.Home
                 });
 
                 RenamerLog.RecordBatch(RenameBatchKind.HomeData, plan);
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Rinomina, "Data aggiornata", Path.GetFileName(path));
 
                 await ReloadAndPreserveStateAsync();
             }
@@ -471,6 +474,8 @@ namespace PersonalAutomationTool.Modules.Home
             }
             else
             {
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Annullamento, "Rinomina annullata",
+                    result.Restored == 1 ? "1 cartella" : $"{result.Restored} cartelle");
                 System.Windows.MessageBox.Show($"Rinomina annullata: {result.Restored} cartelle ripristinate al nome precedente.", "Fatto", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             }
 
@@ -525,6 +530,7 @@ namespace PersonalAutomationTool.Modules.Home
                     return;
                 }
 
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Zip, cartelleArchiviabili == 1 ? "1 cartella archiviata in ZIP" : $"{cartelleArchiviabili} cartelle archiviate in ZIP", Path.GetFileName(path));
                 System.Windows.MessageBox.Show("Archiviazione Zip completata con successo!", "Successo", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             }
             catch (Exception ex)
@@ -637,6 +643,11 @@ namespace PersonalAutomationTool.Modules.Home
                 IsLoading = false;
             }
 
+            if (riepilogo.Inviati.Count > 0)
+            {
+                RegistroAttivita.Predefinito.Registra(TipoAttivita.Rete,
+                    riepilogo.Inviati.Count == 1 ? "1 ZIP inviato in rete" : $"{riepilogo.Inviati.Count} ZIP inviati in rete", Path.GetFileName(path));
+            }
             MostraRiepilogoInvio(riepilogo, log.Percorso);
         }
 
@@ -841,6 +852,8 @@ namespace PersonalAutomationTool.Modules.Home
                         // Il 'true' serve per eliminare la cartella e tutto il suo contenuto (file zip, sottocartelle, ecc.)
                         Directory.Delete(path, true);
                     });
+
+                    RegistroAttivita.Predefinito.Registra(TipoAttivita.Eliminazione, "Cartella eliminata", Path.GetFileName(path));
 
                     // Ricarichiamo la lista per far sparire la cartella eliminata dalla UI
                     await LoadPendingItemsAsync();

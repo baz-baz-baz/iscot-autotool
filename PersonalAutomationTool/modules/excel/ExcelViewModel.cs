@@ -1304,6 +1304,8 @@ namespace PersonalAutomationTool.Modules.Excel
 
                 IsLoading = false;
                 await Task.Delay(100);
+                Core.Attivita.RegistroAttivita.Predefinito.Registra(Core.Attivita.TipoAttivita.Report, "Report Interventi scritto",
+                    $"{esito.SheetName}, riga {esito.RowNumber}");
                 MessageBox.Show($"Report salvato e verificato nel foglio «{esito.SheetName}», riga {esito.RowNumber}.",
                     "Successo", MessageBoxButton.OK, MessageBoxImage.Information);
                     
