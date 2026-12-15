@@ -7639,8 +7639,11 @@ La barra "Cerca" al centro dell'intestazione, o Ctrl+K da qualunque pagina, apre
 #### 6. Percorsi Hitachi: il pallino su Impostazioni
 
 - `StatoPercorsiHitachi` (nuovo) ricorda l'ultima verifica di `PathHealthCheckService`.
-- La verifica gira **da sola una volta, 20 s dopo l'avvio**, in sola lettura e fuori dal thread UI
-  (`App.ControllaPercorsiHitachiAsync`). Gira di nuovo a ogni "Verifica percorsi" dell'utente.
+- La verifica gira **da sola una volta, 20 s dopo l'avvio**, fuori dal thread UI (`App.ControllaPercorsiHitachiAsync`).
+  Gira di nuovo a ogni "Verifica percorsi" dell'utente.
+- ⚠️ **Quasi in sola lettura.** Se `verifiche_paths.json` manca, `VerifichePathsManager.LoadConfig` lo crea con i valori
+  predefiniti, come ha sempre fatto alla prima "Verifica Eseguita" o "Verifica percorsi". Con la verifica dell'avvio il
+  file nasce 20 s dopo il primo avvio (visto nella prova della 2.0.16). Nient'altro viene scritto.
 - Il pallino sulla voce Impostazioni è giallo con soli avvisi, rosso con errori o accesso negato.
 - La card "Percorsi Hitachi" ha una riga di stato, ad esempio «1 avviso · controllati alle 08:12».
 - Problemi **nuovi** finiscono anche nel centro notifiche, non negli avvisi di Windows.
@@ -7742,6 +7745,69 @@ le scadenze della flotta aperta (`CatalogoMacroAvaria.PerFlotta`, usato da `Chiu
 
 **Note per dopo, non fatte perché fuori richiesta.** Restano aperte le due note di §6.1-septuagies-bis: `GetMacroText`
 senza testi per ETR421/521/522, e "ETR1000I-F" in `BuildHtmlBody`.
+
+### 6.1-septuagies-quinquies Release di produzione 2.0.16: redesign completo, Interventi a pannello unico, Mail diretta, Passaggio consegne dal Realtime
+
+**Richiesta.** «rilascia la nuova versione»: distribuire §6.1-septuagies, §6.1-septuagies-bis, §6.1-septuagies-ter e
+§6.1-septuagies-quater. Commit:
+- `246d332` (Passaggio consegne dal Realtime), `d96d084` e `75dc28a` (test fuori dalla cartella dati reale): già su
+  `origin/main` prima della release;
+- `c74de6d` (Modulo Mail): fatto prima, mai spinto;
+- `f5cea3b`: grafica nuova, resto del mockup, macro per flotta, con test e documentazione;
+- `852dbf1` (`Update 2.0.16`): solo `<Version>`.
+
+**Prima del commit**, repository pubblico, sulle righe aggiunte (stampati solo conteggi):
+- nessun indirizzo diverso da `@example.*`/`@esempio.*`;
+- nessun percorso utente reale, nessun dominio aziendale;
+- nessuno dei 7 cognomi dei destinatari né dei 15 della rubrica condivisa.
+
+**Procedura** come §6.1-sexagies-novies:
+- `<Version>` a **2.0.16**;
+- `dotnet clean`, build della `.sln` senza avvisi oltre NU1902/NU1903;
+- `dotnet test` dentro il repository → **1530/1530**, cartella dati reale non toccata;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.16+852dbf10…` = commit taggato), `.pdb` rimosso;
+- `PersonalAutomationTool.exe`: **99 159 180 byte** (+153 KB), sha256
+  `0c708e9cd43890f992350baf4738891174bf2c070cf0884b46c8084a9ea1e57a`.
+
+**Contenuto del pacchetto.** ⚠️ Il pacchetto è **compresso** (`EnableCompressionInSingleFile`): una ricerca sui byte
+grezzi dell'`.exe` non trova nulla, nemmeno i testi dell'app, e non prova niente. Va letto il formato single-file e
+decompresso ogni file (Deflate), cercando sia testo ASCII sia UTF-16 (le stringhe delle DLL). Fatto con un piccolo script
+PowerShell (firma del bundle, intestazione v6, manifest; script tenuto fuori dal repository):
+- 277 file, come la 2.0.15; `train_software.db` c'è come sempre, nessun `emails.db` né `destinatari*`;
+- un solo indirizzo `@example`, nessun indirizzo vero;
+- solo falsi positivi: algoritmi SSH (`…@openssh.com`, `…@libssh.org`) e byte casuali.
+
+**Prova del pacchetto definitivo.** L'app dell'utente era chiusa (controllato con `Get-Process`) e Outlook chiuso. Ho
+avviato una copia `ProvaRelease.exe` (nome diverso, quindi senza controllo degli aggiornamenti) e l'ho chiusa con
+`Stop-Process` sul suo PID dopo ~40 s.
+- Finestra principale in **4,1 s**; risponde; CPU 0,03 s in 10 s a riposo, 7,1 s in tutto; 214 MB.
+- Catturata con `PrintWindow` (dopo `SetProcessDPIAware()`): Panoramica con la grafica nuova, ricerca "Ctrl K",
+  campanella con 1 notifica e pallino arancione su Impostazioni (la verifica Hitachi dell'avvio ha trovato avvisi),
+  Interventi con le sottovoci, `v2.0.16` nella barra di stato. L'immagine, con dati veri, è stata cancellata.
+- **Effetti:**
+  - `crash.log` invariato; nessun processo rimasto;
+  - `realtime_outlook.log`: una riga `OutlookNonDisponibile`;
+  - `verifiche_paths.json` creato con i valori predefiniti dalla verifica Hitachi dell'avvio (non esisteva): vedi la
+    nota ⚠️ in §6.1-septuagies-quater.
+
+**Pubblicazione.**
+- `git push origin main`, tag annotato `v2.0.16` su `852dbf1`, `gh release create --verify-tag` (token di `gh`
+  raggiungibile da questa sessione).
+- Note di rilascio: Interventi in un'unica pagina, Chiusura Ticket diretta con i testi delle scadenze per flotta,
+  Passaggio consegne dal Realtime, interfaccia (anteprima, Ctrl+K, notifiche, percorsi Hitachi, tema scuro, Sviluppo).
+- Verificato dall'API pubblica senza credenziali:
+  - `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
+  - asset con dimensione e digest identici al file locale;
+  - download anonimo (HTTP 200) con la stessa impronta.
+
+**Fuori dal repository, sullo stesso PC.** I destinatari della Chiusura Ticket E404P sono stati cambiati nel solo
+`destinatari.json` locale, su richiesta dell'utente. Il `destinatari_predefiniti.json` condiviso su SharePoint ha ancora
+quelli vecchi: gli altri PC li tengono finché non si aggiunge una voce in «aggiornamenti» (§6.1-sexagies-quinquies).
+
+⚠️ Non verificati:
+- l'aggiornamento effettivo 2.0.15 → 2.0.16 sui PC dei tecnici (avviene alla prossima apertura dell'app);
+- nel pacchetto definitivo: rinomina, Chiusura Ticket, ZIP e invio dal pannello Interventi; Ctrl+K e tema scuro a mano;
+  il Realtime con Outlook aperto.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
