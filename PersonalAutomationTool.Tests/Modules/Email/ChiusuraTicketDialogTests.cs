@@ -125,6 +125,10 @@ namespace PersonalAutomationTool.Tests.Modules.Email
                 Assert.True(dialog.ChkPrefissoNd.IsChecked);
                 Assert.True(dialog.PrefissoNd);
 
+                // Le macro di "Avaria Segnalata" sono quelle dell'ETR1000 (§6.1-septuagies-quater).
+                Assert.Equal(CatalogoMacroAvaria.PerFlotta(FlotteEmail.Etr1000), dialog.AvariaShortcuts);
+                Assert.Equal(Visibility.Visible, dialog.SezioneMacroAvaria.Visibility);
+
                 dialog.Close();
             });
         }
@@ -169,7 +173,9 @@ namespace PersonalAutomationTool.Tests.Modules.Email
             {
                 var dialog = new ChiusuraTicketDialog(FlotteEmail.Etr1000, LeggiScorciatoie);
 
-                Assert.Equal(CatalogoMacroAvaria.Macro, dialog.AvariaShortcuts);
+                var macroFlotta = CatalogoMacroAvaria.PerFlotta(FlotteEmail.Etr1000);
+                Assert.Equal(macroFlotta, dialog.AvariaShortcuts);
+                Assert.Equal(Visibility.Visible, dialog.SezioneMacroAvaria.Visibility);
                 Assert.Equal(Scorciatoie, dialog.TrainShortcuts);
 
                 // Finestra mai mostrata: i binding degli elenchi si attivano con priorità DataBind, quindi prima si
@@ -182,7 +188,7 @@ namespace PersonalAutomationTool.Tests.Modules.Email
                 var inserisciAvaria = DiscendentiVisivi<Button>(dialog.ElencoMacroAvaria);
                 var inserisciIntervento = DiscendentiVisivi<Button>(dialog.ElencoMacroIntervento);
 
-                Assert.Equal(CatalogoMacroAvaria.Macro.Count, inserisciAvaria.Count);
+                Assert.Equal(macroFlotta.Count, inserisciAvaria.Count);
                 Assert.Equal(Scorciatoie.Count, inserisciIntervento.Count);
 
                 var stileIntervento = inserisciIntervento[0].Style;
@@ -195,13 +201,34 @@ namespace PersonalAutomationTool.Tests.Modules.Email
                 });
 
                 var etichette = DiscendentiVisivi<TextBlock>(dialog.ElencoMacroAvaria).Select(t => t.Text).ToList();
-                Assert.All(CatalogoMacroAvaria.Macro, m => Assert.Contains(m.Etichetta, etichette));
+                Assert.Equal(["Scadenza 6 mesi", "Scadenza 12 mesi"], etichette.Where(t => t != "Inserisci"));
 
                 // Avaria sopra, Intervento sotto, nello stesso pannello.
                 var figli = dialog.PnlMacro.Children.Cast<UIElement>().ToList();
-                Assert.True(figli.IndexOf(dialog.ElencoMacroAvaria) < figli.IndexOf(dialog.ElencoMacroIntervento));
+                Assert.True(figli.IndexOf(dialog.SezioneMacroAvaria) >= 0);
+                Assert.True(figli.IndexOf(dialog.SezioneMacroAvaria) < figli.IndexOf(dialog.ElencoMacroIntervento));
 
                 dialog.Close();
+            });
+        }
+
+        [Fact]
+        public void MacroAvaria_SoloDellaFlottaAperta_NessunaSezioneSenzaScadenze()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var e404p = new ChiusuraTicketDialog(FlotteEmail.E404P, LeggiScorciatoie);
+                Assert.Equal(["Scadenza 6 mesi", "Scadenza 12 mesi", "Scadenza V.I", "Scadenza V.T"],
+                    e404p.AvariaShortcuts.Select(m => m.Etichetta));
+                Assert.All(e404p.AvariaShortcuts, m => Assert.Equal(["ETR500"], m.Flotte));
+                Assert.Equal(Visibility.Visible, e404p.SezioneMacroAvaria.Visibility);
+                e404p.Close();
+
+                var etr700 = new ChiusuraTicketDialog(FlotteEmail.Etr700, LeggiScorciatoie);
+                Assert.Empty(etr700.AvariaShortcuts);
+                Assert.Equal(Visibility.Collapsed, etr700.SezioneMacroAvaria.Visibility);
+                Assert.Equal(Visibility.Visible, etr700.ElencoMacroIntervento.Visibility);
+                etr700.Close();
             });
         }
 

@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Attivita;
 using PersonalAutomationTool.Core.Dialogs;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Notifiche;
 
 namespace PersonalAutomationTool.Modules.Home
 {
@@ -70,10 +73,154 @@ namespace PersonalAutomationTool.Modules.Home
         }
 
         private PendingMaintenanceModel? _selectedItem;
+        /// <summary>L'intervento aperto nel dettaglio: cambiarlo ricarica le schede.</summary>
         public PendingMaintenanceModel? SelectedItem
         {
             get => _selectedItem;
-            set => SetProperty(ref _selectedItem, value);
+            set
+            {
+                if (!SetProperty(ref _selectedItem, value)) return;
+                CambioTicketAperto = false;
+                _ = Dettaglio.CaricaAsync(value);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Pagina Interventi a pannello unico (§6.1-septuagies-quater di PROJECT_MEMORY.md)
+        // ------------------------------------------------------------------
+
+        /// <summary>Le schede dell'intervento selezionato.</summary>
+        public DettaglioIntervento Dettaglio { get; }
+
+        /// <summary>La lista a sinistra: <see cref="PendingItems"/> filtrati per ricerca e flotta, dal più vecchio.</summary>
+        public ListCollectionView Interventi { get; }
+
+        /// <summary>"Tutti" e una voce per ogni flotta presente, con il numero di interventi.</summary>
+        public ObservableCollection<FiltroFlotta> Filtri { get; } = [];
+
+        private string _testoRicerca = string.Empty;
+        /// <summary>Cerca nel nome della cartella, nei ticket (anche senza "SR") e nelle loco.</summary>
+        public string TestoRicerca
+        {
+            get => _testoRicerca;
+            set
+            {
+                if (SetProperty(ref _testoRicerca, value)) AggiornaVista();
+            }
+        }
+
+        private string? _flottaFiltro;
+        /// <summary>La flotta del filtro attivo; null per tutte.</summary>
+        public string? FlottaFiltro
+        {
+            get => _flottaFiltro;
+            set
+            {
+                if (!SetProperty(ref _flottaFiltro, value)) return;
+                foreach (var filtro in Filtri) filtro.Attivo = filtro.Flotta == value;
+                AggiornaVista();
+            }
+        }
+
+        private SchedaIntervento _schedaAttiva = SchedaIntervento.File;
+        /// <summary>La scheda aperta del dettaglio; la barra laterale la segue.</summary>
+        public SchedaIntervento SchedaAttiva
+        {
+            get => _schedaAttiva;
+            set
+            {
+                if (!SetProperty(ref _schedaAttiva, value)) return;
+                OnPropertyChanged(nameof(IndiceScheda));
+            }
+        }
+
+        /// <summary><see cref="SchedaAttiva"/> come indice del TabControl.</summary>
+        public int IndiceScheda
+        {
+            get => (int)SchedaAttiva;
+            set => SchedaAttiva = Enum.IsDefined(typeof(SchedaIntervento), value) ? (SchedaIntervento)value : SchedaIntervento.File;
+        }
+
+        private bool _cambioTicketAperto;
+        /// <summary>Il riquadro "Cambia numero ticket" del dettaglio è aperto.</summary>
+        public bool CambioTicketAperto { get => _cambioTicketAperto; set => SetProperty(ref _cambioTicketAperto, value); }
+
+        /// <summary>LOG &amp; DUMP non ha interventi.</summary>
+        public bool NessunIntervento => PendingItems.Count == 0;
+
+        /// <summary>Ci sono interventi, ma la ricerca o il filtro li nascondono tutti.</summary>
+        public bool NessunRisultato => PendingItems.Count > 0 && Interventi.IsEmpty;
+
+        public ICommand FiltraFlottaCommand { get; }
+        public ICommand MostraSchedaCommand { get; }
+        public ICommand ApriCambioTicketCommand { get; }
+        public ICommand ChiudiCambioTicketCommand { get; }
+
+        /// <summary>
+        /// La ricerca e il filtro per flotta della lista. Nessun accesso al disco: lavora su ciò che è già in memoria.
+        /// </summary>
+        internal static bool Corrisponde(PendingMaintenanceModel voce, string? testo, string? flotta)
+        {
+            if (flotta is not null && !string.Equals(voce.Flotta, flotta, StringComparison.OrdinalIgnoreCase)) return false;
+            if (string.IsNullOrWhiteSpace(testo)) return true;
+            return testo.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .All(parola => voce.TestoRicerca.Contains(parola, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Apre un intervento da fuori della pagina (Panoramica, ricerca rapida, centro notifiche): se la ricerca o il
+        /// filtro della lista lo nascondono, si azzerano, perché la riga scelta deve vedersi. Con <paramref name="scheda"/>,
+        /// su quella scheda del dettaglio. Falso se la cartella non è (più) fra gli interventi aperti.
+        /// </summary>
+        public bool ApriIntervento(string percorso, SchedaIntervento? scheda = null)
+        {
+            var voce = PendingItems.FirstOrDefault(p => string.Equals(p.Percorso, percorso, StringComparison.OrdinalIgnoreCase));
+            if (voce is null) return false;
+
+            if (!Corrisponde(voce, TestoRicerca, FlottaFiltro))
+            {
+                _testoRicerca = string.Empty;
+                OnPropertyChanged(nameof(TestoRicerca));
+                FlottaFiltro = null;
+                AggiornaVista();
+            }
+            if (scheda is { } s) SchedaAttiva = s;
+            SelectedItem = voce;
+            return true;
+        }
+
+        /// <summary>
+        /// Rifiltra la lista e i conteggi dei filtri, e tiene sempre un intervento aperto se ce n'è uno in vista: il più
+        /// vecchio, se quello aperto è sparito o è nascosto dalla ricerca.
+        /// </summary>
+        private void AggiornaVista()
+        {
+            Interventi.Refresh();
+
+            var flotte = PendingItems.GroupBy(p => p.Flotta, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Flotta: (string?)g.Key, g.Key, Conteggio: g.Count()))
+                .Prepend((Flotta: null, Key: "Tutti", Conteggio: PendingItems.Count))
+                .ToList();
+            bool uguali = Filtri.Count == flotte.Count
+                && Filtri.Zip(flotte).All(c => c.First.Flotta == c.Second.Flotta && c.First.Conteggio == c.Second.Conteggio);
+            if (!uguali)
+            {
+                Filtri.Clear();
+                foreach (var (flotta, etichetta, conteggio) in flotte)
+                    Filtri.Add(new FiltroFlotta(flotta, etichetta, conteggio) { Attivo = flotta == FlottaFiltro });
+            }
+            if (FlottaFiltro is not null && !Filtri.Any(f => f.Flotta == FlottaFiltro))
+            {
+                FlottaFiltro = null; // la flotta filtrata non ha più interventi: richiama AggiornaVista
+                return;
+            }
+
+            if (SelectedItem is null || !Interventi.Contains(SelectedItem))
+                SelectedItem = Interventi.Cast<PendingMaintenanceModel>().FirstOrDefault();
+
+            OnPropertyChanged(nameof(NessunIntervento));
+            OnPropertyChanged(nameof(NessunRisultato));
         }
 
         /// <summary>Overlay di avanzamento (intervento 4.2, Sprint 3) per le operazioni pesanti: zip, spostamento in rete, eliminazione.</summary>
@@ -130,6 +277,36 @@ namespace PersonalAutomationTool.Modules.Home
                 LoadingMessage = messaggio;
                 IsLoading = attesa;
             });
+
+            // Pagina Interventi: dettaglio con lo stesso overlay, lista filtrata e ordinata dal più vecchio.
+            Dettaglio = new DettaglioIntervento((attesa, messaggio) =>
+            {
+                LoadingMessage = messaggio;
+                IsLoading = attesa;
+            });
+            Interventi = new ListCollectionView(PendingItems)
+            {
+                Filter = o => o is PendingMaintenanceModel voce && Corrisponde(voce, TestoRicerca, FlottaFiltro),
+                IsLiveSorting = true,
+            };
+            Interventi.SortDescriptions.Add(new SortDescription(nameof(PendingMaintenanceModel.Giorni), ListSortDirection.Descending));
+            Interventi.SortDescriptions.Add(new SortDescription(nameof(PendingMaintenanceModel.TipoTreno), ListSortDirection.Ascending));
+            Interventi.LiveSortingProperties.Add(nameof(PendingMaintenanceModel.Giorni));
+            AggiornaVista();
+
+            FiltraFlottaCommand = new RelayCommand(p => FlottaFiltro = p as string);
+            MostraSchedaCommand = new RelayCommand(p =>
+            {
+                if (p is SchedaIntervento scheda) SchedaAttiva = scheda;
+                else if (p is string testo && Enum.TryParse(testo, out SchedaIntervento daTesto)) SchedaAttiva = daTesto;
+            });
+            ApriCambioTicketCommand = new RelayCommand(_ =>
+            {
+                OldTicket = string.Empty;
+                NewTicket = string.Empty;
+                CambioTicketAperto = true;
+            }, _ => SelectedItem is not null);
+            ChiudiCambioTicketCommand = new RelayCommand(_ => CambioTicketAperto = false);
 
             _ = LoadPendingItemsAsync();
 
@@ -197,6 +374,7 @@ namespace PersonalAutomationTool.Modules.Home
             if (!Directory.Exists(AppConfig.LogAndDumpFolder))
             {
                 PendingItems.Clear();
+                AggiornaVista();
                 return;
             }
 
@@ -208,6 +386,10 @@ namespace PersonalAutomationTool.Modules.Home
                     var resultList = new System.Collections.Generic.List<PendingMaintenanceModel>();
                     var mainDirs = Directory.GetDirectories(folder);
                     var now = DateTime.Now; // letto una volta invece che a ogni cartella
+                    // Per la pagina Interventi (§6.1-septuagies-quater): tipi noti e registro degli invii, letti
+                    // una volta per tutta la ricarica.
+                    var tipiNoti = FlotteCache.GetDistinctTipiOrderByLengthDesc();
+                    var zipSulServer = Rete.CaricamentoReteLog.Predefinito().LeggiNomiSulServer();
                     foreach (var dir in mainDirs)
                     {
                         var dirInfo = new DirectoryInfo(dir);
@@ -238,6 +420,10 @@ namespace PersonalAutomationTool.Modules.Home
                             }
                         }
 
+                        model.Dati = DatiIntervento.DaNomi(subDirs.Select(s => s.Name), tipiNoti);
+                        if (Panoramica.AvanzamentoIntervento.Leggi(dir) is { } contenuto)
+                            model.Avanzamento = Panoramica.AvanzamentoIntervento.Calcola(contenuto, zipSulServer);
+
                         resultList.Add(model);
                     }
                     return resultList;
@@ -245,6 +431,12 @@ namespace PersonalAutomationTool.Modules.Home
 
                 token.ThrowIfCancellationRequested();
                 SincronizzazioneCollezione.Applica(PendingItems, items, p => p.TipoTreno, AggiornaVoce);
+
+                // Pagina Interventi: lista, filtri e dettaglio seguono il disco. Se AggiornaVista cambia
+                // l'intervento aperto, il dettaglio si è già ricaricato da solo.
+                var aperto = SelectedItem;
+                AggiornaVista();
+                if (aperto is not null && ReferenceEquals(aperto, SelectedItem)) _ = Dettaglio.RicaricaAsync();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -262,7 +454,14 @@ namespace PersonalAutomationTool.Modules.Home
             // Confronto per contenuto: la lista riletta è sempre un oggetto nuovo, e sostituirla a ogni
             // ricarica ridisegnerebbe le sottocartelle anche quando sono le stesse.
             if (!aVideo.SubFolders.SequenceEqual(riletta.SubFolders)) aVideo.SubFolders = riletta.SubFolders;
+            aVideo.Dati = riletta.Dati; // uguaglianza per contenuto: nessuna notifica se non è cambiato nulla
+            if (!StessoAvanzamento(aVideo.Avanzamento, riletta.Avanzamento)) aVideo.Avanzamento = riletta.Avanzamento;
         }
+
+        private static bool StessoAvanzamento(Panoramica.AvanzamentoIntervento? a, Panoramica.AvanzamentoIntervento? b) =>
+            a is null || b is null
+                ? a is null && b is null
+                : a.Passi.SequenceEqual(b.Passi) && a.ZipDaInviare == b.ZipDaInviare && a.ZipPresenti == b.ZipPresenti;
 
         private async System.Threading.Tasks.Task ReloadAndPreserveStateAsync() =>
             await ReloadAndPreserveStateAsync(CancellationToken.None);
@@ -348,6 +547,7 @@ namespace PersonalAutomationTool.Modules.Home
                 // Ripulisci i campi
                 OldTicket = string.Empty;
                 NewTicket = string.Empty;
+                CambioTicketAperto = false;
             }
             catch (Exception ex)
             {
@@ -451,7 +651,7 @@ namespace PersonalAutomationTool.Modules.Home
             try
             {
                 result = await System.Threading.Tasks.Task.Run(() =>
-                    RenamerLog.UndoLastBatch(RenameBatchKind.HomeTicket, RenameBatchKind.HomeData));
+                    RenamerLog.UndoLastBatch(RenameBatchKind.HomeTicket, RenameBatchKind.HomeData, RenameBatchKind.PdfRename));
             }
             catch (Exception ex)
             {
@@ -469,14 +669,14 @@ namespace PersonalAutomationTool.Modules.Home
 
             if (result.Errors.Count > 0)
             {
-                string msg = $"Ripristinate {result.Restored} cartelle. Alcune non sono state ripristinate:\n\n" + string.Join("\n", result.Errors);
+                string msg = $"Ripristinati {result.Restored} nomi. Alcuni non sono stati ripristinati:\n\n" + string.Join("\n", result.Errors);
                 System.Windows.MessageBox.Show(msg, "Attenzione", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
             }
             else
             {
                 RegistroAttivita.Predefinito.Registra(TipoAttivita.Annullamento, "Rinomina annullata",
-                    result.Restored == 1 ? "1 cartella" : $"{result.Restored} cartelle");
-                System.Windows.MessageBox.Show($"Rinomina annullata: {result.Restored} cartelle ripristinate al nome precedente.", "Fatto", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                    result.Restored == 1 ? "1 nome" : $"{result.Restored} nomi");
+                System.Windows.MessageBox.Show($"Rinomina annullata: {result.Restored} nomi ripristinati come prima.", "Fatto", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             }
 
             await ReloadAndPreserveStateAsync();
@@ -647,8 +847,20 @@ namespace PersonalAutomationTool.Modules.Home
             {
                 RegistroAttivita.Predefinito.Registra(TipoAttivita.Rete,
                     riepilogo.Inviati.Count == 1 ? "1 ZIP inviato in rete" : $"{riepilogo.Inviati.Count} ZIP inviati in rete", Path.GetFileName(path));
+
+                // Anche nel centro notifiche: l'invio può durare minuti, e intanto si è passati ad altro.
+                int errori = riepilogo.Errori.Count;
+                CentroNotifiche.Predefinito.Aggiungi(
+                    riepilogo.Inviati.Count == 1 ? "1 ZIP inviato in rete" : $"{riepilogo.Inviati.Count} ZIP inviati in rete",
+                    Path.GetFileName(path) + (errori == 0 ? " · nessun errore" : errori == 1 ? " · 1 non inviato" : $" · {errori} non inviati"),
+                    IconeNotifica.InvioRete, errori == 0 ? TonoNotifica.Successo : TonoNotifica.Attenzione,
+                    new DestinazioneNotifica("interventi", path));
             }
             MostraRiepilogoInvio(riepilogo, log.Percorso);
+
+            // Il registro degli invii non è in LOG & DUMP, quindi nessun evento lo segnala: avanzamento e stato degli ZIP
+            // ("Sul server") si rileggono qui.
+            await ReloadAndPreserveStateAsync();
         }
 
         private static void MostraRiepilogoInvio(Rete.RiepilogoInvio riepilogo, string percorsoRegistro)

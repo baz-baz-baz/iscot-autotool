@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -8,11 +9,9 @@ using System.Windows.Interop;
 
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Notifiche;
 using PersonalAutomationTool.Modules.Home;
 using PersonalAutomationTool.Modules.Cartelle;
-using PersonalAutomationTool.Modules.Pdf;
-using PersonalAutomationTool.Modules.Email;
-using PersonalAutomationTool.Modules.Excel;
 using PersonalAutomationTool.Modules.Verifiche;
 using PersonalAutomationTool.Modules.Impostazioni;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
@@ -28,13 +27,6 @@ namespace PersonalAutomationTool
     {
         private readonly CacheViste _viste = new();
 
-        /// <summary>
-        /// Viste di SVILUPPO (DESTINATARI MAIL, DATABASE): vivono quanto l'applicazione, non quanto la finestra
-        /// che le mostra — vedi <see cref="SviluppoWindow"/>.
-        /// </summary>
-        private readonly CacheViste _visteSviluppo = new();
-
-        private readonly ModuloSviluppo _sviluppo;
         private HwndSource? _hwndSource;
         private bool _chiusa;
 
@@ -57,14 +49,16 @@ namespace PersonalAutomationTool
             // Il FileSystemWatcher di LOG & DUMP è avviato da App.AvviaAsync, non più qui: questa finestra
             // veniva costruita prima di AppConfig.Initialize() e il watcher non partiva (§6.1-tricies-semel).
 
-            _sviluppo = new ModuloSviluppo(
-                autentica: () => new PasswordSviluppoDialog { Owner = this }.ShowDialog() == true,
-                creaFinestra: () => new SviluppoWindow(_visteSviluppo));
-
             // La cornice (barra laterale, intestazione, barra di stato) mostra dati della HOME — orologio,
             // cartelle in sospeso, cartella LOG & DUMP — quindi parte dalla stessa istanza della vista in cache.
             var home = _viste.Ottieni<HomeView>();
             _shell = new ShellViewModel((HomeViewModel)home.DataContext);
+            home.NuovoInterventoRichiesto += (_, _) => ApriNuovoIntervento();
+            // Le sottovoci di Interventi seguono la scheda aperta del dettaglio.
+            _shell.Home.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(HomeViewModel.SchedaAttiva)) SincronizzaSottovoci();
+            };
             DataContext = _shell;
 
             // La pagina d'apertura legge ciò che cornice, HOME e VERIFICHE sanno già; i suoi pulsanti navigano da qui.
@@ -73,6 +67,12 @@ namespace PersonalAutomationTool
 
             // All'avvio: la Panoramica (redesign UI, §6.1-sexagies-septies).
             ApriPanoramica();
+
+            // Ricerca rapida (Ctrl+K o la barra "Cerca" dell'intestazione): le voci si leggono a ogni apertura.
+            _ricerca = new RicercaRapida(VociRicerca);
+            StratoRicerca.DataContext = _ricerca;
+            InputBindings.Add(new KeyBinding(new RelayCommand(_ => ApriRicerca()), Key.K, ModifierKeys.Control));
+            PreviewKeyDown += Finestra_PreviewKeyDown;
 
             // Ctrl+N da qualunque schermata: l'azione più frequente della giornata.
             InputBindings.Add(new KeyBinding(new RelayCommand(_ => ApriNuovoIntervento()), Key.N, ModifierKeys.Control));
@@ -87,6 +87,7 @@ namespace PersonalAutomationTool
 
         private readonly ShellViewModel _shell;
         private readonly PanoramicaViewModel _panoramica;
+        private readonly RicercaRapida _ricerca;
 
         private bool? _ultimaVisibilitaAnnunciata;
 
@@ -246,10 +247,9 @@ namespace PersonalAutomationTool
         }
 
         /// <summary>
-        /// Chiusura vera (uscita dall'applicazione): chiude la finestra SVILUPPO, se aperta, e rilascia le
-        /// risorse delle viste in cache che ne possiedono — oggi le sottoscrizioni al bus e la connessione
-        /// SQLite tenuta aperta da DATABASE. Le viste vivono per tutta la sessione (§5.8), quindi questo è
-        /// l'unico punto in cui farlo. Prima la finestra, poi le viste che sta mostrando.
+        /// Chiusura vera (uscita dall'applicazione): rilascia le risorse delle viste in cache che ne possiedono —
+        /// oggi le sottoscrizioni al bus e la connessione SQLite tenuta aperta da DATABASE, dentro SVILUPPO. Le
+        /// viste vivono per tutta la sessione (§5.8), quindi questo è l'unico punto in cui farlo.
         /// </summary>
         protected override void OnClosed(EventArgs e)
         {
@@ -257,8 +257,6 @@ namespace PersonalAutomationTool
             _hwndSource?.RemoveHook(IntercettaChiusuraUtente);
             _hwndSource = null;
 
-            _sviluppo.Dispose();
-            _visteSviluppo.Dispose();
             _viste.Dispose();
             _panoramica.Richiesta -= Panoramica_Richiesta;
             _panoramica.Dispose();
@@ -279,13 +277,45 @@ namespace PersonalAutomationTool
             if (ReferenceEquals(MainContentControl.Content, view)) return view;
             MainContentControl.Content = view;
             _shell.ImpostaSezione(sezione, titolo, percorso);
+            SincronizzaSottovoci(); // lasciando Interventi, le sue sottovoci si spengono
             return view;
         }
 
-        private void ApriInterventi()
+        /// <summary>
+        /// La pagina Interventi; con <paramref name="scheda"/>, su quella scheda del dettaglio (le sottovoci File e PDF,
+        /// Email, Report Excel della barra laterale). Senza, resta la scheda di prima.
+        /// </summary>
+        private void ApriInterventi(SchedaIntervento? scheda = null)
         {
             RbInterventi.IsChecked = true;
-            Mostra<HomeView>(SezioniShell.Interventi, "Interventi in corso");
+            if (scheda is { } s) _shell.Home.SchedaAttiva = s;
+            Mostra<HomeView>(SezioniShell.Interventi, "Interventi");
+            SincronizzaSottovoci();
+        }
+
+        /// <summary>Vero mentre <see cref="SincronizzaSottovoci"/> spunta le sottovoci: il loro Checked non deve navigare.</summary>
+        private bool _sincronizzando;
+
+        /// <summary>
+        /// Le sottovoci di Interventi (gruppo a sé) sono accese solo sulla pagina Interventi, quella della scheda aperta:
+        /// come nel mockup, la voce Interventi e la sottovoce restano evidenziate insieme. "Archivio e rete" non ha
+        /// sottovoce.
+        /// </summary>
+        private void SincronizzaSottovoci()
+        {
+            bool suInterventi = MainContentControl.Content is HomeView;
+            var scheda = _shell.Home.SchedaAttiva;
+            _sincronizzando = true;
+            try
+            {
+                RbPdf.IsChecked = suInterventi && scheda == SchedaIntervento.File;
+                RbEmail.IsChecked = suInterventi && scheda == SchedaIntervento.Email;
+                RbExcel.IsChecked = suInterventi && scheda == SchedaIntervento.Report;
+            }
+            finally
+            {
+                _sincronizzando = false;
+            }
         }
 
         /// <summary>
@@ -308,10 +338,8 @@ namespace PersonalAutomationTool
                     ApriInterventi();
                     break;
                 case AzionePanoramica.ApriIntervento:
-                    ApriInterventi();
-                    var home = _shell.Home;
-                    var riga = home.PendingItems.FirstOrDefault(p => string.Equals(p.Percorso, richiesta.Argomento, StringComparison.OrdinalIgnoreCase));
-                    if (riga is not null) home.SelectedItem = riga;
+                    if (richiesta.Argomento is { } percorso) ApriIntervento(percorso);
+                    else ApriInterventi();
                     break;
                 case AzionePanoramica.NuovoIntervento:
                     ApriNuovoIntervento();
@@ -337,7 +365,7 @@ namespace PersonalAutomationTool
         /// </summary>
         private void ApriNuovoIntervento()
         {
-            foreach (var voce in new[] { RbPanoramica, RbInterventi, RbPdf, RbEmail, RbExcel, RbVerifiche, RbConsegne, RbImpostazioni })
+            foreach (var voce in new[] { RbPanoramica, RbInterventi, RbPdf, RbEmail, RbExcel, RbVerifiche, RbConsegne, RbImpostazioni, RbSviluppo })
                 voce.IsChecked = false;
             Mostra<CartelleView>(SezioniShell.NuovoIntervento, "Nuovo intervento", "Interventi");
         }
@@ -353,17 +381,30 @@ namespace PersonalAutomationTool
             vista.DataContext ??= _shell;
         }
 
+        /// <summary>
+        /// SVILUPPO (§6.1-septuagies-quater): una pagina come le altre, bloccata finché non si scrive la password. Il
+        /// contesto è lo stato di sblocco della cornice, lo stesso che colora il lucchetto della barra laterale.
+        /// </summary>
+        private void ApriSviluppo()
+        {
+            RbSviluppo.IsChecked = true;
+            var vista = _viste.Ottieni<SviluppoView>();
+            vista.DataContext ??= _shell.Sviluppo;
+            Mostra<SviluppoView>(SezioniShell.Sviluppo, "Sviluppo");
+        }
+
         // Click: cliccare la voce già attiva deve funzionare lo stesso — per esempio EMAIL, per tornare alla
         // griglia dei treni da una sotto-vista aperta da TrainViewHelper fuori dalla cache (lì Checked non arriva).
         private void Nav_Panoramica(object sender, RoutedEventArgs e) => ApriPanoramica();
         private void Nav_NuovoIntervento(object sender, RoutedEventArgs e) => ApriNuovoIntervento();
         private void Nav_Interventi(object sender, RoutedEventArgs e) => ApriInterventi();
-        private void Nav_Pdf(object sender, RoutedEventArgs e) { RbPdf.IsChecked = true; Mostra<PdfView>(SezioniShell.FilePdf, "File e PDF", "Interventi"); }
-        private void Nav_Email(object sender, RoutedEventArgs e) { RbEmail.IsChecked = true; Mostra<EmailView>(SezioniShell.Email, "Email", "Interventi"); }
-        private void Nav_Excel(object sender, RoutedEventArgs e) { RbExcel.IsChecked = true; Mostra<ExcelView>(SezioniShell.ReportExcel, "Report Excel", "Interventi"); }
+        private void Nav_Pdf(object sender, RoutedEventArgs e) => ApriInterventi(SchedaIntervento.File);
+        private void Nav_Email(object sender, RoutedEventArgs e) => ApriInterventi(SchedaIntervento.Email);
+        private void Nav_Excel(object sender, RoutedEventArgs e) => ApriInterventi(SchedaIntervento.Report);
         private void Nav_Verifiche(object sender, RoutedEventArgs e) => ApriVerifiche();
         private void Nav_PassaggioConsegne(object sender, RoutedEventArgs e) { RbConsegne.IsChecked = true; Mostra<PassaggioConsegneView>(SezioniShell.PassaggioConsegne, "Passaggio consegne"); }
         private void Nav_Impostazioni(object sender, RoutedEventArgs e) => ApriImpostazioni();
+        private void Nav_Sviluppo(object sender, RoutedEventArgs e) => ApriSviluppo();
 
         /// <summary>
         /// Checked: una voce selezionata senza clic — dagli strumenti di accessibilità (UI Automation) — apre la
@@ -372,20 +413,202 @@ namespace PersonalAutomationTool
         /// </summary>
         private void Voce_Checked(object sender, RoutedEventArgs e)
         {
-            if (_shell is null) return; // durante InitializeComponent la cornice non è ancora pronta
+            if (_shell is null || _sincronizzando) return; // durante InitializeComponent la cornice non è ancora pronta
 
             if (sender == RbPanoramica) ApriPanoramica();
             else if (sender == RbInterventi) ApriInterventi();
-            else if (sender == RbPdf) Nav_Pdf(sender, e);
-            else if (sender == RbEmail) Nav_Email(sender, e);
-            else if (sender == RbExcel) Nav_Excel(sender, e);
+            else if (sender == RbPdf) ApriInterventi(SchedaIntervento.File);
+            else if (sender == RbEmail) ApriInterventi(SchedaIntervento.Email);
+            else if (sender == RbExcel) ApriInterventi(SchedaIntervento.Report);
             else if (sender == RbVerifiche) ApriVerifiche();
             else if (sender == RbConsegne) Nav_PassaggioConsegne(sender, e);
             else if (sender == RbImpostazioni) ApriImpostazioni();
+            else if (sender == RbSviluppo) ApriSviluppo();
         }
 
-        /// <summary>Password, poi finestra dedicata (o quella già aperta, in primo piano): <see cref="ModuloSviluppo"/>.</summary>
-        private void Apri_Sviluppo(object sender, RoutedEventArgs e) => _sviluppo.Apri();
+        // ------------------------------------------------------------------
+        // Ricerca rapida (Ctrl+K) e centro notifiche (§6.1-septuagies-quater di PROJECT_MEMORY.md)
+        // ------------------------------------------------------------------
+
+        /// <summary>L'elemento che aveva il focus prima della ricerca: lo riprende quando la ricerca si chiude senza scegliere.</summary>
+        private IInputElement? _focusPrimaDellaRicerca;
+
+        private void ApriRicerca()
+        {
+            if (_ricerca.Aperta) { TxtRicerca.SelectAll(); return; }
+            _shell.NotificheAperte = false;
+            _focusPrimaDellaRicerca = Keyboard.FocusedElement;
+            _ricerca.Apri();
+            Dispatcher.BeginInvoke(() => TxtRicerca.Focus(), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        private void ChiudiRicerca()
+        {
+            _ricerca.Chiudi();
+            if (_focusPrimaDellaRicerca is UIElement { IsVisible: true } elemento) elemento.Focus();
+            _focusPrimaDellaRicerca = null;
+        }
+
+        private void Ricerca_Click(object sender, RoutedEventArgs e) => ApriRicerca();
+
+        private void SfondoRicerca_MouseDown(object sender, MouseButtonEventArgs e) => ChiudiRicerca();
+
+        private void SfondoNotifiche_MouseDown(object sender, MouseButtonEventArgs e) => _shell.NotificheAperte = false;
+
+        /// <summary>Frecce, Invio ed Esc nel campo della ricerca: si sceglie senza lasciare la tastiera.</summary>
+        private void TxtRicerca_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            switch (e.Key)
+            {
+                case Key.Down:
+                    _ricerca.Sposta(1);
+                    break;
+                case Key.Up:
+                    _ricerca.Sposta(-1);
+                    break;
+                case Key.Enter:
+                    EseguiDallaRicerca(() => _ricerca.EseguiSelezionata());
+                    break;
+                case Key.Escape:
+                    ChiudiRicerca();
+                    break;
+                default:
+                    return;
+            }
+            e.Handled = true;
+            if (ListaRicerca.SelectedItem is { } scelta) ListaRicerca.ScrollIntoView(scelta);
+        }
+
+        private void VoceRicerca_MouseEnter(object sender, MouseEventArgs e)
+        {
+            if (sender is ListBoxItem riga) riga.IsSelected = true;
+        }
+
+        private void VoceRicerca_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is ListBoxItem { DataContext: VoceRicerca voce })
+            {
+                e.Handled = true;
+                EseguiDallaRicerca(() => _ricerca.Esegui(voce));
+            }
+        }
+
+        /// <summary>La ricerca si chiude subito; l'azione parte dopo, quando la finestra si è già ridisegnata senza.</summary>
+        private void EseguiDallaRicerca(Action esegui)
+        {
+            _focusPrimaDellaRicerca = null;
+            Dispatcher.BeginInvoke(esegui, System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        /// <summary>Esc chiude la ricerca o il pannello delle notifiche, da qualunque punto della finestra.</summary>
+        private void Finestra_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape) return;
+            if (_ricerca.Aperta)
+            {
+                ChiudiRicerca();
+                e.Handled = true;
+            }
+            else if (_shell.NotificheAperte)
+            {
+                _shell.NotificheAperte = false;
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>
+        /// Le voci della ricerca rapida, lette a ogni apertura: le pagine, le azioni di tutti i giorni, gli interventi aperti
+        /// e, per ognuno, le scorciatoie verso ciò che gli manca (Chiusura Ticket per le flotte che hanno la mail, PDF da
+        /// rinominare). Una scorciatoia apre l'intervento sulla scheda giusta: rinominare resta un clic dell'utente, dopo
+        /// aver visto i nuovi nomi.
+        /// </summary>
+        private IEnumerable<VoceRicerca> VociRicerca()
+        {
+            // In maiuscolo come le intestazioni della barra laterale: WPF non ha un text-transform.
+            const string VaiA = "VAI A", Azioni = "AZIONI", Interventi = "INTERVENTI", Rapide = "AZIONI RAPIDE";
+            var home = _shell.Home;
+
+            yield return new VoceRicerca(VaiA, "Panoramica", "\uE80F", ApriPanoramica);
+            yield return new VoceRicerca(VaiA, "Interventi", "\uE8B7", () => ApriInterventi());
+            yield return new VoceRicerca(VaiA, "Verifiche", "\uE9D5", () => ApriVerifiche());
+            yield return new VoceRicerca(VaiA, "Passaggio consegne", "\uE8AB", () => Nav_PassaggioConsegne(this, new RoutedEventArgs()));
+            yield return new VoceRicerca(VaiA, "Impostazioni", "\uE713", ApriImpostazioni);
+            yield return new VoceRicerca(VaiA, "Sviluppo (protetto)", "\uE72E", ApriSviluppo);
+
+            yield return new VoceRicerca(Azioni, "Nuovo intervento – crea cartelle LOG e DUMP", "\uE8F4", ApriNuovoIntervento, Scorciatoia: "Ctrl N");
+            yield return new VoceRicerca(Azioni, "Verifica percorsi Hitachi", "\uE83D", () => Esegui(home.VerificaPercorsiCommand));
+            yield return new VoceRicerca(Azioni, "Impostazioni connessione di rete", "\uE968", () => Esegui(home.ImpostazioniReteCommand));
+            yield return new VoceRicerca(Azioni, "Annulla ultima rinomina", "\uE7A7", () => Esegui(home.AnnullaRinominaCommand));
+
+            var aperti = home.PendingItems.ToList();
+            foreach (var voce in aperti)
+            {
+                string percorso = voce.Percorso;
+                yield return new VoceRicerca(Interventi, voce.TipoTreno, "\uE8B7", () => ApriIntervento(percorso), voce.Riassunto);
+            }
+
+            foreach (var voce in aperti)
+            {
+                string percorso = voce.Percorso;
+                if (Modules.Email.FlotteEmail.DaCartella(voce.TipoTreno) is not null)
+                {
+                    yield return new VoceRicerca(Rapide, $"Chiusura Ticket · {voce.TipoTreno}", "\uE715", () =>
+                    {
+                        if (ApriIntervento(percorso, SchedaIntervento.Email)) Esegui(home.Dettaglio.ChiusuraTicketCommand);
+                    });
+                }
+                if (voce.Passi.Any(p => p.Scheda == SchedaIntervento.File && !p.Fatto && p.Dettaglio.EndsWith("da rinominare", StringComparison.Ordinal)))
+                {
+                    yield return new VoceRicerca(Rapide, $"PDF da rinominare · {voce.TipoTreno}", "\uE8AC", () => ApriIntervento(percorso, SchedaIntervento.File));
+                }
+            }
+        }
+
+        private static void Esegui(ICommand comando)
+        {
+            if (comando.CanExecute(null)) comando.Execute(null);
+        }
+
+        /// <summary>Un intervento, dalla Panoramica, dalla ricerca o da una notifica. Falso se la cartella non c'è più.</summary>
+        private bool ApriIntervento(string percorso, SchedaIntervento? scheda = null)
+        {
+            ApriInterventi(scheda);
+            return _shell.Home.ApriIntervento(percorso, scheda);
+        }
+
+        /// <summary>
+        /// Il punto del programma di una notifica, dal centro notifiche o dall'avviso di Windows (tramite <c>App</c>):
+        /// VERIFICHE con lo scorrimento fino alle variazioni, VERIFICHE e basta per i treni entrati e il tabulato, la pagina
+        /// (e l'intervento) di una <see cref="DestinazioneNotifica"/>. Senza contesto non apre nulla. Non porta in primo
+        /// piano la finestra: per quello c'è <see cref="MostraInPrimoPiano"/>.
+        /// </summary>
+        public void ApriDaNotifica(object? contesto)
+        {
+            _shell.NotificheAperte = false;
+            switch (contesto)
+            {
+                case VerificheVariazioni:
+                    ApriVerifiche().MostraVariazioni();
+                    break;
+                case TreniConVerificheEntrati or VerificaRealtimeOutlookConclusa:
+                    ApriVerifiche();
+                    break;
+                case DestinazioneNotifica { Sezione: SezioniShell.Interventi } destinazione:
+                    if (destinazione.Percorso is { } percorso) ApriIntervento(percorso);
+                    else ApriInterventi();
+                    break;
+                case DestinazioneNotifica { Sezione: SezioniShell.Impostazioni }:
+                    ApriImpostazioni();
+                    break;
+            }
+        }
+
+        private void Notifica_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not FrameworkElement { DataContext: Notifica notifica }) return;
+            _shell.Notifiche.SegnaLetta(notifica);
+            ApriDaNotifica(notifica.Contesto);
+        }
 
         /// <summary>Il pannello del profilo si apre con il cursore già nel campo Nome.</summary>
         private void PopupProfilo_Opened(object? sender, EventArgs e)

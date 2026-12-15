@@ -104,8 +104,8 @@ namespace PersonalAutomationTool.Modules.Email.Dialogs
         public ObservableCollection<string> TrainShortcuts { get; set; } = [];
 
         /// <summary>
-        /// Macro della colonna "Avaria Segnalata": i testi delle scadenze, uguali per tutte le flotte
-        /// (<see cref="CatalogoMacroAvaria"/>, PROJECT_MEMORY.md §6.1-septuagies-bis).
+        /// Macro della colonna "Avaria Segnalata": i testi delle scadenze della sola flotta aperta
+        /// (<see cref="CatalogoMacroAvaria.PerFlotta"/>, PROJECT_MEMORY.md §6.1-septuagies-bis e §6.1-septuagies-quater).
         /// </summary>
         public ObservableCollection<MacroAvaria> AvariaShortcuts { get; } = [];
 
@@ -243,13 +243,15 @@ namespace PersonalAutomationTool.Modules.Email.Dialogs
             }
         }
 
+        /// <summary>Le macro di "Avaria Segnalata" della sola flotta aperta; nessuna, e la sezione sparisce.</summary>
         private void PopulateAvariaShortcuts()
         {
             AvariaShortcuts.Clear();
-            foreach (var macro in CatalogoMacroAvaria.Macro)
+            foreach (var macro in CatalogoMacroAvaria.PerFlotta(_flotta))
             {
                 AvariaShortcuts.Add(macro);
             }
+            SezioneMacroAvaria.Visibility = AvariaShortcuts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>

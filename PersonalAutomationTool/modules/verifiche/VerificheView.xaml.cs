@@ -34,8 +34,11 @@ namespace PersonalAutomationTool.Modules.Verifiche
     /// </summary>
     public partial class VerificheView : UserControl
     {
-        /// <summary>Verde dell'evidenziazione al suo massimo, più intenso dello stato statico.</summary>
-        private static readonly Color VerdePieno = Color.FromRgb(0xA5, 0xD6, 0xA7);
+        /// <summary>
+        /// Verde dell'evidenziazione al suo massimo, più intenso dello stato statico: dal tema (BrushEvidenzaAggiuntaPiena),
+        /// così nel tema scuro è un verde scuro sotto il testo chiaro.
+        /// </summary>
+        private Color VerdePieno => (TryFindResource("BrushEvidenzaAggiuntaPiena") as SolidColorBrush)?.Color ?? Color.FromRgb(0xA5, 0xD6, 0xA7);
 
         /// <summary>Quanto il verde resta pieno prima di iniziare a sfumare.</summary>
         private static readonly TimeSpan VerdeFisso = TimeSpan.FromSeconds(1.5);

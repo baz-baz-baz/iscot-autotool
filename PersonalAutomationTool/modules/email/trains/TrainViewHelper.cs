@@ -24,15 +24,6 @@ namespace PersonalAutomationTool.Modules.Email.Trains
         private static partial Regex BistandardRegex();
 
         /// <summary>
-        /// Carica le cartelle da LOG &amp; DUMP filtrate per prefisso e le assegna alla ComboBox.
-        /// Seleziona automaticamente la più recente.
-        /// </summary>
-        public static void LoadCartelle(ComboBox cmbCartelle, params string[] prefixes)
-        {
-            LoadCartelle(cmbCartelle, prefixes, excludePrefixes: null);
-        }
-
-        /// <summary>
         /// Carica le cartelle da LOG &amp; DUMP filtrate per prefisso (con esclusioni opzionali).
         /// </summary>
         public static void LoadCartelle(ComboBox cmbCartelle, string[] prefixes, string[]? excludePrefixes)
@@ -95,17 +86,6 @@ namespace PersonalAutomationTool.Modules.Email.Trains
         }
 
         /// <summary>
-        /// Naviga indietro alla EmailView principale.
-        /// </summary>
-        public static void NavigateBack()
-        {
-            if (Application.Current.MainWindow is MainWindow mainWindow)
-            {
-                mainWindow.MainContentControl.Content = new EmailView();
-            }
-        }
-
-        /// <summary>
         /// Apre il dialog Chiusura Ticket con la cartella e il tipo di treno selezionati.
         /// </summary>
         public static void OpenChiusuraTicketDialog(string cartella, string trainType, bool isNd, string actionType = "Chiusura Ticket")
@@ -118,17 +98,37 @@ namespace PersonalAutomationTool.Modules.Email.Trains
         }
 
         /// <summary>
-        /// Apre la "Chiusura Ticket" di una flotta direttamente dalla griglia di EMAIL, senza sotto-vista:
-        /// cartella e "Prefisso ND" si scelgono in testa alla finestra, con la cartella più recente già
-        /// selezionata (PROJECT_MEMORY.md §6.1-septuagies-bis).
+        /// "Scadenze Francesi" dell'ETR1000 I-F per una cartella già scelta: la stessa logica della vecchia sotto-vista
+        /// ETR1000 I-F (nome della scadenza dal primo .txt della cartella, "I0" se manca), usata dalla scheda Email di
+        /// Interventi (§6.1-septuagies-quater di PROJECT_MEMORY.md).
         /// </summary>
-        internal static void ApriChiusuraTicket(FlottaEmail flotta)
+        internal static void ApriScadenzeFrancesi(string cartella, string trainType, bool isNd)
         {
-            var dialog = new ChiusuraTicketDialog(flotta)
+            if (string.IsNullOrWhiteSpace(cartella))
             {
-                Owner = Application.Current.MainWindow
-            };
-            dialog.ShowDialog();
+                MessageBox.Show("Selezionare una cartella.", "Attenzione", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string scadenzaName = "I0";
+            try
+            {
+                string fullPath = Path.Combine(Core.AppConfig.LogAndDumpFolder, cartella);
+                if (Directory.Exists(fullPath))
+                {
+                    var txtFiles = Directory.GetFiles(fullPath, "*.txt");
+                    if (txtFiles.Length > 0) scadenzaName = Path.GetFileNameWithoutExtension(txtFiles[0]);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Scadenze Francesi: cartella non leggibile: {ex.Message}");
+            }
+
+            GenerateScadenzaEmailDirect(cartella, trainType, "Scadenze Francesi",
+                $"Revisione {scadenzaName}",
+                $"Eseguito controlli statici per scadenza {scadenzaName} come da PdM con esito positivo.",
+                isNd, useBistandardClean: true);
         }
 
         /// <summary>
@@ -138,9 +138,13 @@ namespace PersonalAutomationTool.Modules.Email.Trains
         {
             if (txtPrefissoND == null) return;
             txtPrefissoND.Text = isChecked ? "ON" : "OFF";
-            string color = isChecked ? "#3B82F6" : "#7F8C8D";
-            txtPrefissoND.Foreground = new System.Windows.Media.SolidColorBrush(
-                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color));
+            // Colori del tema (core/Stili/Tema.xaml): blu primario se acceso, grigio tenue se spento. I valori di
+            // ripiego sono gli stessi, per un TextBlock fuori da un'applicazione con il tema caricato.
+            string chiave = isChecked ? "BrushPrimario" : "BrushTesto3";
+            txtPrefissoND.Foreground = txtPrefissoND.TryFindResource(chiave) as System.Windows.Media.Brush
+                ?? new System.Windows.Media.SolidColorBrush(isChecked
+                    ? System.Windows.Media.Color.FromRgb(0x2F, 0x5C, 0xC8)
+                    : System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
         }
 
         /// <summary>

@@ -7,7 +7,7 @@
         Title="Personal Automation Tool" Height="768" Width="1366" MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
-        Background="{StaticResource BrushSfondo}"
+        Background="{DynamicResource BrushSfondo}"
         FontFamily="{StaticResource CarattereTesto}">
 
     <!-- Cornice del redesign UI (UI_Redesign_Preview.html nella radice del repository): barra laterale a
@@ -18,6 +18,56 @@
         <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
         <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
         <converters:LivelloStatoBrushConverter x:Key="ColoreLivello"/>
+
+        <!-- Una riga del centro notifiche: tutta cliccabile, azzurrina finché non è letta. -->
+        <Style x:Key="VoceNotifica" TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="Transparent" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,0,0,1" Padding="20,14">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding NonLetta}" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Una riga della ricerca rapida: evidenziata con le frecce o al passaggio del mouse, un clic la apre. -->
+        <Style x:Key="VoceRicercaRapida" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="VoceRicerca_Click"/>
+            <EventSetter Event="MouseEnter" Handler="VoceRicerca_MouseEnter"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Fondo" Background="Transparent" Padding="18,9">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -27,17 +77,17 @@
         </Grid.ColumnDefinitions>
 
         <!-- ===================== Barra laterale ===================== -->
-        <Border Grid.Column="0" Background="{StaticResource BrushLateraleSfondo}" Padding="12,14,12,10">
+        <Border Grid.Column="0" Background="{DynamicResource BrushLateraleSfondo}" Padding="12,14,12,10">
             <DockPanel LastChildFill="False">
 
                 <!-- Marchio -->
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,14">
-                    <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource BrushPrimario}">
+                    <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource BrushPrimario}">
                         <TextBlock Text="&#xE7C0;" Style="{StaticResource TemaIcona}" Foreground="White" FontSize="17" HorizontalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="Personal Automation Tool" Foreground="{StaticResource BrushLateraleForte}" FontWeight="SemiBold" FontSize="13.5"/>
-                        <TextBlock Text="IMC AV Milano · Tecnico SSB" Foreground="{StaticResource BrushLateraleTenue}" FontSize="11.5"/>
+                        <TextBlock Text="Personal Automation Tool" Foreground="{DynamicResource BrushLateraleForte}" FontWeight="SemiBold" FontSize="13.5"/>
+                        <TextBlock Text="IMC AV Milano · Tecnico SSB" Foreground="{DynamicResource BrushLateraleTenue}" FontSize="11.5"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -64,29 +114,30 @@
 
                 <TextBlock DockPanel.Dock="Top" Text="LAVORO QUOTIDIANO" Style="{StaticResource TemaEtichettaLaterale}"/>
 
-                <!-- Interventi in corso (la vecchia HOME) e i moduli che lavorano sulle sue cartelle -->
+                <!-- Interventi (la vecchia HOME). Le tre sottovoci aprono le schede del dettaglio: gruppo a sé, così restano
+                     accese insieme alla voce Interventi (§6.1-septuagies-quater di PROJECT_MEMORY.md). -->
                 <RadioButton DockPanel.Dock="Top" x:Name="RbInterventi" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
                              Click="Nav_Interventi" ToolTip="Cartelle in LOG &amp; DUMP: ticket, data, ZIP, invio in rete, eliminazione">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
                         <Border DockPanel.Dock="Right" CornerRadius="99" Background="#1FFFFFFF" Padding="7,0,7,1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding InterventiAperti}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushLateraleForte}"/>
+                            <TextBlock Text="{Binding InterventiAperti}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushLateraleForte}"/>
                         </Border>
                         <TextBlock Text="Interventi" VerticalAlignment="Center"/>
                     </DockPanel>
                 </RadioButton>
-                <RadioButton DockPanel.Dock="Top" x:Name="RbPdf" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
-                             Content="File e PDF" Click="Nav_Pdf" ToolTip="Rinomina dei PDF di intervento (FL, NdL, NC, ND)"/>
-                <RadioButton DockPanel.Dock="Top" x:Name="RbEmail" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
-                             Content="Email" Click="Nav_Email" ToolTip="Chiusura ticket e scadenze, per treno"/>
-                <RadioButton DockPanel.Dock="Top" x:Name="RbExcel" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
-                             Content="Report Excel" Click="Nav_Excel" ToolTip="Report Interventi: scrivi, sposta, riporta"/>
+                <RadioButton DockPanel.Dock="Top" x:Name="RbPdf" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
+                             Content="File e PDF" Click="Nav_Pdf" ToolTip="Interventi, scheda File e PDF: rinomina dei PDF (FL, NdL, NC, ND)"/>
+                <RadioButton DockPanel.Dock="Top" x:Name="RbEmail" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
+                             Content="Email" Click="Nav_Email" ToolTip="Interventi, scheda Email: Chiusura Ticket e scadenze dell'intervento aperto"/>
+                <RadioButton DockPanel.Dock="Top" x:Name="RbExcel" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
+                             Content="Report Excel" Click="Nav_Excel" ToolTip="Interventi, scheda Report Excel: scrivi, sposta, riporta"/>
 
                 <RadioButton DockPanel.Dock="Top" x:Name="RbVerifiche" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
                              Click="Nav_Verifiche" Margin="0,4,0,1" ToolTip="Verifiche aperte, aggiornate in tempo reale">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE9D5;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <Border DockPanel.Dock="Right" CornerRadius="99" Background="{StaticResource BrushPrimario}" Padding="7,0,7,1" VerticalAlignment="Center"
+                        <Border DockPanel.Dock="Right" CornerRadius="99" Background="{DynamicResource BrushPrimario}" Padding="7,0,7,1" VerticalAlignment="Center"
                                 Visibility="{Binding HaVerificheNuove, Converter={StaticResource VisibileSeVero}}">
                             <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="White">
                                 <Run Text="{Binding VerificheNuove, Mode=OneWay}"/><Run Text=" nuove"/>
@@ -94,7 +145,7 @@
                         </Border>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Verifiche" VerticalAlignment="Center"/>
-                            <Ellipse Style="{StaticResource TemaPunto}" Fill="{StaticResource BrushPuntoOk}" Width="7" Height="7" Margin="8,1,0,0"
+                            <Ellipse Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoOk}" Width="7" Height="7" Margin="8,1,0,0"
                                      ToolTip="Aggiornate in tempo reale"/>
                         </StackPanel>
                     </DockPanel>
@@ -104,7 +155,7 @@
                              Click="Nav_PassaggioConsegne" ToolTip="Rapportino di turno per flotta, in PDF e come bozza Outlook">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE8AB;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <Ellipse DockPanel.Dock="Right" Style="{StaticResource TemaPunto}" Fill="{StaticResource BrushPuntoAttenzione}"
+                        <Ellipse DockPanel.Dock="Right" Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoAttenzione}"
                                  Visibility="{Binding ConsegneDaAggiornare, Converter={StaticResource VisibileSeVero}}"
                                  ToolTip="I file VERIFICHE sono cambiati: il rapportino potrebbe essere da aggiornare"/>
                         <TextBlock Text="Passaggio consegne" VerticalAlignment="Center"/>
@@ -113,7 +164,7 @@
 
                 <!-- ===== In fondo: configurazione e profilo ===== -->
                 <Border DockPanel.Dock="Bottom" x:Name="RiquadroProfilo" Margin="0,8,0,0" Padding="0,10,0,0"
-                        BorderBrush="{StaticResource BrushLateraleBordo}" BorderThickness="0,1,0,0">
+                        BorderBrush="{DynamicResource BrushLateraleBordo}" BorderThickness="0,1,0,0">
                     <Grid>
                         <Button Style="{x:Null}" Command="{Binding ApriProfiloCommand}" Cursor="Hand" FocusVisualStyle="{x:Null}"
                                 ToolTip="Il tuo profilo, ricordato anche a PC spento. Il cognome è l'«Utente» di Nuovo intervento e di «Verifica eseguita»; nome e cognome vanno nel Passaggio consegne">
@@ -124,23 +175,23 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BrushLateraleHover}"/>
+                                            <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushLateraleHover}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Button.Template>
                             <DockPanel>
                                 <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="17" Background="#2A3A55">
-                                    <TextBlock Text="{Binding Iniziali}" Foreground="{StaticResource BrushLateraleForte}" FontWeight="SemiBold"
+                                    <TextBlock Text="{Binding Iniziali}" Foreground="{DynamicResource BrushLateraleForte}" FontWeight="SemiBold"
                                                FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <TextBlock DockPanel.Dock="Right" Text="&#xE70F;" Style="{StaticResource TemaIcona}" FontSize="12"
-                                           Foreground="{StaticResource BrushLateraleTenue}" Margin="6,0,2,0"/>
+                                           Foreground="{DynamicResource BrushLateraleTenue}" Margin="6,0,2,0"/>
                                 <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding NomeVisualizzato}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource BrushLateraleForte}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource BrushLateraleForte}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding ProfiloMancante}" Value="True">
                                                         <Setter Property="Foreground" Value="#F5C26B"/>
@@ -149,7 +200,7 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <TextBlock Text="{Binding TurnoInCorso}" FontSize="11.5" Foreground="{StaticResource BrushLateraleTenue}"/>
+                                    <TextBlock Text="{Binding TurnoInCorso}" FontSize="11.5" Foreground="{DynamicResource BrushLateraleTenue}"/>
                                 </StackPanel>
                             </DockPanel>
                         </Button>
@@ -159,7 +210,7 @@
                         <Popup x:Name="PopupProfilo" IsOpen="{Binding PopupProfiloAperto, Mode=TwoWay}" StaysOpen="False"
                                PlacementTarget="{Binding ElementName=RiquadroProfilo}" Placement="Top" VerticalOffset="-6"
                                AllowsTransparency="True" PopupAnimation="None" Opened="PopupProfilo_Opened">
-                            <Border Width="300" Background="{StaticResource BrushSuperficie}" BorderBrush="{StaticResource BrushBordoForte}"
+                            <Border Width="300" Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordoForte}"
                                     BorderThickness="1" CornerRadius="10" Padding="16,14" TextElement.FontFamily="{StaticResource CarattereTesto}">
                                 <StackPanel>
                                     <TextBlock Text="Il tuo profilo" Style="{StaticResource TemaTitoloCard}"/>
@@ -170,11 +221,11 @@
                                              KeyDown="CampoProfilo_KeyDown"/>
                                     <TextBlock Style="{StaticResource TemaEtichettaCampo}" Margin="0,10,0,5">
                                         <Run Text="Cognome"/>
-                                        <Run Text="· è l'«Utente»" FontWeight="Normal" Foreground="{StaticResource BrushTesto3}"/>
+                                        <Run Text="· è l'«Utente»" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
                                     </TextBlock>
                                     <TextBox Style="{StaticResource TemaCampo}" Text="{Binding ModificaCognome, UpdateSourceTrigger=PropertyChanged}"
                                              KeyDown="CampoProfilo_KeyDown"/>
-                                    <TextBlock Text="{Binding ErroreProfilo}" Foreground="{StaticResource BrushPericolo}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding ErroreProfilo}" Foreground="{DynamicResource BrushPericolo}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Style.Triggers>
@@ -195,35 +246,62 @@
                     </Grid>
                 </Border>
 
-                <Button DockPanel.Dock="Bottom" x:Name="BtnSviluppo" Style="{x:Null}" Click="Apri_Sviluppo" Cursor="Hand" FocusVisualStyle="{x:Null}"
-                        Foreground="{StaticResource BrushLateraleTesto}" ToolTip="Destinatari mail e database: richiede la password">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Fondo" Background="Transparent" CornerRadius="7" Padding="10,0" MinHeight="36">
-                                <ContentPresenter VerticalAlignment="Center"/>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BrushLateraleHover}"/>
-                                    <Setter Property="Foreground" Value="{StaticResource BrushLateraleForte}"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
+                <!-- SVILUPPO è una pagina di questa finestra (§6.1-septuagies-quater): si apre bloccata e chiede la
+                     password; lasciandola si blocca di nuovo. Lucchetto e scritta seguono lo stato. -->
+                <RadioButton DockPanel.Dock="Bottom" x:Name="RbSviluppo" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
+                             Click="Nav_Sviluppo" ToolTip="Destinatari mail e database: richiede la password">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE72E;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <TextBlock DockPanel.Dock="Right" Text="protetto" FontSize="11" Foreground="{StaticResource BrushLateraleTenue}" VerticalAlignment="Center"/>
-                        <TextBlock Text="Sviluppo" FontSize="13.5" FontWeight="Medium" VerticalAlignment="Center"/>
+                        <TextBlock DockPanel.Dock="Left" Margin="0,0,11,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource TemaIcona}">
+                                    <Setter Property="Text" Value="&#xE72E;"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Sviluppo.Sbloccato}" Value="True">
+                                            <Setter Property="Text" Value="&#xE785;"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock DockPanel.Dock="Right" FontSize="11" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="protetto"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource BrushLateraleTenue}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Sviluppo.Sbloccato}" Value="True">
+                                            <Setter Property="Text" Value="sbloccato"/>
+                                            <Setter Property="Foreground" Value="#F5C26B"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="Sviluppo" VerticalAlignment="Center"/>
                     </DockPanel>
-                </Button>
+                </RadioButton>
 
                 <RadioButton DockPanel.Dock="Bottom" x:Name="RbImpostazioni" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
                              Click="Nav_Impostazioni" ToolTip="Cartella LOG &amp; DUMP, connessione di rete, percorsi Hitachi, applicazione">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE713;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <Ellipse DockPanel.Dock="Right" Style="{StaticResource TemaPunto}" Fill="{StaticResource BrushPuntoErrore}"
+                        <Ellipse DockPanel.Dock="Right" Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoErrore}" Margin="6,0,0,0"
                                  Visibility="{Binding Home.CartellaLogDump.NonRaggiungibile, Converter={StaticResource VisibileSeVero}}"
                                  ToolTip="La cartella LOG &amp; DUMP non è raggiungibile"/>
+                        <Ellipse DockPanel.Dock="Right"
+                                 Visibility="{Binding PercorsiHitachi.HaProblemi, Converter={StaticResource VisibileSeVero}}"
+                                 ToolTip="{Binding PercorsiHitachi.Riepilogo}" ToolTipService.InitialShowDelay="200">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse" BasedOn="{StaticResource TemaPunto}">
+                                    <Setter Property="Fill" Value="{DynamicResource BrushPuntoAttenzione}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PercorsiHitachi.HaErrori}" Value="True">
+                                            <Setter Property="Fill" Value="{DynamicResource BrushPuntoErrore}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
                         <TextBlock Text="Impostazioni" VerticalAlignment="Center"/>
                     </DockPanel>
                 </RadioButton>
@@ -238,21 +316,54 @@
                 <RowDefinition Height="30"/>
             </Grid.RowDefinitions>
 
-            <!-- Intestazione: dove sono, e che ore sono -->
-            <Border Grid.Row="0" Background="{StaticResource BrushSuperficie}" BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,0,0,1" Padding="24,0,20,0">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
-                        <TextBlock Text="{Binding Home.CurrentTime}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}" HorizontalAlignment="Right"/>
-                        <TextBlock Text="{Binding Home.CurrentDate}" FontSize="11.5" Foreground="{StaticResource BrushTesto3}" HorizontalAlignment="Right"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Percorso}" FontSize="15" Foreground="{StaticResource BrushTesto3}"
+            <!-- Intestazione: dove sono, la ricerca rapida (Ctrl+K), l'orologio e la campanella delle notifiche -->
+            <Border Grid.Row="0" Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,0,0,1" Padding="24,0,14,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="160"/>
+                        <ColumnDefinition Width="2*" MaxWidth="440"/>
+                        <ColumnDefinition Width="*" MinWidth="160"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Percorso}" FontSize="15" Foreground="{DynamicResource BrushTesto3}"
                                    Visibility="{Binding HaPercorso, Converter={StaticResource VisibileSeVero}}"/>
-                        <TextBlock Text="&#xE76C;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{StaticResource BrushTesto3}" Margin="8,2,8,0"
+                        <TextBlock Text="&#xE76C;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{DynamicResource BrushTesto3}" Margin="8,2,8,0"
                                    Visibility="{Binding HaPercorso, Converter={StaticResource VisibileSeVero}}"/>
-                        <TextBlock Text="{Binding Titolo}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}"/>
+                        <TextBlock Text="{Binding Titolo}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
                     </StackPanel>
-                </DockPanel>
+
+                    <Button Grid.Column="1" x:Name="BtnRicerca" Style="{StaticResource TemaPulsanteRicerca}" Margin="16,0" Click="Ricerca_Click"
+                            ToolTip="Cerca un treno, un ticket, una loco, una pagina o un'azione (Ctrl+K)" AutomationProperties.Name="Cerca (Ctrl+K)">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE721;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,10,0"/>
+                            <Border DockPanel.Dock="Right" Style="{StaticResource TemaTasto}">
+                                <TextBlock Text="Ctrl K"/>
+                            </Border>
+                            <TextBlock Text="Cerca treno, ticket, loco o azione…" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Button>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding Home.CurrentTime}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding Home.CurrentDate}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" HorizontalAlignment="Right"/>
+                        </StackPanel>
+                        <Button x:Name="BtnTema" Style="{StaticResource TemaPulsanteIcona}" Content="{Binding Tema.Icona}" Command="{Binding Tema.AlternaCommand}"
+                                ToolTip="{Binding Tema.Descrizione}" AutomationProperties.Name="{Binding Tema.Descrizione}" Margin="0,0,2,0"/>
+                        <Grid>
+                            <Button x:Name="BtnNotifiche" Style="{StaticResource TemaPulsanteIcona}" Content="&#xEA8F;" Command="{Binding ApriNotificheCommand}"
+                                    ToolTip="Notifiche" AutomationProperties.Name="Notifiche"/>
+                            <Border Background="{DynamicResource BrushPericolo}" BorderBrush="{DynamicResource BrushSuperficie}" BorderThickness="2"
+                                    CornerRadius="9" MinWidth="18" Height="18" Padding="3,0" IsHitTestVisible="False"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-3,0"
+                                    Visibility="{Binding Notifiche.HaNonLette, Converter={StaticResource VisibileSeVero}}">
+                                <TextBlock Text="{Binding Notifiche.TestoNonLette}" Foreground="White" FontSize="10" FontWeight="Bold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
             </Border>
 
             <!-- Area dei moduli: le stesse viste di prima, dalla stessa cache (§2.3, §5.8).
@@ -262,15 +373,15 @@
             <ContentControl Grid.Row="1" x:Name="MainContentControl" x:FieldModifier="public" Focusable="False" DataContext="{x:Null}"/>
 
             <!-- Barra di stato: ciò che lavora in background, sempre in vista. Ogni voce porta dove si interviene. -->
-            <Border Grid.Row="2" Background="{StaticResource BrushSuperficie}" BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="8,0">
+            <Border Grid.Row="2" Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="8,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <TextBlock Text="&#xE7F4;" Style="{StaticResource TemaIcona}" FontSize="12" Foreground="{StaticResource BrushTesto3}" Margin="0,0,6,0"/>
-                        <TextBlock Text="In background con la X" FontSize="12" Foreground="{StaticResource BrushTesto3}" VerticalAlignment="Center"
+                        <TextBlock Text="&#xE7F4;" Style="{StaticResource TemaIcona}" FontSize="12" Foreground="{DynamicResource BrushTesto3}" Margin="0,0,6,0"/>
+                        <TextBlock Text="In background con la X" FontSize="12" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center"
                                    ToolTip="La X nasconde la finestra nell'area di notifica: il programma continua a sorvegliare LOG &amp; DUMP e le verifiche. Per chiuderlo davvero: «Esci definitivamente» (icona vicino all'orologio, o Impostazioni)."/>
-                        <TextBlock Text="{Binding Versione}" FontSize="12" Foreground="{StaticResource BrushTesto3}" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                        <TextBlock Text="{Binding Versione}" FontSize="12" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center" Margin="14,0,6,0"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal" ClipToBounds="True">
                         <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Impostazioni" ToolTip="{Binding Home.CartellaLogDump.CartellaAttiva}">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding LivelloLogDump, Converter={StaticResource ColoreLivello}}"/>
@@ -279,7 +390,7 @@
                         </Button>
                         <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Verifiche" ToolTip="I file Verifiche di ogni flotta sono sorvegliati: le novità arrivano da sole">
                             <StackPanel Orientation="Horizontal">
-                                <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{StaticResource BrushPuntoOk}"/>
+                                <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{DynamicResource BrushPuntoOk}"/>
                                 <TextBlock Text="{Binding TestoVerifiche}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -296,6 +407,171 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===================== Centro notifiche (campanella) ===================== -->
+        <Grid x:Name="StratoNotifiche" Grid.ColumnSpan="2" Panel.ZIndex="20"
+              Visibility="{Binding NotificheAperte, Converter={StaticResource VisibileSeVero}}">
+            <Border Background="#400F172A" MouseLeftButtonDown="SfondoNotifiche_MouseDown"/>
+            <Border x:Name="PannelloNotifiche" Width="400" HorizontalAlignment="Right" Background="{DynamicResource BrushSuperficie}"
+                    BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1,0,0,0"
+                    AutomationProperties.Name="Notifiche">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,0,0,1" Padding="20,14,12,12">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteIcona}" Content="&#xE711;" FontSize="12"
+                                    Command="{Binding ChiudiNotificheCommand}" ToolTip="Chiudi (Esc)" AutomationProperties.Name="Chiudi le notifiche"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteFantasma}" Content="Segna tutte come lette" Padding="10,0" Height="30"
+                                    FontSize="12.5" Margin="0,0,4,0" Command="{Binding SegnaTutteLetteCommand}"
+                                    IsEnabled="{Binding Notifiche.HaNonLette}"/>
+                            <TextBlock Text="Notifiche" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="20,12">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE946;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushTesto3}"
+                                       VerticalAlignment="Top" Margin="0,1,8,0"/>
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource BrushTesto3}"
+                                       Text="Con la finestra chiusa, le stesse notifiche compaiono come avvisi di Windows; un clic apre il punto giusto del programma. L'elenco riparte vuoto a ogni avvio."/>
+                        </DockPanel>
+                    </Border>
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center" Margin="40,0" Visibility="{Binding Notifiche.Vuoto, Converter={StaticResource VisibileSeVero}}">
+                            <TextBlock Text="&#xEA8F;" Style="{StaticResource TemaIcona}" FontSize="28" Foreground="{DynamicResource BrushTesto3}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Nessuna notifica" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                            <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" Foreground="{DynamicResource BrushTesto3}"
+                                       Text="Qui compaiono le novità delle Verifiche, i treni con verifiche entrati in cantiere, il tabulato REALTIME aggiornato e gli invii in rete."/>
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="ElencoNotifiche" ItemsSource="{Binding Notifiche.Voci}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource VoceNotifica}" Click="Notifica_Click"
+                                                AutomationProperties.Name="{Binding Titolo}">
+                                            <DockPanel>
+                                                <Border x:Name="FondoIcona" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="8" VerticalAlignment="Top"
+                                                        Background="{DynamicResource BrushSuperficie3}" Margin="0,0,12,0">
+                                                    <TextBlock x:Name="Icona" Text="{Binding Icona}" Style="{StaticResource TemaIcona}" FontSize="14"
+                                                               HorizontalAlignment="Center" Foreground="{DynamicResource BrushTesto2}"/>
+                                                </Border>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding OraTesto}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}"
+                                                           VerticalAlignment="Top" Margin="10,1,0,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Titolo}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Testo}" FontSize="12.5" Foreground="{DynamicResource BrushTesto3}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Tono}" Value="Info">
+                                                <Setter TargetName="FondoIcona" Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
+                                                <Setter TargetName="Icona" Property="Foreground" Value="{DynamicResource BrushPrimarioTesto}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Tono}" Value="Primario">
+                                                <Setter TargetName="FondoIcona" Property="Background" Value="{DynamicResource BrushPrimario}"/>
+                                                <Setter TargetName="Icona" Property="Foreground" Value="White"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Tono}" Value="Successo">
+                                                <Setter TargetName="FondoIcona" Property="Background" Value="{DynamicResource BrushSuccessoTenue}"/>
+                                                <Setter TargetName="Icona" Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Tono}" Value="Attenzione">
+                                                <Setter TargetName="FondoIcona" Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
+                                                <Setter TargetName="Icona" Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===================== Ricerca rapida (Ctrl+K) ===================== -->
+        <Grid x:Name="StratoRicerca" Grid.ColumnSpan="2" Panel.ZIndex="30"
+              Visibility="{Binding Aperta, Converter={StaticResource VisibileSeVero}}">
+            <Border Background="#7A0F172A" MouseLeftButtonDown="SfondoRicerca_MouseDown"/>
+            <Border x:Name="PannelloRicerca" Width="640" MaxWidth="900" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,84,24,24"
+                    Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1" CornerRadius="14"
+                    AutomationProperties.Name="Ricerca rapida">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <TextBlock Text="&#xE721;" Style="{StaticResource TemaIcona}" FontSize="15" Foreground="{DynamicResource BrushTesto3}"
+                                       HorizontalAlignment="Left" Margin="18,0,0,0"/>
+                            <TextBlock Text="Cerca treno, ticket, loco o azione…" FontSize="15" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center"
+                                       Margin="48,0,0,0" IsHitTestVisible="False"
+                                       Visibility="{Binding Text.IsEmpty, ElementName=TxtRicerca, Converter={StaticResource VisibileSeVero}}"/>
+                            <TextBox x:Name="TxtRicerca" Text="{Binding Testo, UpdateSourceTrigger=PropertyChanged}" Height="54" FontSize="15"
+                                     Padding="46,0,18,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0"
+                                     Foreground="{DynamicResource BrushTesto}" CaretBrush="{DynamicResource BrushTesto}"
+                                     PreviewKeyDown="TxtRicerca_PreviewKeyDown" AutomationProperties.Name="Cerca">
+                                <TextBox.Template>
+                                    <ControlTemplate TargetType="TextBox">
+                                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </TextBox.Template>
+                            </TextBox>
+                        </Grid>
+                    </Border>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,9">
+                        <StackPanel Orientation="Horizontal" TextElement.FontSize="11.5" TextElement.Foreground="{DynamicResource BrushTesto3}">
+                            <Border Style="{StaticResource TemaTasto}"><TextBlock Text="↑"/></Border>
+                            <Border Style="{StaticResource TemaTasto}" Margin="3,0,6,0"><TextBlock Text="↓"/></Border>
+                            <TextBlock Text="per scegliere" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <Border Style="{StaticResource TemaTasto}" Margin="0,0,6,0"><TextBlock Text="Invio"/></Border>
+                            <TextBlock Text="per aprire" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                            <Border Style="{StaticResource TemaTasto}" Margin="0,0,6,0"><TextBlock Text="Esc"/></Border>
+                            <TextBlock Text="per chiudere" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <TextBlock Text="{Binding TestoNessunRisultato}" Foreground="{DynamicResource BrushTesto3}" FontSize="13" Margin="18,18"
+                                   Visibility="{Binding NessunRisultato, Converter={StaticResource VisibileSeVero}}"/>
+                        <ListBox x:Name="ListaRicerca" ItemsSource="{Binding Vista}" SelectedIndex="{Binding Indice, Mode=TwoWay}"
+                                 MaxHeight="440" Padding="0,6,0,8" BorderThickness="0" Background="Transparent" Focusable="False"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource VoceRicercaRapida}"
+                                 Visibility="{Binding NessunRisultato, Converter={StaticResource NascostoSeVero}}">
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto3}"
+                                                       Margin="18,10,18,4"/>
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <TextBlock x:Name="Icona" DockPanel.Dock="Left" Text="{Binding Icona}" Style="{StaticResource TemaIcona}" FontSize="14"
+                                                   Foreground="{DynamicResource BrushTesto3}" Margin="0,0,12,0"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Dettaglio}" FontSize="12" Foreground="{DynamicResource BrushTesto3}"
+                                                   FontFamily="{StaticResource CarattereMono}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                   Visibility="{Binding HaDettaglio, Converter={StaticResource VisibileSeVero}}"/>
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource TemaTasto}" Margin="12,0,0,0"
+                                                Visibility="{Binding HaScorciatoia, Converter={StaticResource VisibileSeVero}}">
+                                            <TextBlock Text="{Binding Scorciatoia}"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Etichetta}" FontSize="13.5" Foreground="{DynamicResource BrushTesto}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                            <Setter TargetName="Icona" Property="Foreground" Value="{DynamicResource BrushPrimarioTesto}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>

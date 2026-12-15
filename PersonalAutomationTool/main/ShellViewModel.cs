@@ -8,11 +8,13 @@ using System.Reflection;
 using System.Windows.Input;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Notifiche;
 using PersonalAutomationTool.Core.Profilo;
 using PersonalAutomationTool.Core.RealtimeImc;
 using PersonalAutomationTool.Modules.Home;
 using PersonalAutomationTool.Modules.Home.Rete;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
+using PersonalAutomationTool.Modules.Sviluppo;
 using PersonalAutomationTool.Modules.Verifiche;
 
 namespace PersonalAutomationTool
@@ -49,7 +51,8 @@ namespace PersonalAutomationTool
         {
         }
 
-        internal ShellViewModel(HomeViewModel home, ProfiloUtenteCorrente profilo, EventBus bus, Func<bool> reteConfigurata)
+        internal ShellViewModel(HomeViewModel home, ProfiloUtenteCorrente profilo, EventBus bus, Func<bool> reteConfigurata,
+                                CentroNotifiche? notifiche = null, StatoPercorsiHitachi? percorsiHitachi = null)
         {
             Home = home;
             _profiloCorrente = profilo;
@@ -60,6 +63,12 @@ namespace PersonalAutomationTool
             ApriProfiloCommand = new RelayCommand(_ => ApriProfilo());
             SalvaProfiloCommand = new RelayCommand(_ => SalvaProfilo());
             AnnullaProfiloCommand = new RelayCommand(_ => PopupProfiloAperto = false);
+
+            Notifiche = notifiche ?? CentroNotifiche.Predefinito;
+            PercorsiHitachi = percorsiHitachi ?? StatoPercorsiHitachi.Predefinito;
+            ApriNotificheCommand = new RelayCommand(_ => NotificheAperte = !NotificheAperte);
+            ChiudiNotificheCommand = new RelayCommand(_ => NotificheAperte = false);
+            SegnaTutteLetteCommand = new RelayCommand(_ => Notifiche.SegnaTutteLette());
 
             _profilo = _profiloCorrente.Profilo;
 
@@ -79,6 +88,15 @@ namespace PersonalAutomationTool
 
         /// <summary>Il ViewModel della HOME: orologio, cartelle in sospeso, cartella LOG &amp; DUMP e comandi di IMPOSTAZIONI.</summary>
         public HomeViewModel Home { get; }
+
+        /// <summary>Pagina SVILUPPO bloccata o sbloccata: la legge anche la voce della barra laterale (lucchetto).</summary>
+        public SbloccoSviluppo Sviluppo { get; } = new();
+
+        /// <summary>L'ultima verifica dei percorsi Hitachi: il pallino di Impostazioni e la riga di stato della sua card.</summary>
+        public StatoPercorsiHitachi PercorsiHitachi { get; }
+
+        /// <summary>Tema chiaro o scuro: il pulsante luna/sole dell'intestazione.</summary>
+        public GestoreTema Tema => GestoreTema.Corrente;
 
         public string Versione { get; }
 
@@ -120,6 +138,9 @@ namespace PersonalAutomationTool
 
             if (sezione == SezioniShell.Verifiche) VerificheNuove = 0;
             if (sezione == SezioniShell.PassaggioConsegne) ConsegneDaAggiornare = false;
+
+            // Lasciare SVILUPPO la blocca: la password si chiede a ogni ingresso.
+            if (sezione != SezioniShell.Sviluppo) Sviluppo.Blocca();
 
             AggiornaStatoRete();
         }
@@ -222,6 +243,25 @@ namespace PersonalAutomationTool
             }
         }
 
+
+        // ------------------------------------------------------------------
+        // Centro notifiche (campanella in alto a destra)
+        // ------------------------------------------------------------------
+
+        /// <summary>Le notifiche della sessione: le stesse degli avvisi di Windows, che qui restano.</summary>
+        public CentroNotifiche Notifiche { get; }
+
+        private bool _notificheAperte;
+        /// <summary>Il pannello delle notifiche, a destra sopra la pagina.</summary>
+        public bool NotificheAperte
+        {
+            get => _notificheAperte;
+            set => SetProperty(ref _notificheAperte, value);
+        }
+
+        public ICommand ApriNotificheCommand { get; }
+        public ICommand ChiudiNotificheCommand { get; }
+        public ICommand SegnaTutteLetteCommand { get; }
         // ------------------------------------------------------------------
         // Barra laterale: contatori e avvisi
         // ------------------------------------------------------------------
@@ -379,11 +419,9 @@ namespace PersonalAutomationTool
         public const string Panoramica = "panoramica";
         public const string NuovoIntervento = "nuovo";
         public const string Interventi = "interventi";
-        public const string FilePdf = "pdf";
-        public const string Email = "email";
-        public const string ReportExcel = "excel";
         public const string Verifiche = "verifiche";
         public const string PassaggioConsegne = "consegne";
         public const string Impostazioni = "impostazioni";
+        public const string Sviluppo = "sviluppo";
     }
 }

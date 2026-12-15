@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using PersonalAutomationTool.Modules.Email;
 using PersonalAutomationTool.Modules.Email.Dialogs;
 using Xunit;
 
@@ -10,6 +11,7 @@ namespace PersonalAutomationTool.Tests.Modules.Email
     /// Le macro di "Avaria Segnalata" della Chiusura Ticket (Sprint 58, PROJECT_MEMORY.md §6.1-septuagies-bis):
     /// tutti i testi che i pulsanti di scadenza tolti scrivevano in automatico, nessuno perso, nessun doppione,
     /// la flotta nell'etichetta solo dove il testo cambia fra flotte, niente dell'ETR1000 I-F.
+    /// Nella Chiusura Ticket compaiono solo quelle della flotta aperta (§6.1-septuagies-quater).
     /// </summary>
     public sealed class CatalogoMacroAvariaTests
     {
@@ -98,6 +100,62 @@ namespace PersonalAutomationTool.Tests.Modules.Email
             Assert.Contains(vi.TestoAvaria, vi.Descrizione);
             Assert.Contains(vi.TestoIntervento, vi.Descrizione);
             Assert.Contains("ETR500", vi.Descrizione);
+        }
+
+        [Fact]
+        public void PerFlotta_E404P_SoloLeScadenzeEtr500_SenzaFlottaNellEtichetta()
+        {
+            var macro = CatalogoMacroAvaria.PerFlotta(FlotteEmail.E404P);
+
+            Assert.Equal(["Scadenza 6 mesi", "Scadenza 12 mesi", "Scadenza V.I", "Scadenza V.T"], macro.Select(m => m.Etichetta));
+            Assert.All(macro, m => Assert.Equal(["ETR500"], m.Flotte));
+            Assert.Equal(
+                CatalogoMacroAvaria.Scadenze.Where(s => s.Flotta == "ETR500").Select(s => s.TestoAvaria),
+                macro.Select(m => m.TestoAvaria));
+        }
+
+        [Fact]
+        public void PerFlotta_Etr1000_SoloSeiEDodiciMesiDellEtr1000()
+        {
+            var macro = CatalogoMacroAvaria.PerFlotta(FlotteEmail.Etr1000);
+
+            Assert.Equal(["Scadenza 6 mesi", "Scadenza 12 mesi"], macro.Select(m => m.Etichetta));
+            Assert.Equal(["Revisione 6 mesi", "Revisione 12 mesi"], macro.Select(m => m.TestoAvaria));
+        }
+
+        [Fact]
+        public void PerFlotta_Etr1001FhEdEtr1000If_LeStesseMacroDellEtr1000()
+        {
+            var etr1000 = CatalogoMacroAvaria.PerFlotta(FlotteEmail.Etr1000);
+
+            Assert.Same(etr1000, CatalogoMacroAvaria.PerFlotta(FlotteEmail.Etr1001Fh));
+            Assert.Same(etr1000, CatalogoMacroAvaria.PerFlotta(FlotteEmail.Etr1000If));
+            Assert.Same(etr1000, CatalogoMacroAvaria.PerFlotta(FlotteEmail.DaTrainType("ETR1000FH")));
+        }
+
+        [Fact]
+        public void PerFlotta_FlotteSenzaScadenze_Nessuna()
+        {
+            foreach (var flotta in new[] { FlotteEmail.Etr700, FlotteEmail.Etr421, FlotteEmail.Etr521, FlotteEmail.Etr522 })
+            {
+                Assert.Empty(CatalogoMacroAvaria.PerFlotta(flotta));
+            }
+        }
+
+        [Fact]
+        public void PerFlotta_FlottaSconosciuta_TutteConLaFlottaNellEtichetta()
+        {
+            Assert.Same(CatalogoMacroAvaria.Macro, CatalogoMacroAvaria.PerFlotta(null));
+        }
+
+        [Fact]
+        public void PerFlotta_OgniScadenzaDelCatalogo_StaInUnaFlotta()
+        {
+            var assegnate = FlotteEmail.Tutte.SelectMany(CatalogoMacroAvaria.PerFlotta).ToList();
+            foreach (var scadenza in CatalogoMacroAvaria.Scadenze)
+            {
+                Assert.Contains(assegnate, m => m.TestoAvaria == scadenza.TestoAvaria && m.TestoIntervento == scadenza.TestoIntervento);
+            }
         }
 
         [Fact]

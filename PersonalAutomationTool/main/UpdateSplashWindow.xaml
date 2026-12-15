@@ -18,13 +18,14 @@
         App.xaml.cs non appena AutoUpdateService.VerificaEAggiornaAsync ritorna, prima di aprire
         MainWindow (o, se un aggiornamento è in corso, prima di terminare il processo).
     -->
-    <Border BorderBrush="#E2E8F0" BorderThickness="1">
+    <!-- Colori del tema del redesign (§6.1-septuagies-ter). -->
+    <Border BorderBrush="{DynamicResource BrushBordoForte}" BorderThickness="1" Background="{DynamicResource BrushSuperficie}">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
             <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}"
-                         IsIndeterminate="True" Width="40" Height="40" Foreground="#1976D2" />
-            <TextBlock x:Name="TxtStato" Text="Verifica aggiornamenti..." Margin="0,16,0,0"
-                       FontSize="14" FontWeight="SemiBold" Foreground="#34495E"
-                       HorizontalAlignment="Center" />
+                         IsIndeterminate="True" Width="36" Height="36" Foreground="{DynamicResource BrushPrimario}" />
+            <TextBlock x:Name="TxtStato" Text="Verifica aggiornamenti..." Margin="0,14,0,0"
+                       FontFamily="{StaticResource CarattereTesto}" FontSize="13.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource BrushTesto2}" HorizontalAlignment="Center" />
         </StackPanel>
     </Border>
 </Window>

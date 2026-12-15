@@ -152,7 +152,8 @@
 > `StatoTurnoDialog` (e, trovato per lo stesso motivo, di `CognomeDialog` in VERIFICHE) mostravano il
 > testo tagliato perché privi di `Style` esplicito ereditavano il chrome ritagliante di MaterialDesignThemes
 > — **qualunque nuovo `Button` in questo repo va dichiarato con `Style="{x:Null}"` o uno `Style` con nome,
-> mai senza, altrimenti rischia lo stesso difetto** — più due aumenti successivi delle dimensioni del
+> mai senza, altrimenti rischia lo stesso difetto**. Dallo Sprint 59 (§6.1-septuagies-ter) si usa uno degli stili
+> `Tema*` di `core/Stili/Tema.xaml`, che hanno un template proprio — più due aumenti successivi delle dimensioni del
 > testo nel corpo email (fino a +50%) su richiesta esplicita.
 > Chiude lo **Sprint 15** (§6.1-septendecies): nel modulo CARTELLE, due checkbox mutuamente esclusive
 > "Non creare LOG"/"Non creare DUMP" che condizionano la creazione delle cartelle dal pulsante "Crea" e
@@ -285,12 +286,11 @@ Ibrido, **non uniforme** — è importante saperlo prima di intervenire:
 
 - `MainWindow.NavigateTo<T>()` mantiene una **cache di istanze** (`Core.CacheViste`):
   ogni vista di primo livello viene costruita **una sola volta** e ne conserva lo stato.
-- La sotto-vista treno (`EmailView` → `ETR1000IFView`, l'unica rimasta dallo Sprint 58: le altre flotte aprono
-  direttamente `ChiusuraTicketDialog`, §6.1-septuagies-bis) e il ritorno indietro
-  (`TrainViewHelper.NavigateBack()`) **bypassano la cache** e istanziano ogni volta un oggetto nuovo,
-  scrivendo direttamente su `MainWindow.MainContentControl.Content`.
-- **SVILUPPO** (all'estrema destra della navbar) non naviga: chiede la password e apre `SviluppoWindow`, una
-  seconda finestra con lo stesso aspetto e i soli DESTINATARI MAIL e DATABASE (§6.1-quinquagies-bis).
+- Non c'è più nessuna sotto-vista fuori dalla cache: FILE E PDF, EMAIL (compresa la vecchia `ETR1000IFView`) ed EXCEL
+  sono schede della pagina Interventi (§6.1-septuagies-quater), e `TrainViewHelper.NavigateBack()` non esiste più.
+- **SVILUPPO** è una pagina come le altre, bloccata finché non si scrive la password e di nuovo bloccata appena la
+  si lascia (`SbloccoSviluppo`, §6.1-septuagies-quater). Fino allo Sprint 59 era una seconda finestra,
+  `SviluppoWindow` (§6.1-quinquagies-bis).
 
 ### 2.4 Il perno del sistema: la cartella `LOG & DUMP`
 
@@ -5594,6 +5594,10 @@ riavvio di Explorer, file reali su OneDrive, PC senza runtime .NET, l'aggiorname
 
 ### 6.1-quinquagies-bis Sprint 46 — modulo SVILUPPO: DESTINATARI MAIL e DATABASE dietro password, in una finestra propria
 
+> Superato da §6.1-septuagies-quater: SVILUPPO è ora una pagina della finestra principale. `SviluppoWindow`,
+> `PasswordSviluppoDialog` e `ModuloSviluppo` non esistono più; restano `AccessoSviluppo` e la regola della password a
+> ogni ingresso.
+
 **Richiesta.** Togliere DESTINATARI MAIL e DATABASE dalla navbar principale e raggrupparli in un modulo
 **SVILUPPO**, all'estrema destra, protetto da password (`12345`), in una finestra dedicata con lo stesso
 aspetto della principale.
@@ -6413,11 +6417,11 @@ Le viste interne dei moduli sono quelle di prima, ospitate nella cornice nuova.
 
 Restano per le fasi successive:
 - Panoramica (fatta in §6.1-sexagies-septies);
-- Interventi master-detail (PDF, Email ed Excel uniti);
-- anteprima dal vivo del Nuovo intervento;
-- restyle delle viste interne;
-- centro notifiche, palette Ctrl+K e tema scuro;
-- SVILUPPO dentro la finestra (oggi resta una finestra separata).
+- Interventi master-detail (PDF, Email ed Excel uniti) — fatto in §6.1-septuagies-quater;
+- anteprima dal vivo del Nuovo intervento — fatta in §6.1-septuagies-quater;
+- restyle delle viste interne (fatto in §6.1-septuagies-ter, solo grafica);
+- centro notifiche, palette Ctrl+K e tema scuro — fatti in §6.1-septuagies-quater;
+- SVILUPPO dentro la finestra — fatto in §6.1-septuagies-quater.
 
 #### File
 
@@ -7375,6 +7379,8 @@ a mano: le nuove macro entrano quindi anch'esse alla lettera.
   - Risultato, 6 macro: «Scadenza 6 mesi · ETR500», «Scadenza 6 mesi · ETR1000», «Scadenza 12 mesi · ETR500»,
     «Scadenza 12 mesi · ETR1000», «Scadenza V.I», «Scadenza V.T».
   - Il suggerimento di ogni macro mostra entrambi i testi e le flotte.
+  - Dalla §6.1-septuagies-quater ogni Chiusura Ticket mostra **solo le macro della sua flotta**, senza la flotta
+    nell'etichetta (`CatalogoMacroAvaria.PerFlotta`).
 - Meccanismo comune: `dialogs/InserimentoMacro.Inserisci`, estratto **senza cambiamenti** dal gestore di "Descrizione
   Intervento" e ora usato da entrambe le colonne. Comprende la regola dello spazio, che guarda la fine del testo e non il
   carattere prima del cursore. La casella si riconosce dal `Tag` ("Descrizione avaria…" / "Dettagli intervento…"); senza
@@ -7423,6 +7429,319 @@ bozza in Outlook.
   della macro. Era già così, ma ora queste flotte arrivano alla Chiusura Ticket.
 - In `BuildHtmlBody`, `targetTrains` contiene "ETR1000I-F" mentre la chiave della I-F è "ETR1000IF". La Chiusura Ticket
   della I-F quindi non mostra l'elenco LOG/DUMP: va verificato se è voluto.
+
+### 6.1-septuagies-ter Sprint 59 — Nuova interfaccia in tutte le viste e i dialoghi rimasti (solo grafica) ⭐⭐
+
+**Richiesta.** «Ora voglio che la nuova UI venga implementata in tutti i campi mancanti del programma». Ambito scelto
+dall'utente: **solo grafica**. Ogni vista e dialog non ancora rifatto prende il tema del redesign (`core/Stili/Tema.xaml`):
+card, colori, caratteri, pulsanti, intestazioni di pagina. Pagine, navigazione e funzioni restano come prima.
+
+Restano fuori, come in §6.1-sexagies-bis (poi fatti tutti in §6.1-septuagies-quater):
+- Interventi master-detail;
+- anteprima dal vivo del Nuovo intervento;
+- centro notifiche, palette Ctrl+K e tema scuro;
+- SVILUPPO dentro la finestra principale.
+
+**Regole seguite in ogni file.**
+- Restano invariati: `x:Name`, gestori, binding, comandi e ordine dei pulsanti.
+- Codice C# toccato in due soli punti, entrambi per i colori:
+  - `CartelleView.ChkModificaSoftware_Changed` non imposta più il fondo di "Software Treno": lo fa un trigger su
+    `IsReadOnly`;
+  - `TrainViewHelper.SetNdCheckboxState` colora "ON/OFF" con `BrushPrimario`/`BrushTesto3`, con colori di riserva.
+- Ogni `Button` ha uno `Style` esplicito: `Tema*`, oppure `BasedOn` uno `Tema*`. Spariti i `Style="{x:Null}"` di
+  §6.1-sedecies: gli stili `Tema*` hanno un template proprio e non ritagliano le etichette.
+- Tolti tutti gli effetti grafici pesanti:
+  - i `DropShadowEffect` di EMAIL, DESTINATARI MAIL e DATABASE;
+  - la `materialDesign:Card` di EXCEL, che disegnava un'ombra;
+  - lo `ScaleTransform` 0.9 della Chiusura Ticket;
+  - il `RenderTransform` delle tessere EMAIL.
+
+  Nessuna animazione nuova.
+- Emoji sostituite da glifi Segoe MDL2 (`TemaIcona`).
+- Etichette cambiate:
+  - «Conferma e Apri Outlook» → «Conferma e apri Outlook»;
+  - «Copia dalla 1ª Locomotiva» → «Copia dalla 1ª locomotiva»;
+  - «+ Aggiungi riga» e «- Rimuovi ultima» → icona più testo;
+  - «+» e «✕» della Chiusura Ticket → glifi;
+  - la casella «ND» di FILE E PDF → «Prefisso ND»;
+  - «DESTINATARI MAIL» e «DATABASE» nella barra di SVILUPPO → «Destinatari mail» e «Database».
+
+  Tutte le altre diciture sono identiche.
+
+**Stili nuovi in `Tema.xaml`.**
+
+| Chiave | Tipo | Uso |
+|---|---|---|
+| `BrushFlottaE404P` … `BrushFlottaEtr522` (8) | `SolidColorBrush` | Colori delle flotte del mockup, nei quadratini di EMAIL, I-F e VERIFICHE |
+| `TemaTessera` | `Button` | Card cliccabile: quadratino col colore di `Background`, titolo (`Content`), sottotitolo (`Tag`, nascosto se nullo), freccia |
+| `TemaInterruttore` | `CheckBox` | Interruttore 36×20 senza ombra ("Prefisso ND") |
+| `TemaCampoPassword` | `PasswordBox` | Come `TemaCampo` |
+| `TemaCampoMultiriga`, `TemaCampoSolaLettura` | `TextBox` | Varianti di `TemaCampo` |
+| `TemaCombo`, `TemaData`, `TemaCasella` | `ComboBox`, `DatePicker`, `CheckBox` | `BasedOn` gli stili MaterialDesign (`MaterialDesignOutlinedComboBox`, `…OutlinedDatePicker`, `MaterialDesignCheckBox`) con misure e colori del tema |
+| `TemaRiquadro` | `Border` | Riquadro grigio chiaro (anteprime del Nuovo intervento) |
+| `TemaGriglia`, `TemaIntestazioneGriglia`, `TemaCellaGriglia` | `DataGrid` e parti | `BasedOn` MaterialDesign: righe alterne, solo linee orizzontali, intestazioni grigie |
+| `TemaSchede`, `TemaLinguetta` | `TabControl`, `TabItem` | Linguette sottolineate in blu (PASSAGGIO CONSEGNE) |
+
+I `BasedOn` verso le chiavi MaterialDesign si risolvono perché `Tema.xaml` è caricato dopo i dizionari MaterialDesign,
+sia in `App.xaml` sia in `AmbienteWpfTest`.
+
+**File rifatti.**
+
+| File | Cosa cambia |
+|---|---|
+| `modules/cartelle/CartelleView.xaml(.cs)` | "Nuovo intervento": card "Dati dell'intervento" e "Anteprima"; "Software Treno" grigio quando è in sola lettura. |
+| `modules/pdf/PdfView.xaml` | "File e PDF": una card con `Expander` per cartella madre; Prefisso ND, Apri e Rinomina nell'intestazione; NC in rosso. |
+| `modules/email/EmailView.xaml` | Griglia 4×2 di `TemaTessera` col colore della flotta e le azioni come sottotitolo: stessi 8 pulsanti, stesso ordine e gestori. |
+| `modules/email/trains/ETR1000IFView.xaml`, `TrainViewHelper.cs` | "Indietro", titolo col colore della flotta, card cartella/ND, card "Azioni" (`GrigliaAzioni`) con due tessere. |
+| `modules/email/dialogs/ChiusuraTicketDialog.xaml` | Intestazione in una card; una card per locomotiva; riquadri avviso col bordo blu quando hanno il fuoco; macro in una card a destra. |
+| `modules/excel/ExcelView.xaml` | Intestazione con i quattro pulsanti; card delle sezioni a sinistra e card dei dati a destra; campi importanti in arancio tenue. |
+| `modules/verifiche/VerificheView.xaml` | Riassunto e tabelle per flotta in card col colore della flotta; badge a pillola; colori delle variazioni nei toni del tema. |
+| `modules/passaggio_consegne/PassaggioConsegneView.xaml` | Linguette `TemaSchede`; quattro card numerate (dati del turno, attività richieste, dettaglio interventi, non svolti); -4/+4 accanto alle ore. |
+| `modules/passaggio_consegne/StatoTurnoDialog.xaml` | Le tre scelte nei toni di stato: verde, arancio, rosso. |
+| `modules/verifiche/CognomeDialog.xaml`, `modules/sviluppo/PasswordSviluppoDialog.xaml` | Campo e pulsanti del tema; lucchetto nel dialog della password. |
+| `core/Dialogs/RenamePreviewDialog.xaml` | `TemaGriglia` in una card, nomi a spaziatura fissa. |
+| `modules/home/HealthCheckPathsDialog.xaml` | `TemaGriglia`, badge di stato a pillola; colonna "Stato" da 140 a 170, altrimenti «ACCESSO NEGATO» veniva tagliato. |
+| `modules/home/rete/ImpostazioniReteDialog.xaml` | Campi, avvisi e pulsanti del tema. |
+| `modules/destinatari_mail/DestinatariMailView.xaml`, `RubricaDialog.xaml` | Una card per treno, pulsante "Rubrica" con icona, ricerca con lente. `AvvisoModificaEsterna` ora è un `Border` (il codice ne cambia solo la `Visibility`). |
+| `modules/database/DatabaseView.xaml` | Barra degli strumenti in una card, tabella `TemaGriglia`; "Elimina Riga" rosso, "Salva Modifiche" primario. |
+| `core/Stili/FinestraApplicazione.xaml`, `modules/sviluppo/SviluppoWindow.xaml` | Barra in alto bianca nei colori del tema, marchio "Sviluppo" a sinistra, pulsanti con icona. `FinestraApplicazioneStyle` prende sfondo e carattere del tema; gli stili della barra servono ormai solo a SVILUPPO. |
+| `core/Controls/ProgressOverlay.xaml` | Messaggio in una card bianca al centro, rotella blu, fondo grigio semitrasparente. |
+| `main/UpdateSplashWindow.xaml` | Colori e carattere del tema. |
+
+**Verifica.**
+- Build della `.sln`: 0 errori, avvisi solo NU1902/NU1903.
+- **Test: 1423/1423**, nessun test nuovo: il cambiamento è solo grafico. Passano con lo XAML nuovo i test esistenti su:
+  - pulsanti delle flotte;
+  - Chiusura Ticket;
+  - `ImpostazioniReteDialog`;
+  - pulsanti di SVILUPPO.
+- Controllo a vista: 20 schermate disegnate in PNG da un test temporaneo, poi cancellato insieme alle immagini.
+  - Il test lavora sulla cartella dati temporanea, quindi le viste sono senza dati.
+  - SVILUPPO, password e splash sono caricati dallo XAML senza icona. Nei test `pack://application:,,,/Resources/app_icon.ico`
+    non si risolve, perché l'"application" è l'host dei test.
+- ⚠️ Non provato nell'app vera:
+  - hover e fuoco;
+  - la rotella animata, che in un'immagine ferma non si vede;
+  - le viste piene di dati reali;
+  - la finestra SVILUPPO aperta davvero.
+
+**Note per dopo, non fatte perché fuori richiesta.**
+- EXCEL: il pulsante "Indietro" della card dei dati non ha né gestore né comando. Era già così.
+- Le due note di §6.1-septuagies-bis restano aperte: `GetMacroText` senza testi per ETR421/521/522, e "ETR1000I-F" in
+  `BuildHtmlBody`.
+
+### 6.1-septuagies-quater Sprint 60 — Il resto del mockup: Interventi a pannello unico, Sviluppo nella finestra, Ctrl+K, notifiche, tema scuro ⭐⭐⭐
+
+**Richiesta.** «Ok ora implementa il resto del mockup» (`UI_Redesign_Preview.html`), dopo la sola grafica di
+§6.1-septuagies-ter. Chiude l'elenco "Restano per le fasi successive" di §6.1-sexagies-bis. I pezzi sono sette:
+1. SVILUPPO dentro la finestra;
+2. anteprima dal vivo del Nuovo intervento;
+3. Interventi a pannello unico con schede (PDF, Email, Excel e rete riuniti);
+4. ricerca rapida Ctrl+K;
+5. centro notifiche;
+6. pallino dei percorsi Hitachi su Impostazioni;
+7. tema scuro.
+
+#### 1. SVILUPPO è una pagina della finestra principale
+
+- Sostituisce la finestra separata di §6.1-quinquagies-bis.
+- La voce "Sviluppo" della barra laterale (lucchetto) apre `SviluppoView`. Senza password la pagina mostra un campo; la
+  password giusta (`AccessoSviluppo`, sempre `12345`) sblocca DESTINATARI MAIL e DATABASE in due linguette.
+- `SbloccoSviluppo` (nuovo) tiene lo stato. `ShellViewModel.ImpostaSezione` lo **ri-blocca appena si lascia la
+  pagina**: la password si chiede a ogni ingresso, come quando era una finestra.
+- Tolti `SviluppoWindow`, `PasswordSviluppoDialog`, `ModuloSviluppo` e i loro test.
+
+#### 2. Nuovo intervento: anteprima dal vivo
+
+- `PianoNuovoIntervento` (nuovo, funzioni pure) calcola i nomi che "Crea cartelle" userà: cartella madre, sottocartelle
+  SR… LOG/DUMP, file della scadenza Francia. Li usano **sia l'anteprima sia la creazione**, quindi l'anteprima mostra
+  esattamente ciò che verrà creato.
+- `CartelleView` è riscritta come nel mockup:
+  - flotte a pillola col colore della flotta (`ColoreFlottaConverter`, nuovo);
+  - sezioni numerate;
+  - interruttori LOG/DUMP con etichetta (`TemaInterruttore`);
+  - card "Anteprima" a destra, che si aggiorna mentre si scrive, con i controlli (spunta verde, avviso giallo).
+
+#### 3. Interventi: un pannello unico con quattro schede
+
+La pagina Interventi (`HomeView`) riunisce le vecchie pagine FILE E PDF, EMAIL ed EXCEL e le azioni di rete della HOME.
+
+**Lista a sinistra:**
+- ricerca per treno, ticket, loco, software o tecnico;
+- filtri a pillola per flotta;
+- per ogni intervento: età, riassunto, tacche dell'avanzamento e prossimo passo;
+- ordine: prima il più vecchio.
+
+**Dettaglio a destra:**
+- intestazione con i dati letti dai nomi delle cartelle (`DatiIntervento`, nuovo);
+- percorso copiabile;
+- pipeline dei 5 passi di `AvanzamentoIntervento` (un clic apre la scheda del passo);
+- menu "Modifica": Cambia numero ticket, Porta la data a oggi, Annulla ultima rinomina, Elimina intervento.
+
+| Scheda | Contenuto |
+|---|---|
+| File e PDF | Sottocartelle con lo stato ZIP; i PDF con il nuovo nome già calcolato da `PdfRenamePlanner`, NC per riga, Prefisso ND, "Rinomina PDF". |
+| Email | Chiusura Ticket della flotta (stesso `TrainViewHelper.OpenChiusuraTicketDialog`), scadenze francesi per la 1000 I-F, Prefisso ND. |
+| Report Excel | `SchedaReportView` (nuova): la sezione del report giusta per l'intervento, scelta da `ExcelViewModel.SezionePerCartella`. |
+| Archivio e rete | "Crea N ZIP" e "Invia N ZIP" con lo stato di ogni zip (da creare, creato, sul server); "Elimina intervento". |
+
+**Comportamento:**
+- La barra laterale tiene File e PDF, Email e Report Excel come **sottovoci di Interventi**: aprono la scheda e restano
+  accese insieme alla voce madre (`MainWindow.SincronizzaSottovoci`).
+- `DettaglioIntervento` (nuovo) legge la cartella **fuori dal thread UI**. Un contatore di versione scarta le letture
+  superate; le pagine dei PDF stanno in una cache per (percorso, ultima modifica).
+- Dopo "Invia in rete" la lista si rilegge (`ReloadAndPreserveStateAsync`): il registro degli invii non è in LOG & DUMP e
+  nessun watcher lo vede.
+- "Annulla ultima rinomina" annulla anche le rinomine dei PDF (`RenamerLog.UndoLastBatch` con `PdfRename`).
+- Sotto i 1000 px di larghezza (`HomeView.LarghezzaStretta`) la pagina si stringe: lista più sottile, pulsanti sotto il
+  testo, linguette senza icona su una riga sola, pipeline coi soli numeri, card di "Archivio e rete" una sotto l'altra.
+- `ExcelViewModel` non apre più un report all'avvio: aspetta che una scheda lo chieda (`MostraIntervento`).
+
+Tolti `PdfView`, `EmailView`, `ETR1000IFView`, `ExcelView` e `EmailViewFlotteTests`, più gli helper di `TrainViewHelper`
+che li servivano (`LoadCartelle`, `NavigateBack`, `ApriChiusuraTicket`). Le scadenze francesi stanno in
+`TrainViewHelper.ApriScadenzeFrancesi`, la rinomina in `RinominaPdf` (nuovo). Spariscono le sezioni `FilePdf`, `Email` e
+`ReportExcel` di `SezioniShell`.
+
+#### 4. Ricerca rapida (Ctrl+K)
+
+La barra "Cerca" al centro dell'intestazione, o Ctrl+K da qualunque pagina, apre un riquadro con quattro gruppi:
+
+| Gruppo | Voci |
+|---|---|
+| VAI A | Le pagine. |
+| AZIONI | Nuovo intervento, Verifica percorsi Hitachi, Impostazioni connessione di rete, Annulla ultima rinomina. |
+| INTERVENTI | Quelli aperti, con ticket e loco. |
+| AZIONI RAPIDE | Chiusura Ticket di un intervento; i PDF da rinominare, che aprono la scheda File: la rinomina resta un clic dell'utente dopo aver visto i nomi. |
+
+- Tutte le parole scritte devono comparire, in qualunque ordine, fra etichetta, dettaglio e gruppo
+  (`RicercaRapida.Filtra`); al massimo 30 risultati.
+- Frecce, Invio ed Esc funzionano; il mouse evidenzia e apre.
+- Le voci si rileggono a ogni apertura (`MainWindow.VociRicerca`).
+- `HomeViewModel.ApriIntervento` azzera ricerca e filtro della lista se nascondono l'intervento scelto. Lo usano anche la
+  Panoramica e le notifiche.
+
+#### 5. Centro notifiche (campanella)
+
+- `core/Notifiche/CentroNotifiche` (nuovo, `Predefinito`) tiene le ultime 50 notifiche della sessione, lette e non lette.
+  Non salva nulla: riparte vuoto a ogni avvio.
+- Pallino rosso sulla campanella col numero delle non lette ("9+" oltre nove). Il pannello si apre a destra.
+- Le notifiche sono **le stesse degli avvisi di Windows**: `App.Notifica` le manda a entrambi. Sorgenti:
+  - variazioni delle Verifiche;
+  - treni con verifiche entrati in cantiere;
+  - Realtime scaricato da Outlook;
+  - ZIP inviati in rete (solo nel centro);
+  - problemi nuovi nei percorsi Hitachi (solo nel centro).
+- Un clic apre il punto giusto, dal centro come dall'avviso di Windows: un solo `MainWindow.ApriDaNotifica`, che
+  sostituisce il vecchio `App.OnNotificaCliccata`. Il clic sull'avviso di Windows segna letta anche la voce del centro.
+- Per le notifiche senza un evento del bus, la destinazione è un `DestinazioneNotifica(sezione, percorso)`.
+- "Programma aggiornato" del mockup non c'è: il programma oggi non sa di essere appena stato aggiornato.
+
+#### 6. Percorsi Hitachi: il pallino su Impostazioni
+
+- `StatoPercorsiHitachi` (nuovo) ricorda l'ultima verifica di `PathHealthCheckService`.
+- La verifica gira **da sola una volta, 20 s dopo l'avvio**, in sola lettura e fuori dal thread UI
+  (`App.ControllaPercorsiHitachiAsync`). Gira di nuovo a ogni "Verifica percorsi" dell'utente.
+- Il pallino sulla voce Impostazioni è giallo con soli avvisi, rosso con errori o accesso negato.
+- La card "Percorsi Hitachi" ha una riga di stato, ad esempio «1 avviso · controllati alle 08:12».
+- Problemi **nuovi** finiscono anche nel centro notifiche, non negli avvisi di Windows.
+
+#### 7. Tema scuro
+
+- Pulsante luna/sole nell'intestazione, accanto alla campanella. La scelta si salva in `tema.json` nella cartella dati
+  ed è applicata all'avvio prima della finestra (`GestoreTema.ApplicaPreferenza`).
+- `core/Stili/TemaScuro.xaml` (nuovo) ridefinisce i colori di `Tema.xaml` con i valori `[data-theme=dark]` del mockup.
+  Restano uguali i colori delle flotte, i pallini di stato e la barra laterale. `GestoreTema` lo aggiunge in coda ai
+  dizionari dell'applicazione o lo toglie, e passa MaterialDesign al tema base scuro con `PaletteHelper` (tendine di
+  ComboBox e DatePicker).
+- ⚠️ **Perché funziona: tutti i colori `Brush*` nello XAML sono `DynamicResource`** (559 riferimenti in 22 file, prima
+  `StaticResource`). **Ogni colore nuovo va scritto `{DynamicResource Brush…}`**: uno `StaticResource` resta chiaro nel
+  tema scuro. Gli stili (`Tema*`) restano `StaticResource`.
+- Colori che prima erano fissi e ora sono del tema: `BrushVelo` (velo di `ProgressOverlay`) e `BrushEvidenzaAggiunta`,
+  `…AggiuntaPiena`, `…Rimossa` (variazioni di VERIFICHE, anche nell'animazione del code-behind).
+- I convertitori che leggono un colore dal codice (`ColoreFlottaConverter`, `LivelloStatoBrushConverter`) usano solo
+  colori uguali nei due temi.
+
+#### 8. Macro di "Avaria Segnalata" divise per flotta
+
+Richiesta successiva: «questi dividimeli per flotte, non li far comparire tutti insieme». La Chiusura Ticket mostra solo
+le scadenze della flotta aperta (`CatalogoMacroAvaria.PerFlotta`, usato da `ChiusuraTicketDialog.PopulateAvariaShortcuts`):
+
+| Flotta | Macro di "Avaria Segnalata" |
+|---|---|
+| E404P (i testi dell'ETR500) | Scadenza 6 mesi, Scadenza 12 mesi, Scadenza V.I, Scadenza V.T |
+| ETR1000, ETR1001FH, ETR1000 I-F | Scadenza 6 mesi, Scadenza 12 mesi (i testi dell'ETR1000) |
+| Tutte le altre | Nessuna: la sezione sparisce (`SezioneMacroAvaria`), restano le macro di "Descrizione Intervento" |
+
+- Le etichette non ripetono più la flotta. Il suggerimento del pulsante mostra ancora i due testi e la flotta.
+- Il legame flotta di EMAIL → flotta del catalogo è in `CatalogoMacroAvaria.NomiFlotta`: l'E404P è l'ETR500. Una flotta
+  che riceve scadenze nuove va aggiunta lì.
+- Solo con una flotta sconosciuta, cioè mai dall'applicazione, compaiono tutte, con la flotta nell'etichetta.
+- ETR1001FH ed ETR1000 I-F usano le macro dell'ETR1000, per scelta dell'utente («Usa la stessa macro dei 1000»): i
+  loro vecchi pulsanti 6/12 mesi non scrivevano nulla (§6.1-septuagies-bis). Le "Scadenze Francesi" della I-F restano a
+  parte, nella scheda Email.
+
+#### Altro
+
+- Stili nuovi in `Tema.xaml`:
+  - `TemaPulsanteIcona` (pulsante quadrato con glifo);
+  - `TemaTasto` (un tasto scritto nel testo, "Ctrl K");
+  - `TemaPulsanteRicerca` (la barra "Cerca").
+- La barra di stato ritaglia le sue voci (`ClipToBounds`): a 1000 px finivano sotto "In background con la X".
+
+#### File
+
+| File | Ruolo |
+|---|---|
+| `modules/sviluppo/SbloccoSviluppo.cs`, `SviluppoView.xaml(.cs)` (nuovi) | Pagina SVILUPPO con sblocco. |
+| `modules/cartelle/PianoNuovoIntervento.cs` (nuovo), `CartelleView.xaml(.cs)` | Nomi del Nuovo intervento e anteprima dal vivo. |
+| `core/Converters/ColoreFlottaConverter.cs` (nuovo) | Colore della flotta da tipo o nome di cartella. |
+| `modules/home/DatiIntervento.cs`, `PassoVista.cs`, `DettaglioIntervento.cs` (nuovi) | Dati dai nomi, passi della pipeline, contenuto delle quattro schede. |
+| `modules/home/HomeView.xaml(.cs)`, `HomeViewModel.cs`, `PendingMaintenanceModel.cs` | Pagina Interventi a pannello unico. |
+| `modules/excel/SchedaReportView.xaml(.cs)` (nuovi), `ExcelViewModel.cs` | Scheda Report Excel. |
+| `modules/pdf/RinominaPdf.cs` (nuovo) | Rinomina dei PDF fuori dalla UI. |
+| `modules/email/FlotteEmail.cs`, `trains/TrainViewHelper.cs` | `FlotteEmail.DaCartella`, `ApriScadenzeFrancesi`. |
+| `main/RicercaRapida.cs` (nuovo) | Ricerca Ctrl+K. |
+| `core/Notifiche/CentroNotifiche.cs` (nuovo) | Centro notifiche, `IconeNotifica`, `DestinazioneNotifica`. |
+| `modules/home/StatoPercorsiHitachi.cs` (nuovo), `HealthCheckPathsDialog.xaml.cs` | Ultima verifica dei percorsi. |
+| `core/GestoreTema.cs`, `core/Stili/TemaScuro.xaml` (nuovi) | Tema scuro. |
+| `main/MainWindow.xaml(.cs)`, `ShellViewModel.cs`, `App.xaml.cs` | Intestazione nuova, sottovoci di Interventi, ricerca, pannello notifiche, tema all'avvio, verifica Hitachi all'avvio. |
+| `modules/impostazioni/ImpostazioniView.xaml` | Riga di stato dei percorsi Hitachi. |
+| 22 file `.xaml` | `StaticResource Brush…` → `DynamicResource Brush…`. |
+
+**Test nuovi:**
+- `SbloccoSviluppoTests`, `PianoNuovoInterventoTests`, `ColoreFlottaConverterTests`;
+- `InterventiTests` (`FlottaEmail.DaCartella`, `SezionePerCartella`, `DatiIntervento.DaNomi`, ricerca e filtro della
+  lista, `DettaglioIntervento` su una cartella temporanea);
+- `HomeViewLayoutTests` riscritto (titolo, schede, menu Modifica, nessun pulsante fuori dal bordo a 1300/1000/764 px);
+- `CentroNotificheTests`, `RicercaRapidaTests`, `StatoPercorsiHitachiTests`;
+- `CatalogoMacroAvariaTests` e `ChiusuraTicketDialogTests`: macro per flotta, ETR1001FH e I-F con quelle dell'ETR1000,
+  sezione nascosta per l'ETR700;
+- `GestoreTemaTests`: preferenza, dizionario aggiunto una volta e tolto, ogni chiave scura esiste nel chiaro;
+- `ShellViewModelTests`: Sviluppo che si ri-blocca, campanella.
+
+**Verifica.**
+- Build della `.sln`: 0 errori, avvisi solo NU1902/NU1903.
+- **Test: 1530/1530** (+107 rispetto ai 1423 di §6.1-septuagies-ter, 7 per le macro divise per flotta). Tre test che
+  cercano `iscot-autotool.sln` risalendo dalla cartella di build (`SoloAggiuntaSorgentiTests`,
+  `DestinatariManagerRecipientUpdateTests.FileDiEsempio…`) falliscono con una build fuori dal repository
+  (`--artifacts-path` altrove): passano con la build dentro il repository.
+  `DebouncerTests.UnaRafficaDiSegnaliProduceUnaSolaEsecuzione` dipende dai tempi: è fallito una volta con la macchina
+  carica e passa rilanciato.
+- Controllo a vista su PNG disegnati da un test temporaneo, poi cancellato insieme alle immagini:
+  - Interventi a 1240 e 764 px, schede File, Email e Archivio;
+  - la cornice con notifiche, ricerca, ricerca senza risultati e a 1000 px;
+  - Panoramica, Interventi, Impostazioni, Nuovo intervento, ricerca e Verifiche nel tema scuro.
+
+  Il test usa una cartella LOG & DUMP temporanea con interventi inventati.
+- ⚠️ Non provato nell'app vera:
+  - rinomina, Chiusura Ticket, ZIP e invio dal pannello nuovo;
+  - Ctrl+K e Esc con il fuoco dentro le viste;
+  - il clic sugli avvisi di Windows;
+  - la verifica Hitachi dell'avvio sui percorsi veri;
+  - il cambio di tema con dialoghi aperti.
+
+**Note per dopo, non fatte perché fuori richiesta.** Restano aperte le due note di §6.1-septuagies-bis: `GetMacroText`
+senza testi per ETR421/521/522, e "ETR1000I-F" in `BuildHtmlBody`.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

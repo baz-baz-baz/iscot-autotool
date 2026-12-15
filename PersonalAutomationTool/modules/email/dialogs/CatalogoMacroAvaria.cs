@@ -62,8 +62,43 @@ namespace PersonalAutomationTool.Modules.Email.Dialogs
                 "Eseguito controlli statici per scadenza annuale come da procedura MR20A con esito positivo. Eseguito scarico dati. Con riferimento all'SSB, il treno è conforme all'esercizio commerciale."),
         ];
 
-        /// <summary>Le macro mostrate nella Chiusura Ticket, per tipo di scadenza e poi per flotta.</summary>
+        /// <summary>Tutte le macro, per tipo di scadenza e poi per flotta, con la flotta nell'etichetta dove serve.</summary>
         public static IReadOnlyList<MacroAvaria> Macro { get; } = CostruisciMacro(Scadenze);
+
+        /// <summary>
+        /// Il nome con cui il catalogo chiama le flotte di EMAIL che hanno scadenze: l'E404P è l'ETR500; ETR1001FH ed
+        /// ETR1000 I-F usano le macro dell'ETR1000 (scelta dell'utente, §6.1-septuagies-quater: i loro vecchi pulsanti
+        /// 6/12 mesi non scrivevano nulla). Le altre flotte non ne hanno.
+        /// </summary>
+        private static readonly IReadOnlyDictionary<string, string> NomiFlotta =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [FlotteEmail.E404P.TrainType] = "ETR500",
+                [FlotteEmail.Etr1000.TrainType] = "ETR1000",
+                [FlotteEmail.Etr1000If.TrainType] = "ETR1000",
+                [FlotteEmail.Etr1001Fh.TrainType] = "ETR1000",
+            };
+
+        /// <summary>
+        /// Le macro di ogni nome del catalogo, costruite una volta sola (dopo <see cref="NomiFlotta"/>): le flotte con lo
+        /// stesso nome condividono le stesse macro.
+        /// </summary>
+        private static readonly IReadOnlyDictionary<string, IReadOnlyList<MacroAvaria>> MacroPerNome =
+            NomiFlotta.Values.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(
+                nome => nome,
+                nome => CostruisciMacro(Scadenze.Where(s => s.Flotta.Equals(nome, StringComparison.OrdinalIgnoreCase)).ToList()),
+                StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Le macro della sola flotta della Chiusura Ticket aperta (redesign UI, PROJECT_MEMORY.md §6.1-septuagies-quater):
+        /// un tecnico dell'ETR1000 non vede le scadenze dell'ETR500, e le etichette non ripetono la flotta. Elenco vuoto
+        /// per una flotta senza scadenze; tutte, con la flotta nell'etichetta, solo se la flotta non è nota.
+        /// </summary>
+        internal static IReadOnlyList<MacroAvaria> PerFlotta(FlottaEmail? flotta)
+        {
+            if (flotta is null) return Macro;
+            return NomiFlotta.TryGetValue(flotta.TrainType, out var nome) ? MacroPerNome[nome] : [];
+        }
 
         /// <summary>
         /// Raggruppa le scadenze con testi identici (avaria <b>e</b> intervento: unirne due con interventi diversi

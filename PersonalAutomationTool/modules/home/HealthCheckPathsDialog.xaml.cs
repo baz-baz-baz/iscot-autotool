@@ -33,6 +33,7 @@ namespace PersonalAutomationTool.Modules.Home
                 // mai sul thread UI (§3, vincolo 1 di PROJECT_MEMORY.md).
                 var risultati = await Task.Run(PathHealthCheckService.EseguiControllo);
                 ItemsGrid.ItemsSource = risultati;
+                StatoPercorsiHitachi.Predefinito.Registra(risultati, DateTime.Now); // pallino di Impostazioni e riga della card
             }
             catch (Exception ex)
             {

@@ -15,7 +15,7 @@
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Accent/MaterialDesignColor.Lime.xaml" />
                 <!-- Tema del redesign: colori, caratteri, componenti; sostituisce il viola di MaterialDesign con il blu. -->
                 <ResourceDictionary Source="pack://application:,,,/core/Stili/Tema.xaml" />
-                <!-- Dopo MaterialDesign: stili condivisi da MainWindow e SviluppoWindow. -->
+                <!-- Dopo MaterialDesign e il tema: stile delle finestre (MainWindow, UpdateSplashWindow). -->
                 <ResourceDictionary Source="pack://application:,,,/core/Stili/FinestraApplicazione.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
