@@ -4,7 +4,10 @@
              xmlns:local="clr-namespace:PersonalAutomationTool.Modules.PassaggioConsegne"
              xmlns:controls="clr-namespace:PersonalAutomationTool.Core.Controls"
              xmlns:converters="clr-namespace:PersonalAutomationTool.Core.Converters"
-             Background="White">
+             Background="{DynamicResource BrushSfondo}">
+    <!-- PASSAGGIO CONSEGNE con il tema del redesign (§6.1-septuagies-ter): intestazione di pagina con le azioni,
+         schede delle flotte sottolineate (TemaSchede), e le quattro parti del rapportino come card numerate,
+         come nel mockup. Campi, colonne, comandi e binding invariati. -->
 
     <UserControl.DataContext>
         <local:PassaggioConsegneViewModel/>
@@ -18,12 +21,12 @@
         <!-- Intestazione di colonna mandata a capo: le etichette del template Excel sono lunghe
              ("CHIUSURA TICKET MAXIMO+ EMAIL") e su una riga sola verrebbero troncate. -->
         <Style x:Key="IntestazioneAvvolta" TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#F2F2F2"/>
-            <Setter Property="Foreground" Value="#1F2937"/>
+            <Setter Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="BorderBrush" Value="#D1D5DB"/>
+            <Setter Property="Padding" Value="6,6"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBordo}"/>
             <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -46,90 +49,74 @@
             <Setter Property="CanUserResizeRows" Value="False"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="GridLinesVisibility" Value="All"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#E5E7EB"/>
-            <Setter Property="VerticalGridLinesBrush" Value="#E5E7EB"/>
-            <Setter Property="BorderBrush" Value="#D1D5DB"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource BrushBordo}"/>
+            <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource BrushBordo}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushBordo}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="RowBackground" Value="White"/>
-            <Setter Property="AlternatingRowBackground" Value="#FAFAFA"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="{DynamicResource BrushSuperficie}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource BrushSuperficie}"/>
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource BrushSuperficie2}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTesto}"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="RowHeaderWidth" Value="0"/>
             <Setter Property="ColumnHeaderStyle" Value="{StaticResource IntestazioneAvvolta}"/>
         </Style>
 
-        <!-- Titolo grigio a tutta larghezza delle tre sezioni, come le righe 3/16/23 del foglio. -->
-        <Style x:Key="TitoloSezione" TargetType="Border">
-            <Setter Property="Background" Value="#D9D9D9"/>
-            <Setter Property="BorderBrush" Value="#B8B8B8"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="Margin" Value="0,16,0,0"/>
+        <!-- Numero della parte del rapportino, nel cerchietto blu del mockup ("secnum"). -->
+        <Style x:Key="NumeroSezione" TargetType="Border">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
         </Style>
-
-        <Style x:Key="TestoTitoloSezione" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="#1F2937"/>
-            <Setter Property="HorizontalAlignment" Value="Center"/>
-            <Setter Property="TextAlignment" Value="Center"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-        </Style>
-
-        <Style x:Key="EtichettaCampo" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style x:Key="TestoNumeroSezione" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#374151"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushPrimarioTesto}"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="EtichettaCampo" TargetType="TextBlock" BasedOn="{StaticResource TemaEtichettaCampo}"/>
+
+        <Style x:Key="CampoTesto" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}"/>
+
+        <!-- Un campo dell'intestazione: etichetta sopra, valore sotto. -->
+        <Style x:Key="GruppoCampo" TargetType="StackPanel">
+            <Setter Property="Margin" Value="0,0,16,12"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+        </Style>
+
+        <Style x:Key="PulsanteAzione" TargetType="Button" BasedOn="{StaticResource TemaPulsante}">
             <Setter Property="Margin" Value="0,0,8,0"/>
         </Style>
 
-        <Style x:Key="CampoTesto" TargetType="TextBox">
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="BorderBrush" Value="#D1D5DB"/>
-            <Setter Property="Margin" Value="0,0,18,0"/>
-        </Style>
-
-        <Style x:Key="PulsanteAzione" TargetType="Button">
-            <Setter Property="Padding" Value="14,7"/>
-            <Setter Property="Margin" Value="0,0,10,0"/>
-            <Setter Property="Background" Value="#F0F0F0"/>
-            <Setter Property="BorderBrush" Value="#CCCCCC"/>
-            <Setter Property="Foreground" Value="#333333"/>
-            <Setter Property="Cursor" Value="Hand"/>
-        </Style>
-
-        <Style x:Key="PulsantePrimario" TargetType="Button" BasedOn="{StaticResource PulsanteAzione}">
-            <Setter Property="Background" Value="#E8F5E9"/>
-            <Setter Property="BorderBrush" Value="#A5D6A7"/>
-            <Setter Property="Foreground" Value="#1B5E20"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style x:Key="PulsantePiccolo" TargetType="Button" BasedOn="{StaticResource TemaPulsante}">
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="11,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
         </Style>
 
         <!-- Checkbox centrata: DataGridCheckBoxColumn richiederebbe due clic (il primo seleziona la
              cella, il secondo spunta). Con un template la spunta avviene al primo clic. -->
-        <Style x:Key="CheckBoxCella" TargetType="CheckBox">
+        <Style x:Key="CheckBoxCella" TargetType="CheckBox" BasedOn="{StaticResource TemaCasella}">
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
-        <!-- Pulsanti "-4"/"+4" sopra i campi ORA INIZIO/FINE: uno Style con nome (non implicito)
+        <!-- Pulsanti "-4"/"+4" accanto ai campi ORA INIZIO/FINE: uno Style con nome (non implicito)
              perché il Button ereditasse altrimenti il chrome ritagliante di MaterialDesignThemes,
              come già capitato a StatoTurnoDialog/CognomeDialog. -->
-        <Style x:Key="PulsanteDeltaOra" TargetType="Button">
-            <Setter Property="Width" Value="34"/>
-            <Setter Property="Height" Value="20"/>
+        <Style x:Key="PulsanteDeltaOra" TargetType="Button" BasedOn="{StaticResource TemaPulsanteTenue}">
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="Margin" Value="0,0,0,3"/>
-            <Setter Property="HorizontalAlignment" Value="Center"/>
-            <Setter Property="FontSize" Value="10"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Background" Value="#EEF2FF"/>
-            <Setter Property="Foreground" Value="#4338CA"/>
-            <Setter Property="BorderBrush" Value="#C7D2FE"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
         </Style>
 
         <!-- ============================================================
@@ -138,35 +125,45 @@
              template Excel condividono la stessa struttura e differiscono per il sottotitolo.
              ============================================================ -->
         <DataTemplate x:Key="TemplateRapportino" DataType="{x:Type local:RapportinoTurno}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,12,16,16">
-                <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,14,0,0">
+                <StackPanel Margin="0,0,0,20">
 
-                    <!-- ===== Intestazione: operatore, data, turno ===== -->
-                    <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" Padding="14,12" CornerRadius="4">
+                    <!-- ===== 1. Intestazione: operatore, data, turno ===== -->
+                    <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14" Padding="18,14,18,4">
                         <StackPanel>
-                            <TextBlock Text="RAPPORTINO TURNO" FontSize="20" FontWeight="Bold"
-                                       Foreground="#111827" Margin="0,0,0,12"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <Border Style="{StaticResource NumeroSezione}">
+                                    <TextBlock Text="1" Style="{StaticResource TestoNumeroSezione}"/>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="Dati del turno" Style="{StaticResource TemaTitoloCard}"/>
+                                    <TextBlock Text="{Binding TipoTreno, StringFormat='Rapportino turno {0}'}" Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
 
                             <WrapPanel>
-                                <TextBlock Text="NOME" Style="{StaticResource EtichettaCampo}"/>
-                                <TextBox Width="150" Style="{StaticResource CampoTesto}"
-                                         Text="{Binding Nome, UpdateSourceTrigger=PropertyChanged}"/>
+                                <StackPanel Style="{StaticResource GruppoCampo}">
+                                    <TextBlock Text="Nome" Style="{StaticResource EtichettaCampo}"/>
+                                    <TextBox Width="150" Style="{StaticResource CampoTesto}"
+                                             Text="{Binding Nome, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
 
-                                <TextBlock Text="COGNOME" Style="{StaticResource EtichettaCampo}"/>
-                                <TextBox Width="150" Style="{StaticResource CampoTesto}"
-                                         Text="{Binding Cognome, UpdateSourceTrigger=PropertyChanged}"/>
+                                <StackPanel Style="{StaticResource GruppoCampo}">
+                                    <TextBlock Text="Cognome" Style="{StaticResource EtichettaCampo}"/>
+                                    <TextBox Width="150" Style="{StaticResource CampoTesto}"
+                                             Text="{Binding Cognome, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
 
                                 <!-- Nome e cognome del profilo della barra laterale, in un clic: serve dopo un
                                      invio riuscito, quando il rapportino si svuota apposta (§6.1-quadragies-ter).
                                      Nascosto finché il profilo non è impostato. -->
-                                <Button Style="{StaticResource PulsanteAzione}" Margin="0,0,18,0" Padding="10,4"
-                                        VerticalAlignment="Center"
+                                <Button Style="{StaticResource TemaPulsanteTenue}" Margin="0,0,16,12" VerticalAlignment="Bottom"
                                         Command="{Binding DataContext.UsaProfiloCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         ToolTip="Scrive nome e cognome del tuo profilo (riquadro in basso a sinistra)">
                                     <Button.Content>
                                         <TextBlock>
-                                            <Run Text="Usa il mio profilo:"/>
-                                            <Run Text="{Binding DataContext.ProfiloAttuale.NomeCompleto, Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}" FontWeight="SemiBold"/>
+                                            <Run Text="Usa il mio profilo:" FontWeight="Normal"/>
+                                            <Run Text="{Binding DataContext.ProfiloAttuale.NomeCompleto, Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                         </TextBlock>
                                     </Button.Content>
                                     <Button.Visibility>
@@ -176,240 +173,304 @@
                                     </Button.Visibility>
                                 </Button>
 
-                                <TextBlock Text="DATA" Style="{StaticResource EtichettaCampo}"/>
-                                <DatePicker Width="130" Margin="0,0,18,0" VerticalContentAlignment="Center"
-                                            SelectedDate="{Binding Data, Mode=TwoWay}"/>
-
-                                <TextBlock Text="TURNO" Style="{StaticResource EtichettaCampo}"/>
-                                <ComboBox Width="140" Margin="0,0,18,0" VerticalContentAlignment="Center"
-                                          DisplayMemberPath="Nome"
-                                          ItemsSource="{Binding DataContext.Turni, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                          SelectedItem="{Binding TurnoSelezionato, Mode=TwoWay}"/>
-
-                                <TextBlock Text="ORA INIZIO/FINE" Style="{StaticResource EtichettaCampo}"/>
-                                <StackPanel Margin="0,0,6,0">
-                                    <Button Content="-4" Style="{StaticResource PulsanteDeltaOra}"
-                                            Command="{Binding SottraiQuattroOreInizioCommand}"
-                                            ToolTip="Sottrae 4 ore all'ora di inizio"/>
-                                    <TextBox Width="70" Style="{StaticResource CampoTesto}" Margin="0"
-                                             Text="{Binding OraInizio, UpdateSourceTrigger=PropertyChanged}"/>
+                                <StackPanel Style="{StaticResource GruppoCampo}">
+                                    <TextBlock Text="Data" Style="{StaticResource EtichettaCampo}"/>
+                                    <DatePicker Width="150" Style="{StaticResource TemaData}"
+                                                SelectedDate="{Binding Data, Mode=TwoWay}"/>
                                 </StackPanel>
-                                <TextBlock Text="-" Style="{StaticResource EtichettaCampo}"/>
-                                <StackPanel>
-                                    <Button Content="+4" Style="{StaticResource PulsanteDeltaOra}"
-                                            Command="{Binding AggiungiQuattroOreFineCommand}"
-                                            ToolTip="Aggiunge 4 ore all'ora di fine"/>
-                                    <TextBox Width="70" Style="{StaticResource CampoTesto}"
-                                             Text="{Binding OraFine, UpdateSourceTrigger=PropertyChanged}"/>
+
+                                <StackPanel Style="{StaticResource GruppoCampo}">
+                                    <TextBlock Text="Turno" Style="{StaticResource EtichettaCampo}"/>
+                                    <ComboBox Width="150" Style="{StaticResource TemaCombo}"
+                                              DisplayMemberPath="Nome"
+                                              ItemsSource="{Binding DataContext.Turni, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              SelectedItem="{Binding TurnoSelezionato, Mode=TwoWay}"/>
+                                </StackPanel>
+
+                                <StackPanel Style="{StaticResource GruppoCampo}">
+                                    <TextBlock Text="Ora inizio" Style="{StaticResource EtichettaCampo}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox Width="76" Style="{StaticResource CampoTesto}"
+                                                 Text="{Binding OraInizio, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <Button Content="-4" Style="{StaticResource PulsanteDeltaOra}"
+                                                Command="{Binding SottraiQuattroOreInizioCommand}"
+                                                ToolTip="Sottrae 4 ore all'ora di inizio"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Style="{StaticResource GruppoCampo}">
+                                    <TextBlock Text="Ora fine" Style="{StaticResource EtichettaCampo}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox Width="76" Style="{StaticResource CampoTesto}"
+                                                 Text="{Binding OraFine, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <Button Content="+4" Style="{StaticResource PulsanteDeltaOra}"
+                                                Command="{Binding AggiungiQuattroOreFineCommand}"
+                                                ToolTip="Aggiunge 4 ore all'ora di fine"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
 
-                    <!-- ===== Tabella 1: attività richieste da ingegneria ===== -->
-                    <Border Style="{StaticResource TitoloSezione}">
-                        <TextBlock Text="ATTIVITA' RICHIESTE DA INGEGNERIA HR STS" Style="{StaticResource TestoTitoloSezione}"/>
-                    </Border>
-                    <Border Background="#FFFDF5" BorderBrush="#B8B8B8" BorderThickness="1,0,1,1" Padding="10,6">
-                        <TextBlock Text="{Binding Sottotitolo}" FontStyle="Italic" FontWeight="SemiBold"
-                                   FontSize="12" Foreground="#4B5563" TextWrapping="Wrap" TextAlignment="Center"/>
-                    </Border>
+                    <!-- ===== 2. Attività richieste da ingegneria ===== -->
+                    <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,12">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PulsantePiccolo}" Margin="12,0,0,0" VerticalAlignment="Top"
+                                        Command="{Binding DataContext.AggiornaDaVerificheCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        ToolTip="Ricarica TRENO e LOCO dai file VERIFICHE. Le date/ore inserite a mano andranno perse.">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72C;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,7,0"/>
+                                        <TextBlock Text="Aggiorna da VERIFICHE"/>
+                                    </StackPanel>
+                                </Button>
+                                <Border Style="{StaticResource NumeroSezione}">
+                                    <TextBlock Text="2" Style="{StaticResource TestoNumeroSezione}"/>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="Attività richieste da Ingegneria HR STS" Style="{StaticResource TemaTitoloCard}"/>
+                                    <TextBlock Text="{Binding Sottotitolo}" Style="{StaticResource TemaTestoTenue}" FontStyle="Italic" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,6">
-                        <Button Content="Aggiorna da VERIFICHE" Style="{StaticResource PulsanteAzione}"
-                                Command="{Binding DataContext.AggiornaDaVerificheCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                ToolTip="Ricarica TRENO e LOCO dai file VERIFICHE. Le date/ore inserite a mano andranno perse."/>
-                        <!-- §6.1-quinquagies: i file VERIFICHE sono cambiati. Solo un avviso: aggiornare la tabella
-                             da soli cancellerebbe date e orari scritti a mano durante il turno. -->
-                        <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold" Foreground="#B45309"
-                                   Text="● Ci sono variazioni nei file VERIFICHE: premi il pulsante per riportarle qui."
-                                   Visibility="{Binding DataContext.VerificheNuoveDisponibili, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibileSeVero}}"/>
-                    </StackPanel>
+                            <!-- §6.1-quinquagies: i file VERIFICHE sono cambiati. Solo un avviso: aggiornare la tabella
+                                 da soli cancellerebbe date e orari scritti a mano durante il turno. -->
+                            <Border Background="{DynamicResource BrushAttenzioneTenue}" BorderBrush="{DynamicResource BrushAttenzioneBordo}" BorderThickness="1"
+                                    CornerRadius="8" Padding="12,8" Margin="0,0,0,10"
+                                    Visibility="{Binding DataContext.VerificheNuoveDisponibili, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibileSeVero}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource BrushPuntoAttenzione}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource BrushAttenzione}" TextWrapping="Wrap"
+                                               Text="Ci sono variazioni nei file VERIFICHE: premi «Aggiorna da VERIFICHE» per riportarle qui."/>
+                                </StackPanel>
+                            </Border>
 
-                    <DataGrid ItemsSource="{Binding Movimenti}" Style="{StaticResource GrigliaRapportino}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="N°" Binding="{Binding Numero}" Width="46" IsReadOnly="True">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="HorizontalAlignment" Value="Center"/>
-                                        <Setter Property="VerticalAlignment" Value="Center"/>
-                                        <Setter Property="Foreground" Value="#6B7280"/>
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="TRENO" Binding="{Binding Treno, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
-                            <DataGridTextColumn Header="LOCO" Binding="{Binding Loco, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
-                            <DataGridTextColumn Header="DATA INGRESSO" Binding="{Binding DataIngresso, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                            <DataGridTextColumn Header="ORA INGRESSO" Binding="{Binding OraIngresso, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                            <DataGridTextColumn Header="DATA USCITA" Binding="{Binding DataUscita, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                            <DataGridTextColumn Header="ORA USCITA" Binding="{Binding OraUscita, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-
-                    <!-- ===== Tabella 2: dettaglio interventi ===== -->
-                    <Border Style="{StaticResource TitoloSezione}">
-                        <TextBlock Text="DETTAGLIO INTERVENTI (CORRETIVA, PREVENTIVA, RICHIESTE INGEGNERIA)"
-                                   Style="{StaticResource TestoTitoloSezione}"/>
-                    </Border>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,6">
-                        <Button Content="+ Aggiungi riga" Style="{StaticResource PulsanteAzione}"
-                                Command="{Binding DataContext.AggiungiInterventoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                        <Button Content="- Rimuovi ultima" Style="{StaticResource PulsanteAzione}"
-                                Command="{Binding DataContext.RimuoviInterventoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                    </StackPanel>
-
-                    <DataGrid ItemsSource="{Binding Interventi}" Style="{StaticResource GrigliaRapportino}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="TRENO-LOCO" Binding="{Binding TrenoLoco, UpdateSourceTrigger=PropertyChanged}" Width="1.4*"/>
-                            <DataGridTextColumn Header="DESCRIZIONE" Binding="{Binding Descrizione, UpdateSourceTrigger=PropertyChanged}" Width="3*">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="TextWrapping" Value="Wrap"/>
-                                        <Setter Property="VerticalAlignment" Value="Center"/>
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                                <DataGridTextColumn.EditingElementStyle>
-                                    <Style TargetType="TextBox">
-                                        <Setter Property="TextWrapping" Value="Wrap"/>
-                                        <Setter Property="AcceptsReturn" Value="True"/>
-                                    </Style>
-                                </DataGridTextColumn.EditingElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="COMPILAZIONE ODL" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource CheckBoxCella}"
-                                                  IsChecked="{Binding CompilazioneOdl, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="CHIUSURA TICKET MAXIMO+ EMAIL" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource CheckBoxCella}"
-                                                  IsChecked="{Binding ChiusuraTicket, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="COMP.REPORT INTERVENTI" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource CheckBoxCella}"
-                                                  IsChecked="{Binding CompReport, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="EMAIL AD INGEGNERIA" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource CheckBoxCella}"
-                                                  IsChecked="{Binding EmailIngegneria, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="AGGIORNARE FILE VERIFICHE" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource CheckBoxCella}"
-                                                  IsChecked="{Binding AggiornareVerifiche, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
-
-                    <!-- ===== Tabella 3: interventi non svolti ===== -->
-                    <Border Style="{StaticResource TitoloSezione}">
-                        <TextBlock Text="INTERVENTI RICHIESTI DA INGEGNERIA NON SVOLTI SU TRENI IN CANTIERE"
-                                   Style="{StaticResource TestoTitoloSezione}"/>
+                            <DataGrid ItemsSource="{Binding Movimenti}" Style="{StaticResource GrigliaRapportino}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="N°" Binding="{Binding Numero}" Width="46" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="TRENO" Binding="{Binding Treno, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                                    <DataGridTextColumn Header="LOCO" Binding="{Binding Loco, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                                    <DataGridTextColumn Header="DATA INGRESSO" Binding="{Binding DataIngresso, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                    <DataGridTextColumn Header="ORA INGRESSO" Binding="{Binding OraIngresso, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                    <DataGridTextColumn Header="DATA USCITA" Binding="{Binding DataUscita, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                    <DataGridTextColumn Header="ORA USCITA" Binding="{Binding OraUscita, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
                     </Border>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,6">
-                        <Button Content="+ Aggiungi riga" Style="{StaticResource PulsanteAzione}"
-                                Command="{Binding DataContext.AggiungiInterventoNonSvoltoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                        <Button Content="- Rimuovi ultima" Style="{StaticResource PulsanteAzione}"
-                                Command="{Binding DataContext.RimuoviInterventoNonSvoltoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                    </StackPanel>
+                    <!-- ===== 3. Dettaglio interventi ===== -->
+                    <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,12">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,-8,0">
+                                    <Button Style="{StaticResource PulsantePiccolo}"
+                                            Command="{Binding DataContext.AggiungiInterventoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="11" Margin="0,0,7,0"/>
+                                            <TextBlock Text="Aggiungi riga"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource PulsantePiccolo}"
+                                            Command="{Binding DataContext.RimuoviInterventoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE738;" Style="{StaticResource TemaIcona}" FontSize="11" Margin="0,0,7,0"/>
+                                            <TextBlock Text="Rimuovi ultima"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                                <Border Style="{StaticResource NumeroSezione}">
+                                    <TextBlock Text="3" Style="{StaticResource TestoNumeroSezione}"/>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="Dettaglio interventi" Style="{StaticResource TemaTitoloCard}"/>
+                                    <TextBlock Text="Correttiva, preventiva e richieste di Ingegneria." Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
 
-                    <DataGrid ItemsSource="{Binding InterventiNonSvolti}" Style="{StaticResource GrigliaRapportino}"
-                              Margin="0,0,0,20">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="N°" Binding="{Binding Numero}" Width="46" IsReadOnly="True">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="HorizontalAlignment" Value="Center"/>
-                                        <Setter Property="VerticalAlignment" Value="Center"/>
-                                        <Setter Property="Foreground" Value="#6B7280"/>
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="TRENO-LOCO" Binding="{Binding TrenoLoco, UpdateSourceTrigger=PropertyChanged}" Width="1.3*"/>
-                            <DataGridTextColumn Header="MOTIVAZIONE" Binding="{Binding Motivazione, UpdateSourceTrigger=PropertyChanged}" Width="3*">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="TextWrapping" Value="Wrap"/>
-                                        <Setter Property="VerticalAlignment" Value="Center"/>
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="ORA RICHIESTA" Binding="{Binding OraRichiesta, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                            <DataGridTextColumn Header="REFERENTE TRENITALIA o HR" Binding="{Binding Referente, UpdateSourceTrigger=PropertyChanged}" Width="1.3*"/>
-                            <DataGridTemplateColumn Header="INVIATA EMAIL AD INGEGNERIA" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource CheckBoxCella}"
-                                                  IsChecked="{Binding InviataEmailIngegneria, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="PASSAGGIO DI CONSEGNA" Width="*">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Style="{StaticResource CheckBoxCella}"
-                                                  IsChecked="{Binding PassaggioConsegna, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                            <DataGrid ItemsSource="{Binding Interventi}" Style="{StaticResource GrigliaRapportino}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="TRENO-LOCO" Binding="{Binding TrenoLoco, UpdateSourceTrigger=PropertyChanged}" Width="1.4*"/>
+                                    <DataGridTextColumn Header="DESCRIZIONE" Binding="{Binding Descrizione, UpdateSourceTrigger=PropertyChanged}" Width="3*">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                        <DataGridTextColumn.EditingElementStyle>
+                                            <Style TargetType="TextBox">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                                <Setter Property="AcceptsReturn" Value="True"/>
+                                            </Style>
+                                        </DataGridTextColumn.EditingElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTemplateColumn Header="COMPILAZIONE ODL" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Style="{StaticResource CheckBoxCella}"
+                                                          IsChecked="{Binding CompilazioneOdl, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="CHIUSURA TICKET MAXIMO+ EMAIL" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Style="{StaticResource CheckBoxCella}"
+                                                          IsChecked="{Binding ChiusuraTicket, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="COMP.REPORT INTERVENTI" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Style="{StaticResource CheckBoxCella}"
+                                                          IsChecked="{Binding CompReport, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="EMAIL AD INGEGNERIA" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Style="{StaticResource CheckBoxCella}"
+                                                          IsChecked="{Binding EmailIngegneria, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="AGGIORNARE FILE VERIFICHE" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Style="{StaticResource CheckBoxCella}"
+                                                          IsChecked="{Binding AggiornareVerifiche, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ===== 4. Interventi non svolti ===== -->
+                    <Border Style="{StaticResource TemaCard}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,12">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,-8,0">
+                                    <Button Style="{StaticResource PulsantePiccolo}"
+                                            Command="{Binding DataContext.AggiungiInterventoNonSvoltoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="11" Margin="0,0,7,0"/>
+                                            <TextBlock Text="Aggiungi riga"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource PulsantePiccolo}"
+                                            Command="{Binding DataContext.RimuoviInterventoNonSvoltoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE738;" Style="{StaticResource TemaIcona}" FontSize="11" Margin="0,0,7,0"/>
+                                            <TextBlock Text="Rimuovi ultima"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                                <Border Style="{StaticResource NumeroSezione}">
+                                    <TextBlock Text="4" Style="{StaticResource TestoNumeroSezione}"/>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="Interventi richiesti da Ingegneria non svolti su treni in cantiere" Style="{StaticResource TemaTitoloCard}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Con motivazione, ora della richiesta e referente." Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DataGrid ItemsSource="{Binding InterventiNonSvolti}" Style="{StaticResource GrigliaRapportino}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="N°" Binding="{Binding Numero}" Width="46" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="TRENO-LOCO" Binding="{Binding TrenoLoco, UpdateSourceTrigger=PropertyChanged}" Width="1.3*"/>
+                                    <DataGridTextColumn Header="MOTIVAZIONE" Binding="{Binding Motivazione, UpdateSourceTrigger=PropertyChanged}" Width="3*">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="ORA RICHIESTA" Binding="{Binding OraRichiesta, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                    <DataGridTextColumn Header="REFERENTE TRENITALIA o HR" Binding="{Binding Referente, UpdateSourceTrigger=PropertyChanged}" Width="1.3*"/>
+                                    <DataGridTemplateColumn Header="INVIATA EMAIL AD INGEGNERIA" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Style="{StaticResource CheckBoxCella}"
+                                                          IsChecked="{Binding InviataEmailIngegneria, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="PASSAGGIO DI CONSEGNA" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Style="{StaticResource CheckBoxCella}"
+                                                          IsChecked="{Binding PassaggioConsegna, UpdateSourceTrigger=PropertyChanged}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
 
                 </StackPanel>
             </ScrollViewer>
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid>
+    <Grid Margin="28,24,28,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Barra comandi comune alle tre schede -->
-        <Border Grid.Row="0" Background="White" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="16,10">
-            <StackPanel Orientation="Horizontal">
-                <Button Content="Genera Mail" Style="{StaticResource PulsantePrimario}"
+        <!-- Intestazione di pagina e comandi comuni alle tre schede, nello stesso ordine di prima -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                <Button Style="{StaticResource TemaPulsantePrimario}" Margin="0,0,8,0"
                         Command="{Binding GeneraMailCommand}"
-                        ToolTip="Esporta il PDF del rapportino selezionato e apre la bozza Outlook con l'allegato."/>
-                <Button Content="Reset scheda" Style="{StaticResource PulsanteAzione}"
+                        ToolTip="Esporta il PDF del rapportino selezionato e apre la bozza Outlook con l'allegato.">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE715;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                        <TextBlock Text="Genera Mail"/>
+                    </StackPanel>
+                </Button>
+                <Button Content="Reset scheda" Style="{StaticResource TemaPulsantePericolo}"
                         Command="{Binding ResetCommand}"/>
-
-                <TextBlock Text="{Binding RapportinoSelezionato.TipoTreno, StringFormat='Scheda attiva: {0}'}"
-                           VerticalAlignment="Center" Margin="16,0,0,0"
-                           FontSize="12" Foreground="#6B7280"/>
             </StackPanel>
-        </Border>
+            <StackPanel>
+                <TextBlock Text="Passaggio consegne" Style="{StaticResource TemaTitoloPagina}"/>
+                <TextBlock Style="{StaticResource TemaSottotitoloPagina}">
+                    <Run Text="Rapportino di turno per flotta: «Genera Mail» lo esporta in PDF e apre la bozza Outlook."/>
+                    <Run Text="{Binding RapportinoSelezionato.TipoTreno, Mode=OneWay, StringFormat='Scheda attiva: {0}.'}" FontWeight="SemiBold"/>
+                </TextBlock>
+            </StackPanel>
+        </DockPanel>
 
-        <TabControl Grid.Row="1" Margin="10"
+        <TabControl Grid.Row="1" Style="{StaticResource TemaSchede}"
                     ItemsSource="{Binding Rapportini}"
                     SelectedItem="{Binding RapportinoSelezionato, Mode=TwoWay}"
                     ContentTemplate="{StaticResource TemplateRapportino}">
             <TabControl.ItemContainerStyle>
-                <Style TargetType="TabItem">
+                <Style TargetType="TabItem" BasedOn="{StaticResource TemaLinguetta}">
                     <Setter Property="Header" Value="{Binding TipoTreno}"/>
-                    <Setter Property="Padding" Value="18,8"/>
-                    <Setter Property="FontSize" Value="13"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
                 </Style>
             </TabControl.ItemContainerStyle>
         </TabControl>

@@ -68,6 +68,19 @@ namespace PersonalAutomationTool.Modules.Email
         public static IReadOnlyList<FlottaEmail> Tutte { get; } = [E404P, Etr700, Etr1000, Etr1000If, Etr1001Fh, Etr421, Etr521, Etr522];
 
         /// <summary>
+        /// La flotta a cui appartiene una cartella madre di LOG &amp; DUMP, dai prefissi di ciascuna flotta (gli stessi
+        /// con cui la Chiusura Ticket elenca le cartelle); null se nessuna flotta la riconosce. È la scheda Email di
+        /// Interventi a usarla (§6.1-septuagies-quater di PROJECT_MEMORY.md).
+        /// </summary>
+        public static FlottaEmail? DaCartella(string? nomeCartella)
+        {
+            if (string.IsNullOrWhiteSpace(nomeCartella)) return null;
+            return Tutte.FirstOrDefault(f =>
+                f.PrefissiCartella.Any(p => nomeCartella.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                && !f.PrefissiEsclusi.Any(p => nomeCartella.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        /// <summary>
         /// La flotta con questa chiave <paramref name="trainType"/> (anche la vecchia "ETR1000FH"), o null
         /// se non è una flotta della griglia.
         /// </summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -10,8 +11,17 @@ using PersonalAutomationTool.Core.Profilo;
 
 namespace PersonalAutomationTool.Modules.Cartelle
 {
+    /// <summary>
+    /// NUOVO INTERVENTO (ex CARTELLE): crea in LOG &amp; DUMP le cartelle LOG e DUMP con il nome standard. Dal
+    /// redesign (§6.1-septuagies-quater di PROJECT_MEMORY.md) l'anteprima a destra mostra l'albero di ciò che verrà
+    /// creato e i controlli; nomi e cartelle madri vengono da <see cref="PianoNuovoIntervento"/>, gli stessi che
+    /// usa "Crea cartelle".
+    /// </summary>
     public partial class CartelleView : UserControl, IDisposable
     {
+        /// <summary>Sotto questa larghezza di pagina l'anteprima va sotto il modulo invece che accanto.</summary>
+        private const double LarghezzaDueColonne = 1000;
+
         private readonly System.Windows.Threading.DispatcherTimer _debounceTimer;
 
         /// <summary>
@@ -23,8 +33,11 @@ namespace PersonalAutomationTool.Modules.Cartelle
         /// <summary>Per la vita della vista: "Utente" segue il profilo della barra laterale finché non lo si modifica a mano.</summary>
         private readonly IDisposable _sottoscrizioneProfilo;
 
-        /// <summary>Solo mentre la scheda è a video: LOG &amp; DUMP serve solo all'anteprima.</summary>
+        /// <summary>Solo mentre la scheda è a video: LOG &amp; DUMP serve solo all'anteprima (cartella madre "esistente").</summary>
         private IDisposable? _sottoscrizioneLogDump;
+
+        /// <summary>Numero dell'ultimo aggiornamento dell'anteprima chiesto: un calcolo superato da uno più recente si scarta.</summary>
+        private int _versioneAnteprima;
 
         public CartelleView()
         {
@@ -72,6 +85,24 @@ namespace PersonalAutomationTool.Modules.Cartelle
             _debounceTimer.Stop();
         }
 
+        // ------------------------------------------------------------------
+        // Disposizione: due colonne se c'è spazio, altrimenti anteprima sotto
+        // ------------------------------------------------------------------
+
+        private void Pagina_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            bool dueColonne = e.NewSize.Width >= LarghezzaDueColonne;
+            ColonnaSpazio.Width = new GridLength(dueColonne ? 16 : 0);
+            ColonnaAnteprima.Width = dueColonne ? new GridLength(390) : new GridLength(0);
+            RigaSpazio.Height = new GridLength(dueColonne ? 0 : 16);
+            Grid.SetRow(CardAnteprima, dueColonne ? 0 : 2);
+            Grid.SetColumn(CardAnteprima, dueColonne ? 2 : 0);
+        }
+
+        // ------------------------------------------------------------------
+        // Tipi treno (pillole)
+        // ------------------------------------------------------------------
+
         private async System.Threading.Tasks.Task InitializeDatabaseAsync()
         {
             try
@@ -93,24 +124,29 @@ namespace PersonalAutomationTool.Modules.Cartelle
             var tipi = await System.Threading.Tasks.Task.Run(() => FlotteCache.GetDistinctTipiOrderByName());
 
             // Richiamata anche a ogni FlotteAggiornate: se l'elenco è lo stesso non si tocca nulla (la
-            // ComboBox non perde la selezione e non riparte l'anteprima); se cambia, la selezione corrente
-            // viene ripristinata se il tipo esiste ancora.
-            if (CmbTipo.Items.Cast<object>().Select(o => o?.ToString()).SequenceEqual(tipi)) return;
+            // scelta resta e non riparte l'anteprima); se cambia, il tipo scelto resta se esiste ancora.
+            if (LstTipo.Items.Cast<object>().Select(o => o?.ToString()).SequenceEqual(tipi)) return;
 
-            string? selezionato = CmbTipo.SelectedItem?.ToString();
-            CmbTipo.Items.Clear();
+            string? selezionato = LstTipo.SelectedItem?.ToString();
+            LstTipo.Items.Clear();
             foreach (var tipo in tipi)
             {
-                CmbTipo.Items.Add(tipo);
+                LstTipo.Items.Add(tipo);
             }
 
-            if (selezionato != null && tipi.Contains(selezionato)) CmbTipo.SelectedItem = selezionato;
+            if (selezionato != null && tipi.Contains(selezionato)) LstTipo.SelectedItem = selezionato;
         }
 
-        private void CmbTipo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private string TipoScelto => LstTipo.SelectedItem?.ToString() ?? "";
+
+        private void LstTipo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             RestartDebounceTimer();
         }
+
+        // ------------------------------------------------------------------
+        // Campi
+        // ------------------------------------------------------------------
 
         private void TxtLoco1_TextChanged(object sender, TextChangedEventArgs e)
         {
@@ -143,11 +179,11 @@ namespace PersonalAutomationTool.Modules.Cartelle
         {
             if (ChkModificaSoftware.IsChecked == false)
             {
-                // Modifica manuale (sbloccata)
+                // Modifica manuale (sbloccata). Il fondo grigio della sola lettura lo decide lo stile
+                // CampoSoftware nello XAML, da IsReadOnly.
                 if (TxtSoftware != null)
                 {
                     TxtSoftware.IsReadOnly = false;
-                    TxtSoftware.Background = System.Windows.Media.Brushes.White;
                 }
             }
             else
@@ -156,30 +192,117 @@ namespace PersonalAutomationTool.Modules.Cartelle
                 if (TxtSoftware != null)
                 {
                     TxtSoftware.IsReadOnly = true;
-                    TxtSoftware.Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F8F9FA"));
                 }
                 UpdateSoftwareField(); // Ricalcola il valore dal DB
             }
         }
 
         /// <summary>
-        /// "Non creare LOG" e "Non creare DUMP" sono mutuamente esclusive: selezionarne una deve
-        /// deselezionare automaticamente l'altra, così non è mai possibile escludere entrambe (il
-        /// pulsante "Crea" finirebbe per non creare nulla).
+        /// "LOG" e "DUMP" non si possono spegnere entrambi: spegnerne uno con l'altro già spento riaccende
+        /// l'altro, così "Crea cartelle" crea sempre qualcosa. Era la regola di "Non creare LOG" e "Non creare DUMP".
         /// </summary>
-        private void ChkNoLog_Checked(object sender, RoutedEventArgs e)
+        private void ChkLog_Unchecked(object sender, RoutedEventArgs e)
         {
-            if (ChkNoDump != null && ChkNoDump.IsChecked == true) ChkNoDump.IsChecked = false;
+            if (ChkDump != null && ChkDump.IsChecked != true) ChkDump.IsChecked = true;
             UpdatePreviews();
         }
 
-        private void ChkNoDump_Checked(object sender, RoutedEventArgs e)
+        private void ChkDump_Unchecked(object sender, RoutedEventArgs e)
         {
-            if (ChkNoLog != null && ChkNoLog.IsChecked == true) ChkNoLog.IsChecked = false;
+            if (ChkLog != null && ChkLog.IsChecked != true) ChkLog.IsChecked = true;
             UpdatePreviews();
         }
 
-        private void ChkEsclusione_Unchecked(object sender, RoutedEventArgs e) => UpdatePreviews();
+        private void ChkGenere_Changed(object sender, RoutedEventArgs e) => UpdatePreviews();
+
+        /// <summary>Mostra o nasconde Ticket 2 e Loco 2. Nasconderli li svuota: un valore invisibile non deve creare cartelle.</summary>
+        private void BtnSecondaLoco_Click(object sender, RoutedEventArgs e) =>
+            MostraSecondaLoco(CampoTicket2.Visibility != Visibility.Visible);
+
+        private void MostraSecondaLoco(bool mostra)
+        {
+            var visibilita = mostra ? Visibility.Visible : Visibility.Collapsed;
+            CampoTicket2.Visibility = visibilita;
+            CampoLoco2.Visibility = visibilita;
+            IconaSecondaLoco.Text = mostra ? "" : "";
+            TestoSecondaLoco.Text = mostra ? "Rimuovi seconda locomotiva" : "Aggiungi seconda locomotiva (doppia motrice, secondo ticket)";
+
+            if (mostra)
+            {
+                TxtTicket2.Focus();
+            }
+            else
+            {
+                TxtTicket2.Text = string.Empty;
+                TxtLoco2.Text = string.Empty;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Anteprima
+        // ------------------------------------------------------------------
+
+        private DatiNuovoIntervento LeggiDati() => new(
+            Tipo: TipoScelto,
+            Ticket1: TxtTicket1.Text?.Trim() ?? "",
+            Loco1: TxtLoco1.Text?.Trim() ?? "",
+            Ticket2: TxtTicket2.Text?.Trim() ?? "",
+            Loco2: TxtLoco2.Text?.Trim() ?? "",
+            Software: TxtSoftware.Text?.Trim() ?? "",
+            Utente: TxtUtente.Text?.Trim() ?? "",
+            ScadenzaFrancia: TxtScadenzaFrancia.Text?.Trim() ?? "",
+            CreaLog: ChkLog.IsChecked == true,
+            CreaDump: ChkDump.IsChecked == true,
+            Data: DateTime.Now.ToString("ddMMyy"));
+
+        private async void UpdatePreviews()
+        {
+            if (AlberoAnteprima == null || TxtTicket1 == null) return; // Se l'interfaccia non è ancora inizializzata
+
+            int versione = ++_versioneAnteprima;
+            DatiNuovoIntervento dati = LeggiDati();
+
+            string treno1 = await GetTrenoFromDbAsync(dati.Tipo, dati.Loco1);
+            string treno2 = dati.Ticket2.Length == 0 ? "" : await GetTrenoFromDbAsync(dati.Tipo, PianoNuovoIntervento.Loco2Effettiva(dati));
+            if (versione != _versioneAnteprima) return; // superato da un aggiornamento più recente
+
+            // Nell'albero i campi vuoti diventano segnaposti (‹loco›): un nome con due spazi di fila non si vede.
+            var mostrati = dati with
+            {
+                Tipo = PianoNuovoIntervento.ConSegnaposto(dati.Tipo, "treno"),
+                Ticket1 = PianoNuovoIntervento.ConSegnaposto(dati.Ticket1, "ticket"),
+                Loco1 = PianoNuovoIntervento.ConSegnaposto(dati.Loco1, "loco"),
+                Software = PianoNuovoIntervento.ConSegnaposto(dati.Software, "software"),
+                Utente = PianoNuovoIntervento.ConSegnaposto(dati.Utente, "utente"),
+            };
+            var cartelleMostrate = PianoNuovoIntervento.Cartelle(mostrati, treno1, treno2);
+            var cartelleVere = PianoNuovoIntervento.Cartelle(dati, treno1, treno2);
+
+            string baseLogDump = AppConfig.LogAndDumpFolder;
+            var righe = new List<RigaAnteprima> { new("LOG & DUMP", 0, "") };
+            for (int i = 0; i < cartelleMostrate.Count; i++)
+            {
+                var madre = cartelleMostrate[i];
+                string nomeVero = i < cartelleVere.Count ? cartelleVere[i].Nome : "";
+                bool esistente = dati.Tipo.Length > 0 && dati.Loco1.Length > 0 && nomeVero.Length > 0 &&
+                                 EsisteCartella(baseLogDump, nomeVero);
+                righe.Add(new RigaAnteprima(madre.Nome, 1, "", esistente ? "esistente" : "nuova"));
+                righe.AddRange(madre.Sottocartelle.Select(s => new RigaAnteprima(s, 2, "")));
+                if (madre.FileScadenza is { } file) righe.Add(new RigaAnteprima(file, 2, ""));
+            }
+
+            bool softwareNonTrovato = ChkModificaSoftware.IsChecked == true && dati.Software is "Non trovato" or "Errore";
+            int sottocartelle = cartelleVere.Sum(c => c.Sottocartelle.Count);
+
+            AlberoAnteprima.ItemsSource = righe;
+            ControlliAnteprima.ItemsSource = PianoNuovoIntervento.Controlli(dati, treno1, softwareNonTrovato, sottocartelle);
+        }
+
+        private static bool EsisteCartella(string baseLogDump, string nome)
+        {
+            try { return Directory.Exists(Path.Combine(baseLogDump, nome)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        }
 
         private async System.Threading.Tasks.Task<string> GetTrenoFromDbAsync(string tipo, string loco)
         {
@@ -195,66 +318,22 @@ namespace PersonalAutomationTool.Modules.Cartelle
             });
         }
 
-        private void UpdatePreviews()
-        {
-            if (TxtPreviewLog1 == null || TxtTicket1 == null) return; // Se l'interfaccia non è ancora inizializzata
-
-            bool noLog = ChkNoLog?.IsChecked == true;
-            bool noDump = ChkNoDump?.IsChecked == true;
-
-            string ticket1 = TxtTicket1.Text?.Trim() ?? "";
-            string ticket2 = TxtTicket2?.Text?.Trim() ?? "";
-            string tipo = CmbTipo?.SelectedItem?.ToString() ?? "";
-            string loco1 = TxtLoco1?.Text?.Trim() ?? "";
-            string loco2 = TxtLoco2?.Text?.Trim() ?? "";
-            string software = TxtSoftware?.Text?.Trim() ?? "";
-            string data = DateTime.Now.ToString("ddMMyy");
-            string utente = TxtUtente?.Text?.Trim() ?? "";
-
-            if (!string.IsNullOrWhiteSpace(ticket1))
-            {
-                TxtPreviewLog1.Text = noLog ? string.Empty : $"SR{ticket1} LOG {tipo} {loco1} {software} {data} {utente}".Trim();
-                TxtPreviewDump1.Text = noDump ? string.Empty : $"SR{ticket1} DUMP {tipo} {loco1} {software} {data} {utente}".Trim();
-            }
-            else
-            {
-                TxtPreviewLog1.Text = string.Empty;
-                if (TxtPreviewDump1 != null) TxtPreviewDump1.Text = string.Empty;
-            }
-
-            if (!string.IsNullOrWhiteSpace(ticket2) && TxtPreviewLog2 != null && TxtPreviewDump2 != null)
-            {
-                string l2 = string.IsNullOrWhiteSpace(loco2) ? loco1 : loco2;
-
-                TxtPreviewLog2.Text = noLog ? string.Empty : $"SR{ticket2} LOG {tipo} {l2} {software} {data} {utente}".Trim();
-                TxtPreviewDump2.Text = noDump ? string.Empty : $"SR{ticket2} DUMP {tipo} {l2} {software} {data} {utente}".Trim();
-                if (SectionPreviewLog2 != null) SectionPreviewLog2.Visibility = Visibility.Visible;
-                if (SectionPreviewDump2 != null) SectionPreviewDump2.Visibility = Visibility.Visible;
-            }
-            else if (TxtPreviewLog2 != null && TxtPreviewDump2 != null)
-            {
-                TxtPreviewLog2.Text = string.Empty;
-                TxtPreviewDump2.Text = string.Empty;
-                if (SectionPreviewLog2 != null) SectionPreviewLog2.Visibility = Visibility.Collapsed;
-                if (SectionPreviewDump2 != null) SectionPreviewDump2.Visibility = Visibility.Collapsed;
-            }
-
-            // Riscontro visivo immediato: la colonna esclusa si attenua, oltre a restare svuotata.
-            if (PanelPreviewLogColumn != null) PanelPreviewLogColumn.Opacity = noLog ? 0.4 : 1.0;
-            if (PanelPreviewDumpColumn != null) PanelPreviewDumpColumn.Opacity = noDump ? 0.4 : 1.0;
-        }
+        // ------------------------------------------------------------------
+        // Azioni
+        // ------------------------------------------------------------------
 
         private void BtnPulisci_Click(object sender, RoutedEventArgs e)
         {
             // "Utente" torna al valore standard, il cognome del profilo, non al campo vuoto.
             TxtUtente.Text = ProfiloUtenteCorrente.Predefinito.Profilo.Utente;
             TxtTicket1.Text = string.Empty;
-            TxtTicket2.Text = string.Empty;
             TxtLoco1.Text = string.Empty;
-            TxtLoco2.Text = string.Empty;
+            MostraSecondaLoco(false);
             TxtScadenzaFrancia.Text = string.Empty;
             ChkModificaSoftware.IsChecked = true;
-            if (CmbTipo != null) CmbTipo.SelectedIndex = -1;
+            ChkLog.IsChecked = true;
+            ChkDump.IsChecked = true;
+            LstTipo.SelectedIndex = -1;
         }
 
         private async void UpdateSoftwareField()
@@ -265,13 +344,13 @@ namespace PersonalAutomationTool.Modules.Cartelle
                 return;
             }
 
-            if (CmbTipo == null || CmbTipo.SelectedItem == null || TxtLoco1 == null || string.IsNullOrWhiteSpace(TxtLoco1.Text) || TxtSoftware == null)
+            if (LstTipo.SelectedItem == null || TxtLoco1 == null || string.IsNullOrWhiteSpace(TxtLoco1.Text) || TxtSoftware == null)
             {
                 if (TxtSoftware != null) TxtSoftware.Text = string.Empty;
                 return;
             }
 
-            string selectedTipo = CmbTipo.SelectedItem.ToString() ?? "";
+            string selectedTipo = TipoScelto;
             string loco1 = TxtLoco1.Text.Trim();
 
             try
@@ -290,78 +369,43 @@ namespace PersonalAutomationTool.Modules.Cartelle
 
         private async void BtnCrea_Click(object sender, RoutedEventArgs e)
         {
-            string ticket1 = TxtTicket1.Text.Trim();
-            string ticket2 = TxtTicket2.Text.Trim();
-            string tipo = CmbTipo.SelectedItem?.ToString() ?? "";
-            string loco1 = TxtLoco1.Text.Trim();
-            string loco2 = TxtLoco2.Text.Trim();
-            string software = TxtSoftware.Text.Trim();
-            string data = DateTime.Now.ToString("ddMMyy");
-            string utente = TxtUtente.Text.Trim();
-            string scadenzaFrancia = TxtScadenzaFrancia.Text.Trim();
+            DatiNuovoIntervento dati = LeggiDati();
 
-            if (string.IsNullOrWhiteSpace(ticket1))
+            if (string.IsNullOrWhiteSpace(dati.Ticket1))
             {
                 MessageBox.Show("Inserisci almeno il Ticket 1 per creare le cartelle.", "Avviso", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            // Le due checkbox sono mutuamente esclusive (ChkNoLog_Checked/ChkNoDump_Checked): non
-            // possono risultare entrambe vere, quindi non c'è il caso "non si crea nulla".
-            bool creaLog = ChkNoLog?.IsChecked != true;
-            bool creaDump = ChkNoDump?.IsChecked != true;
-
             try
             {
                 string baseLogDump = PersonalAutomationTool.Core.AppConfig.LogAndDumpFolder;
 
-                // Crea cartella madre e sottocartelle per Ticket 1 / Loco 1
-                string treno1 = await GetTrenoFromDbAsync(tipo, loco1);
-                string parentName1 = !string.IsNullOrWhiteSpace(treno1) ? $"{tipo} {treno1}".Trim() : $"{tipo} {loco1}".Trim();
-
-                string l2 = string.IsNullOrWhiteSpace(loco2) ? loco1 : loco2;
-                string treno2 = string.IsNullOrWhiteSpace(ticket2) ? "" : await GetTrenoFromDbAsync(tipo, l2);
-                string parentName2 = !string.IsNullOrWhiteSpace(treno2) ? $"{tipo} {treno2}".Trim() : $"{tipo} {l2}".Trim();
+                // Le stesse cartelle dell'anteprima: PianoNuovoIntervento decide nomi e cartelle madri per entrambe.
+                string treno1 = await GetTrenoFromDbAsync(dati.Tipo, dati.Loco1);
+                string treno2 = string.IsNullOrWhiteSpace(dati.Ticket2) ? "" : await GetTrenoFromDbAsync(dati.Tipo, PianoNuovoIntervento.Loco2Effettiva(dati));
+                var cartelle = PianoNuovoIntervento.Cartelle(dati, treno1, treno2);
 
                 await System.Threading.Tasks.Task.Run(() =>
                 {
-                    string parentFolder1 = Path.Combine(baseLogDump, parentName1);
-                    Directory.CreateDirectory(parentFolder1);
-
-                    string folderLog1 = Path.Combine(parentFolder1, $"SR{ticket1} LOG {tipo} {loco1} {software} {data} {utente}".Trim());
-                    string folderDump1 = Path.Combine(parentFolder1, $"SR{ticket1} DUMP {tipo} {loco1} {software} {data} {utente}".Trim());
-                    if (creaLog) Directory.CreateDirectory(folderLog1);
-                    if (creaDump) Directory.CreateDirectory(folderDump1);
-
-                    if (!string.IsNullOrWhiteSpace(scadenzaFrancia))
+                    foreach (var madre in cartelle)
                     {
-                        string txtFile1 = Path.Combine(parentFolder1, $"{scadenzaFrancia}.txt");
-                        if (!File.Exists(txtFile1)) File.WriteAllText(txtFile1, "");
-                    }
+                        string cartellaMadre = Path.Combine(baseLogDump, madre.Nome);
+                        Directory.CreateDirectory(cartellaMadre);
 
-                    // Se esiste Ticket 2, crea cartelle anche per quello usando Loco 2 (o Loco 1 se Loco 2 è vuoto)
-                    if (!string.IsNullOrWhiteSpace(ticket2))
-                    {
-                        string parentFolder2 = Path.Combine(baseLogDump, parentName2);
-                        Directory.CreateDirectory(parentFolder2);
+                        foreach (string sotto in madre.Sottocartelle)
+                            Directory.CreateDirectory(Path.Combine(cartellaMadre, sotto));
 
-                        string folderLog2 = Path.Combine(parentFolder2, $"SR{ticket2} LOG {tipo} {l2} {software} {data} {utente}".Trim());
-                        string folderDump2 = Path.Combine(parentFolder2, $"SR{ticket2} DUMP {tipo} {l2} {software} {data} {utente}".Trim());
-                        if (creaLog) Directory.CreateDirectory(folderLog2);
-                        if (creaDump) Directory.CreateDirectory(folderDump2);
-
-                        if (!string.IsNullOrWhiteSpace(scadenzaFrancia))
+                        if (madre.FileScadenza is { } file)
                         {
-                            string txtFile2 = Path.Combine(parentFolder2, $"{scadenzaFrancia}.txt");
-                            if (!File.Exists(txtFile2)) File.WriteAllText(txtFile2, "");
+                            string txt = Path.Combine(cartellaMadre, file);
+                            if (!File.Exists(txt)) File.WriteAllText(txt, "");
                         }
                     }
                 });
 
-                // MessageBox.Show("Cartelle create con successo in LOG & DUMP!", "Successo", MessageBoxButton.OK, MessageBoxImage.Information);
-                RegistroAttivita.Predefinito.Registra(TipoAttivita.Cartelle, "Cartelle create", parentName1);
-                if (!string.IsNullOrWhiteSpace(ticket2) && !string.Equals(parentName2, parentName1, StringComparison.OrdinalIgnoreCase))
-                    RegistroAttivita.Predefinito.Registra(TipoAttivita.Cartelle, "Cartelle create", parentName2);
+                foreach (var madre in cartelle)
+                    RegistroAttivita.Predefinito.Registra(TipoAttivita.Cartelle, "Cartelle create", madre.Nome);
             }
             catch (Exception ex)
             {
@@ -369,12 +413,24 @@ namespace PersonalAutomationTool.Modules.Cartelle
             }
             finally
             {
-                // Le esclusioni valgono solo per la singola creazione: si azzerano sempre, andata a
-                // buon fine o no, così la prossima pressione di "Crea" riparte dal comportamento
-                // standard (entrambe le cartelle) invece di ripetere un'esclusione dimenticata.
-                if (ChkNoLog != null) ChkNoLog.IsChecked = false;
-                if (ChkNoDump != null) ChkNoDump.IsChecked = false;
+                // Le esclusioni valgono solo per la singola creazione: tornano accese entrambe, andata a buon
+                // fine o no, così la prossima creazione riparte dal comportamento standard (LOG e DUMP) invece di
+                // ripetere un'esclusione dimenticata.
+                ChkLog.IsChecked = true;
+                ChkDump.IsChecked = true;
+                UpdatePreviews();
             }
         }
+    }
+
+    /// <summary>Una riga dell'albero dell'anteprima di NUOVO INTERVENTO.</summary>
+    /// <param name="Livello">0 = LOG &amp; DUMP, 1 = cartella madre, 2 = sottocartella o file.</param>
+    /// <param name="Icona">Glifo di Segoe Fluent Icons.</param>
+    /// <param name="Stato">"nuova" o "esistente" per una cartella madre; altrimenti nessuno.</param>
+    public sealed record RigaAnteprima(string Testo, int Livello, string Icona, string? Stato = null)
+    {
+        public Thickness Rientro => new(Livello * 20, 0, 0, 0);
+        public bool HaStato => Stato is not null;
+        public bool Nuova => Stato == "nuova";
     }
 }

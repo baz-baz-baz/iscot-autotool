@@ -4,77 +4,56 @@
         Title="Anteprima Chiusura Ticket" Height="750" Width="1050"
         WindowStartupLocation="CenterOwner"
         WindowState="Maximized"
-        Background="#F8FAFC"
+        Background="{DynamicResource BrushSfondo}"
+        FontFamily="{StaticResource CarattereTesto}"
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType"
         RenderOptions.BitmapScalingMode="HighQuality"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True">
-    
+    <!-- Chiusura Ticket con il tema del redesign (core/Stili/Tema.xaml): intestazione e locomotive in card, campi
+         TemaCampo, macro in una card a destra. Nomi, Tag delle caselle (li usano i gestori "Inserisci") e gestori
+         invariati. Tolta la riduzione al 90% di tutta la finestra: le misure del tema sono già quelle giuste. -->
+
     <Window.Resources>
-        <Style x:Key="ModernLabelStyle" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="16"/>
-            <Setter Property="Foreground" Value="#1E293B"/>
-            <Setter Property="Margin" Value="0,0,0,10"/>
+        <Style x:Key="EtichettaTicket" TargetType="TextBlock" BasedOn="{StaticResource TemaEtichettaCampo}">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
         </Style>
 
-        <Style x:Key="ModernTextBoxStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="15,10"/>
-            <Setter Property="FontSize" Value="16"/>
-            <Setter Property="Foreground" Value="#475569"/>
-            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <!-- TemaCampo con il testo d'esempio (Tag) mostrato finché la casella è vuota. Il Tag identifica anche la
+             casella per i pulsanti "Inserisci": non cambiarlo. -->
+        <Style x:Key="CampoTicket" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="10,8"/>
             <Setter Property="VerticalContentAlignment" Value="Top"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
-                        <Border Background="{TemplateBinding Background}" 
-                                BorderBrush="{TemplateBinding BorderBrush}" 
-                                BorderThickness="{TemplateBinding BorderThickness}" 
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <Grid>
-                                <!-- WPF internal offset is roughly 2px horizontal for PART_ContentHost -->
-                                <TextBlock x:Name="PlaceholderText"
-                                           Text="{TemplateBinding Tag}"
-                                           Foreground="#94A3B8"
-                                           FontSize="{TemplateBinding FontSize}"
-                                           Margin="3,1,0,0"
-                                           IsHitTestVisible="False"
-                                           Visibility="Hidden"/>
-                                <ScrollViewer x:Name="PART_ContentHost" Margin="0"/>
+                        <Border x:Name="Bordo" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" SnapsToDevicePixels="True">
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <TextBlock x:Name="Segnaposto" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                           Foreground="{DynamicResource BrushPuntoSpento}" Margin="2,0,0,0"
+                                           IsHitTestVisible="False" Visibility="Hidden"/>
+                                <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Text" Value="">
-                                <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Segnaposto" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter Property="BorderBrush" Value="#3B82F6"/>
-                                <Setter Property="Background" Value="White"/>
+                                <Setter TargetName="Bordo" Property="BorderBrush" Value="{DynamicResource BrushPrimario}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <Style x:Key="PlaceholderStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#94A3B8"/>
-            <Setter Property="FontSize" Value="16"/>
-            <Setter Property="Margin" Value="16,11,0,0"/>
-            <Setter Property="IsHitTestVisible" Value="False"/>
-            <Setter Property="Visibility" Value="Hidden"/>
-        </Style>
     </Window.Resources>
 
-    <Grid Margin="30,30,30,15">
-        <Grid.LayoutTransform>
-            <ScaleTransform ScaleX="0.9" ScaleY="0.9" />
-        </Grid.LayoutTransform>
+    <Grid Margin="24,20,24,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/> <!-- Intestazione: flotta, cartella, prefisso ND -->
             <RowDefinition Height="*"/>
@@ -87,89 +66,70 @@
         <!-- Intestazione (Sprint 58, PROJECT_MEMORY.md §6.1-septuagies-bis): la finestra si apre direttamente dalla
              griglia delle flotte, quindi cartella e prefisso ND, che prima si sceglievano nella sotto-vista del treno,
              si scelgono qui. Nascosta solo per un tipo di treno che non è una flotta di EMAIL. -->
-        <StackPanel x:Name="PnlIntestazione" Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,25" Visibility="Collapsed">
-            <TextBlock x:Name="TxtFlotta" FontSize="22" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center"/>
-            <TextBlock Text="Cartella selezionata:" FontSize="14" Foreground="#7F8C8D" FontWeight="SemiBold" VerticalAlignment="Center" Margin="40,0,10,0"/>
-            <ComboBox x:Name="CmbCartella" Width="380" Height="35" FontSize="14" VerticalContentAlignment="Center" Padding="10,0"
-                      SelectionChanged="CmbCartella_SelectionChanged"/>
-            <Border x:Name="PnlPrefissoNd" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="15" Padding="10,5" Background="White"
-                    Margin="40,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Prefisso ND" FontSize="14" Foreground="#2C3E50" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="TxtPrefissoNd" Text="OFF" FontSize="14" Foreground="#7F8C8D" Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                    <CheckBox x:Name="ChkPrefissoNd" Checked="ChkPrefissoNd_Checked" Unchecked="ChkPrefissoNd_Unchecked" Cursor="Hand">
-                        <CheckBox.Template>
-                            <ControlTemplate TargetType="CheckBox">
-                                <Border x:Name="Border" Width="40" Height="22" CornerRadius="11" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1">
-                                    <Ellipse x:Name="Knob" Width="18" Height="18" Fill="White" Stroke="#CBD5E1" StrokeThickness="1" HorizontalAlignment="Left" Margin="1"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter TargetName="Border" Property="Background" Value="#3B82F6"/>
-                                        <Setter TargetName="Border" Property="BorderBrush" Value="#3B82F6"/>
-                                        <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-                                        <Setter TargetName="Knob" Property="Stroke" Value="#3B82F6"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </CheckBox.Template>
-                    </CheckBox>
+        <Border x:Name="PnlIntestazione" Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource TemaCard}" Padding="18,12"
+                Margin="0,0,0,16" Visibility="Collapsed">
+            <WrapPanel Orientation="Horizontal">
+                <TextBlock x:Name="TxtFlotta" Style="{StaticResource TemaTitoloPagina}" FontSize="20"
+                           VerticalAlignment="Center" Margin="0,4,36,4"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,36,4">
+                    <TextBlock Text="Cartella selezionata" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto2}"
+                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="CmbCartella" Width="380" Style="{StaticResource TemaCombo}"
+                              SelectionChanged="CmbCartella_SelectionChanged"/>
                 </StackPanel>
-            </Border>
-        </StackPanel>
+                <Border x:Name="PnlPrefissoNd" VerticalAlignment="Center" Margin="0,4,0,4" Visibility="Collapsed"
+                        ToolTip="Aggiunge «ND» davanti all'oggetto dell'email">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Prefisso ND" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto2}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <CheckBox x:Name="ChkPrefissoNd" Style="{StaticResource TemaInterruttore}"
+                                  Checked="ChkPrefissoNd_Checked" Unchecked="ChkPrefissoNd_Unchecked"/>
+                        <TextBlock x:Name="TxtPrefissoNd" Text="OFF" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto3}"
+                                   VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
+                </Border>
+            </WrapPanel>
+        </Border>
 
-        <!-- Left Side: Blue Box + Add Button -->
-        <Grid Grid.Row="1" Grid.Column="0" Margin="0,0,30,0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Padding="0,0,15,0">
-                <!-- Outer ItemsControl for Groups -->
-                <ItemsControl ItemsSource="{Binding LocoGroups}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="0,0,0,30">
+        <!-- Sinistra: una card per locomotiva, con i suoi avvisi in orizzontale e il "+" per aggiungerne. -->
+        <ScrollViewer Grid.Row="1" Grid.Column="0" Margin="0,0,16,0" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
+            <ItemsControl ItemsSource="{Binding LocoGroups}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource TemaCard}" Margin="0,0,0,16" Padding="18,14,18,4">
+                            <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/> <!-- Group Title -->
-                                    <RowDefinition Height="Auto"/> <!-- ScrollViewer holding inputs + Add Button -->
+                                    <RowDefinition Height="Auto"/> <!-- Titolo del gruppo -->
+                                    <RowDefinition Height="Auto"/> <!-- Avvisi + pulsante "+" -->
                                 </Grid.RowDefinitions>
-                                
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                    <TextBlock Text="{Binding GroupLocoName, StringFormat='Locomotiva: {0}'}" FontSize="18" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center"/>
-                                    <Button Content="Copia dalla 1ª Locomotiva" Click="BtnCopyFromFirst_Click" 
-                                            Margin="15,0,0,0" Padding="12,4" Cursor="Hand" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="Copia tutti gli avvisi della prima locomotiva">
+
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                    <TextBlock Text="{Binding GroupLocoName, StringFormat='Locomotiva {0}'}" Style="{StaticResource TemaTitoloCard}"
+                                               FontSize="16" VerticalAlignment="Center"/>
+                                    <Button Click="BtnCopyFromFirst_Click" Margin="14,0,0,0" VerticalAlignment="Center"
+                                            ToolTip="Copia tutti gli avvisi della prima locomotiva">
                                         <Button.Style>
-                                            <Style TargetType="Button">
-                                                <Setter Property="Background" Value="#E2E8F0"/>
-                                                <Setter Property="Foreground" Value="#475569"/>
-                                                <Setter Property="BorderThickness" Value="0"/>
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="Button">
-                                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                            </Border>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
+                                            <Style TargetType="Button" BasedOn="{StaticResource TemaPulsante}">
+                                                <Setter Property="MinHeight" Value="28"/>
+                                                <Setter Property="Padding" Value="10,0"/>
+                                                <Setter Property="FontSize" Value="12"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsCopyFromFirstVisible}" Value="False">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                     </DataTrigger>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter Property="Background" Value="#CBD5E1"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsPressed" Value="True">
-                                                        <Setter Property="Background" Value="#94A3B8"/>
-                                                        <Setter Property="Foreground" Value="White"/>
-                                                    </Trigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </Button.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE8C8;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Copia dalla 1ª locomotiva"/>
+                                        </StackPanel>
                                     </Button>
                                 </StackPanel>
-                                
-                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly" PreviewMouseWheel="InnerScrollViewer_PreviewMouseWheel" Padding="0,0,0,15">
+
+                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly"
+                                              PreviewMouseWheel="InnerScrollViewer_PreviewMouseWheel" Padding="0,0,0,12">
                                     <StackPanel Orientation="Horizontal">
-                                        <!-- Inner ItemsControl for the Blue Boxes -->
                                         <ItemsControl ItemsSource="{Binding Inputs}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
@@ -178,211 +138,175 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <!-- Blue Border Box -> Now Red/Green Box -->
-                                                    <Border Width="650" Margin="0,0,20,0" BorderThickness="2" CornerRadius="12" Padding="25">
+                                                    <!-- Riquadro di un avviso: blu quando dentro c'è il cursore, cioè dove
+                                                         i pulsanti "Inserisci" scriveranno. -->
+                                                    <Border Width="600" Margin="0,0,14,0" BorderThickness="2" CornerRadius="10" Padding="18,14">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
-                                                                <Setter Property="Background" Value="#FEF2F2"/>
-                                                                <Setter Property="BorderBrush" Value="#EF4444"/>
+                                                                <Setter Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource BrushBordo}"/>
                                                                 <Style.Triggers>
                                                                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                                                        <Setter Property="Background" Value="#F0FDF4"/>
-                                                                        <Setter Property="BorderBrush" Value="#22C55E"/>
+                                                                        <Setter Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource BrushPrimario}"/>
                                                                     </Trigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
                                                         <Grid>
                                                             <Grid.RowDefinitions>
-                                                                <RowDefinition Height="Auto"/> <!-- Top Labels -->
-                                                                <RowDefinition Height="Auto"/> <!-- Top TextBoxes -->
-                                                                <RowDefinition Height="20"/>   <!-- Spacing -->
-                                                                <RowDefinition Height="Auto"/> <!-- Bottom Labels -->
-                                                                <RowDefinition Height="Auto"/> <!-- Bottom TextBoxes -->
+                                                                <RowDefinition Height="Auto"/> <!-- Etichette in alto -->
+                                                                <RowDefinition Height="Auto"/> <!-- Caselle in alto -->
+                                                                <RowDefinition Height="14"/>   <!-- Spazio -->
+                                                                <RowDefinition Height="Auto"/> <!-- Etichette in basso -->
+                                                                <RowDefinition Height="Auto"/> <!-- Caselle in basso -->
                                                             </Grid.RowDefinitions>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*"/>
-                                                                <ColumnDefinition Width="20"/>
+                                                                <ColumnDefinition Width="16"/>
                                                                 <ColumnDefinition Width="*"/>
                                                             </Grid.ColumnDefinitions>
 
-                                                            <!-- Row 0: Top Labels -->
-                                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Avviso #1" Style="{StaticResource ModernLabelStyle}"/>
-                                                            <TextBlock Grid.Row="0" Grid.Column="2" Text="Data e Ora" Style="{StaticResource ModernLabelStyle}"/>
+                                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Avviso" Style="{StaticResource EtichettaTicket}"/>
+                                                            <TextBlock Grid.Row="0" Grid.Column="2" Text="Data e ora" Style="{StaticResource EtichettaTicket}"/>
 
-                                                            <!-- Remove Button -->
-                                                            <Button Grid.Row="0" Grid.Column="2" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-15,-15,0"
-                                                                    Click="BtnRemoveSection_Click" Width="30" Height="30" Cursor="Hand" Foreground="#EF4444" FontSize="18" FontWeight="Bold" Content="✕" ToolTip="Rimuovi questo avviso">
+                                                            <!-- Rimuove questo avviso -->
+                                                            <Button Grid.Row="0" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-8,-10,0"
+                                                                    Click="BtnRemoveSection_Click" ToolTip="Rimuovi questo avviso">
                                                                 <Button.Style>
-                                                                    <Style TargetType="Button">
-                                                                        <Setter Property="Background" Value="Transparent"/>
-                                                                        <Setter Property="Template">
-                                                                            <Setter.Value>
-                                                                                <ControlTemplate TargetType="Button">
-                                                                                    <Border Background="{TemplateBinding Background}" CornerRadius="15">
-                                                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
-                                                                                    </Border>
-                                                                                </ControlTemplate>
-                                                                            </Setter.Value>
-                                                                        </Setter>
-                                                                        <Style.Triggers>
-                                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                                <Setter Property="Background" Value="#FEE2E2"/>
-                                                                            </Trigger>
-                                                                        </Style.Triggers>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource TemaPulsanteFantasma}">
+                                                                        <Setter Property="MinHeight" Value="26"/>
+                                                                        <Setter Property="Padding" Value="7,0"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
                                                                     </Style>
                                                                 </Button.Style>
+                                                                <TextBlock Text="&#xE711;" Style="{StaticResource TemaIcona}" FontSize="11"/>
                                                             </Button>
 
-                                                            <!-- Row 1: Top TextBoxes -->
-                                                            <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding Avviso, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Tag="Inserisci avviso..."/>
-                                                            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding DataOra, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Tag="yyyy-mm-dd hh:mm"/>
+                                                            <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding Avviso, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                     Style="{StaticResource CampoTicket}" Tag="Inserisci avviso..."/>
+                                                            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding DataOra, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                     Style="{StaticResource CampoTicket}" Tag="yyyy-mm-dd hh:mm"/>
 
-                                                            <!-- Row 3: Bottom Labels -->
-                                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Avaria Segnalata" Style="{StaticResource ModernLabelStyle}"/>
-                                                            <TextBlock Grid.Row="3" Grid.Column="2" Text="Descrizione Intervento" Style="{StaticResource ModernLabelStyle}"/>
+                                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Avaria segnalata" Style="{StaticResource EtichettaTicket}"/>
+                                                            <TextBlock Grid.Row="3" Grid.Column="2" Text="Descrizione intervento" Style="{StaticResource EtichettaTicket}"/>
 
-                                                            <!-- Row 4: Bottom TextBoxes (Stretch) -->
-                                                            <TextBox Grid.Row="4" Grid.Column="0" Text="{Binding Avaria, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch" Height="150" Tag="Descrizione avaria..."/>
-                                                            <TextBox Grid.Row="4" Grid.Column="2" Text="{Binding Intervento, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch" Height="150" Tag="Dettagli intervento..."/>
+                                                            <TextBox Grid.Row="4" Grid.Column="0" Text="{Binding Avaria, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                     Style="{StaticResource CampoTicket}" AcceptsReturn="True" TextWrapping="Wrap"
+                                                                     VerticalScrollBarVisibility="Auto" Height="150" Tag="Descrizione avaria..."/>
+                                                            <TextBox Grid.Row="4" Grid.Column="2" Text="{Binding Intervento, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                     Style="{StaticResource CampoTicket}" AcceptsReturn="True" TextWrapping="Wrap"
+                                                                     VerticalScrollBarVisibility="Auto" Height="150" Tag="Dettagli intervento..."/>
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        
-                                        <!-- Plus Button on the right -->
-                                        <Button Click="BtnAddSpecificSection_Click" Width="40" Height="40" VerticalAlignment="Center" Margin="0,0,20,0"
-                                                Background="#F1F5F9" BorderThickness="1" BorderBrush="#CBD5E1" Cursor="Hand" Foreground="#1E293B" FontSize="24" FontWeight="Bold" Content="+">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="20">
-                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
-                                                    </Border>
-                                                </ControlTemplate>
-                                            </Button.Template>
+
+                                        <!-- Aggiunge un avviso a questa locomotiva -->
+                                        <Button Click="BtnAddSpecificSection_Click" Style="{StaticResource TemaPulsante}" Width="40" Height="40"
+                                                Padding="0" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="Aggiungi un avviso">
+                                            <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="14"/>
                                         </Button>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
 
-        </Grid>
-
-        <!-- Right Side: macro di "Avaria Segnalata" e di "Descrizione Intervento", poi i pulsanti finali.
+        <!-- Destra: macro di "Avaria Segnalata" e di "Descrizione Intervento", poi i pulsanti finali.
              Le macro scorrono in verticale se non c'è spazio, così non finiscono mai sotto i pulsanti. -->
-        <Grid Grid.Row="1" Grid.Column="1" Margin="10,0,0,0">
+        <Grid Grid.Row="1" Grid.Column="1" Width="360">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" Margin="0,0,0,15">
-                <StackPanel x:Name="PnlMacro" VerticalAlignment="Center">
-                    <StackPanel.Resources>
-                        <Style TargetType="Grid" x:Key="InterventoRowStyle">
-                            <Setter Property="Margin" Value="0,12"/>
-                        </Style>
-                        <Style TargetType="TextBlock" x:Key="InterventoTextStyle">
-                            <Setter Property="FontSize" Value="15"/>
-                            <Setter Property="Foreground" Value="#475569"/>
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                        </Style>
-                        <Style TargetType="Button" x:Key="InserisciBtnStyle">
-                            <Setter Property="Margin" Value="15,0,0,0"/>
-                            <Setter Property="Padding" Value="12,6"/>
-                            <Setter Property="Background" Value="#E2E8F0"/>
-                            <Setter Property="Foreground" Value="#475569"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Cursor" Value="Hand"/>
-                            <Setter Property="FontSize" Value="12"/>
-                            <Setter Property="FontWeight" Value="SemiBold"/>
-                            <Setter Property="Focusable" Value="False"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                            <Style.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Background" Value="#CBD5E1"/>
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter Property="Background" Value="#94A3B8"/>
-                                    <Setter Property="Foreground" Value="White"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Resources>
+            <Border Grid.Row="0" Style="{StaticResource TemaCard}" Padding="0" Margin="0,0,0,14">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+                    <StackPanel x:Name="PnlMacro" Margin="18,16,18,10">
+                        <StackPanel.Resources>
+                            <Style TargetType="Grid" x:Key="InterventoRowStyle">
+                                <Setter Property="Margin" Value="0,5"/>
+                            </Style>
+                            <Style TargetType="TextBlock" x:Key="InterventoTextStyle">
+                                <Setter Property="FontSize" Value="13"/>
+                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                            </Style>
+                            <!-- Non focalizzabile: il fuoco deve restare nella casella in cui inserire il testo. -->
+                            <Style TargetType="Button" x:Key="InserisciBtnStyle" BasedOn="{StaticResource TemaPulsanteTenue}">
+                                <Setter Property="Margin" Value="12,0,0,0"/>
+                                <Setter Property="MinHeight" Value="28"/>
+                                <Setter Property="Padding" Value="10,0"/>
+                                <Setter Property="FontSize" Value="12"/>
+                                <Setter Property="Focusable" Value="False"/>
+                            </Style>
+                        </StackPanel.Resources>
 
-                    <!-- Macro di "Avaria Segnalata" (Sprint 58): i testi delle scadenze, stessa riga e stesso pulsante
-                         delle macro di "Descrizione Intervento". -->
-                    <TextBlock Text="Avaria Segnalata" Style="{StaticResource ModernLabelStyle}" Margin="0,0,0,20" FontSize="18"/>
-                    <ItemsControl x:Name="ElencoMacroAvaria" ItemsSource="{Binding AvariaShortcuts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Style="{StaticResource InterventoRowStyle}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.ToolTip>
-                                        <ToolTip MaxWidth="520">
-                                            <TextBlock Text="{Binding Descrizione}" TextWrapping="Wrap"/>
-                                        </ToolTip>
-                                    </Grid.ToolTip>
-                                    <TextBlock Text="{Binding Etichetta}" Style="{StaticResource InterventoTextStyle}" TextWrapping="Wrap"/>
-                                    <Button Grid.Column="1" Content="Inserisci" Style="{StaticResource InserisciBtnStyle}" Click="BtnInserisciAvaria_Click"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        <!-- Macro di "Avaria Segnalata" (Sprint 58): i testi delle scadenze della sola flotta aperta,
+                             stessa riga e stesso pulsante delle macro di "Descrizione Intervento". Una flotta senza
+                             scadenze non mostra la sezione (ChiusuraTicketDialog.PopulateAvariaShortcuts). -->
+                        <StackPanel x:Name="SezioneMacroAvaria">
+                            <TextBlock Text="Avaria Segnalata" Style="{StaticResource TemaTitoloCard}"/>
+                            <TextBlock Text="Testi delle scadenze. Clicca prima nella casella «Avaria segnalata»."
+                                       Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,8"/>
+                            <ItemsControl x:Name="ElencoMacroAvaria" ItemsSource="{Binding AvariaShortcuts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Style="{StaticResource InterventoRowStyle}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.ToolTip>
+                                                <ToolTip MaxWidth="520">
+                                                    <TextBlock Text="{Binding Descrizione}" TextWrapping="Wrap"/>
+                                                </ToolTip>
+                                            </Grid.ToolTip>
+                                            <TextBlock Text="{Binding Etichetta}" Style="{StaticResource InterventoTextStyle}" TextWrapping="Wrap"/>
+                                            <Button Grid.Column="1" Content="Inserisci" Style="{StaticResource InserisciBtnStyle}" Click="BtnInserisciAvaria_Click"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                    <TextBlock Text="Descrizione Intervento" Style="{StaticResource ModernLabelStyle}" Margin="0,30,0,20" FontSize="18"/>
-                    <ItemsControl x:Name="ElencoMacroIntervento" ItemsSource="{Binding TrainShortcuts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Style="{StaticResource InterventoRowStyle}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding}" Style="{StaticResource InterventoTextStyle}" TextWrapping="Wrap"/>
-                                    <Button Grid.Column="1" Content="Inserisci" Style="{StaticResource InserisciBtnStyle}" Click="BtnInserisciIntervento_Click"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </ScrollViewer>
+                            <Border Height="1" Background="{DynamicResource BrushBordo}" Margin="0,12,0,14"/>
+                        </StackPanel>
 
-            <!-- Bottom Buttons -->
-            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                <Button Content="Conferma e Apri Outlook" Width="200" Height="42" Margin="0,0,15,0" Background="#3B82F6" Foreground="White" FontSize="14" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Click="BtnConferma_Click">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}" CornerRadius="6">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
+                        <TextBlock Text="Descrizione Intervento" Style="{StaticResource TemaTitoloCard}"/>
+                        <TextBlock Text="Clicca prima nella casella «Descrizione intervento»."
+                                   Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,8"/>
+                        <ItemsControl x:Name="ElencoMacroIntervento" ItemsSource="{Binding TrainShortcuts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Style="{StaticResource InterventoRowStyle}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding}" Style="{StaticResource InterventoTextStyle}" TextWrapping="Wrap"/>
+                                        <Button Grid.Column="1" Content="Inserisci" Style="{StaticResource InserisciBtnStyle}" Click="BtnInserisciIntervento_Click"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Pulsanti finali, nello stesso ordine di prima -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource TemaPulsantePrimario}" MinHeight="38" Margin="0,0,10,0" Click="BtnConferma_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE715;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                        <TextBlock Text="Conferma e apri Outlook"/>
+                    </StackPanel>
                 </Button>
-                
-                <Button Content="Annulla" Width="100" Height="42" Background="White" Foreground="#475569" FontSize="14" FontWeight="SemiBold" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" Click="BtnAnnulla_Click">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+                <Button Content="Annulla" Style="{StaticResource TemaPulsante}" MinHeight="38" MinWidth="100"
+                        Click="BtnAnnulla_Click"/>
             </StackPanel>
         </Grid>
     </Grid>

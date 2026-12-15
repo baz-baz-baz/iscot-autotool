@@ -136,5 +136,77 @@ namespace PersonalAutomationTool.Tests.Main
                 try { radice.Delete(recursive: true); } catch { }
             }
         }
+
+        /// <summary>
+        /// SVILUPPO (§6.1-septuagies-quater): restare sulla pagina la lascia sbloccata, andare su qualunque altra la
+        /// blocca, così al rientro serve di nuovo la password.
+        /// </summary>
+        [Fact]
+        public void LasciareSviluppo_LaBlocca()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var home = new HomeView();
+                var bus = new EventBus(azione => azione());
+                var shell = new ShellViewModel((HomeViewModel)home.DataContext,
+                    new ProfiloUtenteCorrente(new ProfiloUtenteStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "p.json")), bus),
+                    bus, () => false);
+                try
+                {
+                    shell.ImpostaSezione(SezioniShell.Sviluppo, "Sviluppo");
+                    Assert.True(shell.Sviluppo.Sblocca("12345"));
+
+                    shell.ImpostaSezione(SezioniShell.Sviluppo, "Sviluppo");
+                    Assert.True(shell.Sviluppo.Sbloccato);
+
+                    shell.ImpostaSezione(SezioniShell.Verifiche, "Verifiche");
+                    Assert.False(shell.Sviluppo.Sbloccato);
+                }
+                finally
+                {
+                    shell.Dispose();
+                    home.Dispose();
+                }
+            });
+        }
+
+        /// <summary>La campanella apre e chiude il pannello; "Segna tutte come lette" spegne il pallino del centro della cornice.</summary>
+        [Fact]
+        public void Campanella_ApreEChiudeIlPannello_ESegnaTutteLette()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var home = new HomeView();
+                var bus = new EventBus(azione => azione());
+                var centro = new PersonalAutomationTool.Core.Notifiche.CentroNotifiche();
+                var shell = new ShellViewModel((HomeViewModel)home.DataContext,
+                    new ProfiloUtenteCorrente(new ProfiloUtenteStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "p.json")), bus),
+                    bus, () => false, centro);
+                try
+                {
+                    centro.Aggiungi("Verifiche aggiornate", "ETR700: 1 nuova", "\uE9D5", PersonalAutomationTool.Core.Notifiche.TonoNotifica.Primario);
+                    Assert.Same(centro, shell.Notifiche);
+                    Assert.False(shell.NotificheAperte);
+
+                    shell.ApriNotificheCommand.Execute(null);
+                    Assert.True(shell.NotificheAperte);
+                    Assert.True(shell.Notifiche.HaNonLette);
+
+                    shell.SegnaTutteLetteCommand.Execute(null);
+                    Assert.False(shell.Notifiche.HaNonLette);
+
+                    shell.ApriNotificheCommand.Execute(null);
+                    Assert.False(shell.NotificheAperte);
+                    shell.ApriNotificheCommand.Execute(null);
+                    shell.ChiudiNotificheCommand.Execute(null);
+                    Assert.False(shell.NotificheAperte);
+                }
+                finally
+                {
+                    shell.Dispose();
+                    home.Dispose();
+                }
+            });
+        }
     }
 }

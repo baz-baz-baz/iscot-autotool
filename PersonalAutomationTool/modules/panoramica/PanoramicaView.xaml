@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:converters="clr-namespace:PersonalAutomationTool.Core.Converters"
-             Background="{StaticResource BrushSfondo}">
+             Background="{DynamicResource BrushSfondo}">
     <!-- PANORAMICA (redesign UI, UI_Redesign_Preview.html): la pagina d'apertura. Solo lettura: ogni numero viene da ciò
          che i moduli sanno già, ogni pulsante porta dove si interviene. Contesto: PanoramicaViewModel, impostato da
          MainWindow. Nessuna ombra e nessuna animazione (§3 di PROJECT_MEMORY.md). -->
@@ -21,16 +21,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Fondo" Background="{StaticResource BrushSuperficie}" BorderBrush="{StaticResource BrushBordo}"
+                        <Border x:Name="Fondo" Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordo}"
                                 BorderThickness="1" CornerRadius="10" Padding="16,14" SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Stretch"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BrushPrimario}"/>
+                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{DynamicResource BrushPrimario}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BrushPrimario}"/>
+                                <Setter TargetName="Fondo" Property="BorderBrush" Value="{DynamicResource BrushPrimario}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -46,16 +46,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Fondo" Background="Transparent" BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0"
+                        <Border x:Name="Fondo" Background="Transparent" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0"
                                 Padding="18,9" SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Stretch"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BrushSuperficie2}"/>
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BrushPrimarioTenue}"/>
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -73,20 +73,20 @@
         <!-- Testo colorato secondo il Tono del contesto (Indicatore). -->
         <Style x:Key="TestoTono" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{StaticResource BrushTesto3}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tono}" Value="Info">
-                    <Setter Property="Foreground" Value="{StaticResource BrushPrimarioTesto}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource BrushPrimarioTesto}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Tono}" Value="Successo">
-                    <Setter Property="Foreground" Value="{StaticResource BrushSuccesso}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Tono}" Value="Attenzione">
-                    <Setter Property="Foreground" Value="{StaticResource BrushAttenzione}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Tono}" Value="Pericolo">
-                    <Setter Property="Foreground" Value="{StaticResource BrushPericolo}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -97,20 +97,20 @@
             <Setter Property="Height" Value="32"/>
             <Setter Property="CornerRadius" Value="16"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
-            <Setter Property="Background" Value="{StaticResource BrushSuperficie3}"/>
-            <Setter Property="TextElement.Foreground" Value="{StaticResource BrushTesto2}"/>
+            <Setter Property="Background" Value="{DynamicResource BrushSuperficie3}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource BrushTesto2}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Tono}" Value="Info">
-                    <Setter Property="Background" Value="{StaticResource BrushPrimarioTenue}"/>
-                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushPrimarioTesto}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrushPrimarioTesto}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Tono}" Value="Attenzione">
-                    <Setter Property="Background" Value="{StaticResource BrushAttenzioneTenue}"/>
-                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushAttenzione}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrushAttenzione}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Tono}" Value="Pericolo">
-                    <Setter Property="Background" Value="{StaticResource BrushPericoloTenue}"/>
-                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushPericolo}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushPericoloTenue}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrushPericolo}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -118,17 +118,17 @@
         <!-- Badge dell'età di un intervento ("9 giorni"), del colore di TonoEta. -->
         <Style x:Key="BadgeEta" TargetType="Border" BasedOn="{StaticResource TemaBadge}">
             <Setter Property="HorizontalAlignment" Value="Left"/>
-            <Setter Property="TextElement.Foreground" Value="{StaticResource BrushTesto2}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource BrushTesto2}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding TonoEta}" Value="Attenzione">
-                    <Setter Property="Background" Value="{StaticResource BrushAttenzioneTenue}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource BrushAttenzioneBordo}"/>
-                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushAttenzione}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrushAttenzioneBordo}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrushAttenzione}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding TonoEta}" Value="Pericolo">
-                    <Setter Property="Background" Value="{StaticResource BrushPericoloTenue}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource BrushPericoloBordo}"/>
-                    <Setter Property="TextElement.Foreground" Value="{StaticResource BrushPericolo}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushPericoloTenue}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrushPericoloBordo}"/>
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrushPericolo}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -138,13 +138,13 @@
             <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="6,2"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Background" Value="{StaticResource BrushTesto3}"/>
+            <Setter Property="Background" Value="{DynamicResource BrushTesto3}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Stato}" Value="InCantiere">
-                    <Setter Property="Background" Value="{StaticResource BrushSuccesso}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushSuccesso}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Stato}" Value="InArrivo">
-                    <Setter Property="Background" Value="{StaticResource BrushPrimario}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushPrimario}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Stato}" Value="Chiuso">
                     <Setter Property="Background" Value="#8A6A4A"/>
@@ -158,13 +158,13 @@
             <Setter Property="Height" Value="6"/>
             <Setter Property="CornerRadius" Value="3"/>
             <Setter Property="Margin" Value="0,0,3,0"/>
-            <Setter Property="Background" Value="{StaticResource BrushBordoForte}"/>
+            <Setter Property="Background" Value="{DynamicResource BrushBordoForte}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Stato}" Value="Fatto">
-                    <Setter Property="Background" Value="{StaticResource BrushPuntoOk}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushPuntoOk}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Stato}" Value="Parziale">
-                    <Setter Property="Background" Value="{StaticResource BrushPuntoAttenzione}"/>
+                    <Setter Property="Background" Value="{DynamicResource BrushPuntoAttenzione}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -173,20 +173,20 @@
         <Style x:Key="IntestazioneColonna" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{StaticResource BrushTesto3}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
         </Style>
 
         <Style x:Key="TitoloIndicatore" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{StaticResource BrushTesto2}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="ValoreIndicatore" TargetType="TextBlock">
             <Setter Property="FontSize" Value="28"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{StaticResource BrushTesto}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTesto}"/>
             <Setter Property="Margin" Value="0,6,0,2"/>
         </Style>
     </UserControl.Resources>
@@ -213,7 +213,7 @@
                     </Button>
                 </WrapPanel>
                 <StackPanel>
-                    <TextBlock Text="{Binding DataEstesa}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto3}"/>
+                    <TextBlock Text="{Binding DataEstesa}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto3}"/>
                     <TextBlock Text="{Binding Saluto}" Style="{StaticResource TemaTitoloPagina}" FontSize="24" Margin="0,2,0,0"/>
                     <TextBlock Text="{Binding Sottotitolo}" Style="{StaticResource TemaSottotitoloPagina}" Margin="0,2,0,0"/>
                 </StackPanel>
@@ -225,8 +225,8 @@
                         ToolTip="Cartelle madri in LOG &amp; DUMP: le stesse di Interventi, ordinate dalla più vecchia">
                     <StackPanel DataContext="{Binding KpiInterventi}">
                         <DockPanel>
-                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushPrimarioTenue}">
-                                <TextBlock Text="&#xE8B7;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushPrimarioTesto}" HorizontalAlignment="Center"/>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource BrushPrimarioTenue}">
+                                <TextBlock Text="&#xE8B7;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushPrimarioTesto}" HorizontalAlignment="Center"/>
                             </Border>
                             <TextBlock Text="Interventi in sospeso" Style="{StaticResource TitoloIndicatore}"/>
                         </DockPanel>
@@ -238,8 +238,8 @@
                         ToolTip="Verifiche aperte nei file Verifiche di ETR500, ETR700 ed ETR1000, aggiornate in tempo reale">
                     <StackPanel DataContext="{Binding KpiVerifiche}">
                         <DockPanel>
-                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushPrimarioTenue}">
-                                <TextBlock Text="&#xE9D5;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushPrimarioTesto}" HorizontalAlignment="Center"/>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource BrushPrimarioTenue}">
+                                <TextBlock Text="&#xE9D5;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushPrimarioTesto}" HorizontalAlignment="Center"/>
                             </Border>
                             <TextBlock Text="Verifiche aperte" Style="{StaticResource TitoloIndicatore}"/>
                         </DockPanel>
@@ -251,8 +251,8 @@
                         ToolTip="Treni con verifiche aperte che il tabulato REALTIME IMC dà in cantiere (colonna TABULATO di Verifiche)">
                     <StackPanel DataContext="{Binding KpiTreni}">
                         <DockPanel>
-                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushSuccessoTenue}">
-                                <TextBlock Text="&#xE7C0;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushSuccesso}" HorizontalAlignment="Center"/>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource BrushSuccessoTenue}">
+                                <TextBlock Text="&#xE7C0;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushSuccesso}" HorizontalAlignment="Center"/>
                             </Border>
                             <TextBlock Text="Treni con verifiche in cantiere" Style="{StaticResource TitoloIndicatore}"/>
                         </DockPanel>
@@ -264,8 +264,8 @@
                         ToolTip="File .zip nelle cartelle degli interventi che il registro di «LOG e DUMP in rete» non dà ancora sul server">
                     <StackPanel DataContext="{Binding KpiZip}">
                         <DockPanel>
-                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{StaticResource BrushAttenzioneTenue}">
-                                <TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{StaticResource BrushAttenzione}" HorizontalAlignment="Center"/>
+                            <Border DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource BrushAttenzioneTenue}">
+                                <TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushAttenzione}" HorizontalAlignment="Center"/>
                             </Border>
                             <TextBlock Text="ZIP da inviare in rete" Style="{StaticResource TitoloIndicatore}"/>
                         </DockPanel>
@@ -303,7 +303,7 @@
                             <ItemsControl ItemsSource="{Binding DaFare}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,11">
+                                        <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,11">
                                             <DockPanel>
                                                 <Border DockPanel.Dock="Left" Style="{StaticResource CerchioTono}" Margin="0,0,12,0">
                                                     <TextBlock Text="{Binding Icona}" Style="{StaticResource TemaIcona}" FontSize="14" HorizontalAlignment="Center"/>
@@ -312,7 +312,7 @@
                                                         Content="{Binding Pulsante}" CommandParameter="{Binding}"
                                                         Command="{Binding DataContext.EseguiVoceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                                 <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Titolo}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Titolo}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
                                                     <TextBlock Text="{Binding Dettaglio}" Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"/>
                                                 </StackPanel>
                                             </DockPanel>
@@ -320,10 +320,10 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
+                            <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
                                     Visibility="{Binding NienteDaFare, Converter={StaticResource VisibileSeVero}}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE73E;" Style="{StaticResource TemaIcona}" Foreground="{StaticResource BrushSuccesso}" Margin="0,0,10,0"/>
+                                    <TextBlock Text="&#xE73E;" Style="{StaticResource TemaIcona}" Foreground="{DynamicResource BrushSuccesso}" Margin="0,0,10,0"/>
                                     <TextBlock Text="Niente di urgente: nessun intervento fermo da troppo tempo e nessun avviso." Style="{StaticResource TemaTestoTenue}"/>
                                 </StackPanel>
                             </Border>
@@ -379,10 +379,10 @@
                                                     <ColumnDefinition Width="*" MinWidth="130"/>
                                                     <ColumnDefinition Width="16"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Nome}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource BrushTesto}"
+                                                <TextBlock Grid.Column="0" Text="{Binding Nome}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource BrushTesto}"
                                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                 <TextBlock Grid.Column="1" Text="{Binding Ticket}" Visibility="{DynamicResource VisibilitaColonnaTicket}" FontFamily="{StaticResource CarattereMono}" FontSize="11.5"
-                                                           Foreground="{StaticResource BrushTesto3}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                           Foreground="{DynamicResource BrushTesto3}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                 <Border Grid.Column="2" Style="{StaticResource BadgeEta}">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE823;" Style="{StaticResource TemaIcona}" FontSize="10" Margin="0,0,4,0"/>
@@ -403,28 +403,28 @@
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
-                                                    <TextBlock Text="{Binding Avanzamento}" FontSize="11" Foreground="{StaticResource BrushTesto3}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Avanzamento}" FontSize="11" Foreground="{DynamicResource BrushTesto3}" Margin="4,0,0,0" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="4" Text="{Binding ProssimoPasso}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{StaticResource BrushTesto2}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding Completo}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{StaticResource BrushSuccesso}"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
                                                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </TextBlock.Style>
                                                 </TextBlock>
-                                                <TextBlock Grid.Column="5" Text="&#xE76C;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{StaticResource BrushTesto3}"/>
+                                                <TextBlock Grid.Column="5" Text="&#xE76C;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{DynamicResource BrushTesto3}"/>
                                             </Grid>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
+                            <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
                                     Visibility="{Binding NessunIntervento, Converter={StaticResource VisibileSeVero}}">
                                 <TextBlock Text="Nessun intervento in sospeso in LOG &amp; DUMP." Style="{StaticResource TemaTestoTenue}"/>
                             </Border>
@@ -442,10 +442,10 @@
                                 <TextBlock Text="{Binding DescrizioneTabulato}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{StaticResource BrushTesto3}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding TabulatoNonDiOggi}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource BrushAttenzione}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
                                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -456,7 +456,7 @@
                             <ItemsControl ItemsSource="{Binding Treni}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,9">
+                                        <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,9">
                                             <DockPanel>
                                                 <Border DockPanel.Dock="Right" Style="{StaticResource BadgePresenza}">
                                                     <TextBlock Text="{Binding Titolo}" FontSize="10.5" FontWeight="Bold" Foreground="White"/>
@@ -472,13 +472,13 @@
                                                         </Style>
                                                     </Border.Style>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="&#xE9D5;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{StaticResource BrushTesto2}" Margin="0,0,4,0"/>
+                                                        <TextBlock Text="&#xE9D5;" Style="{StaticResource TemaIcona}" FontSize="10" Foreground="{DynamicResource BrushTesto2}" Margin="0,0,4,0"/>
                                                         <TextBlock Text="{Binding Verifiche}" Style="{StaticResource TemaTestoBadge}"/>
                                                     </StackPanel>
                                                 </Border>
                                                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                                                    <TextBlock Text="{Binding Treno}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource BrushTesto}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding Dettaglio}" FontSize="11.5" Foreground="{StaticResource BrushTesto3}" TextTrimming="CharacterEllipsis"
+                                                    <TextBlock Text="{Binding Treno}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource BrushTesto}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Dettaglio}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" TextTrimming="CharacterEllipsis"
                                                                ToolTip="{Binding Dettaglio}"/>
                                                 </StackPanel>
                                             </DockPanel>
@@ -497,12 +497,12 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
+                            <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14"
                                     Visibility="{Binding TabulatoPresente, Converter={StaticResource NascostoSeVero}}">
                                 <TextBlock Style="{StaticResource TemaTestoTenue}"
                                            Text="Salva in LOG &amp; DUMP «REALTIME IMC AV Milano.pdf», oppure lascia che il programma lo scarichi da Outlook: viene letto da solo."/>
                             </Border>
-                            <Border BorderBrush="{StaticResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14">
+                            <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="18,14">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -534,15 +534,15 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <DockPanel Margin="18,5">
-                                            <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrushSuperficie3}"
+                                            <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource BrushSuperficie3}"
                                                     VerticalAlignment="Top" Margin="0,0,10,0">
-                                                <TextBlock Text="{Binding Icona}" Style="{StaticResource TemaIcona}" FontSize="11" Foreground="{StaticResource BrushTesto2}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Icona}" Style="{StaticResource TemaIcona}" FontSize="11" Foreground="{DynamicResource BrushTesto2}" HorizontalAlignment="Center"/>
                                             </Border>
                                             <StackPanel>
-                                                <TextBlock FontSize="12.5" Foreground="{StaticResource BrushTesto2}" TextWrapping="Wrap">
-                                                    <Run Text="{Binding Testo, Mode=OneWay}"/><Run Text="{Binding Separatore, Mode=OneWay}"/><Run Text="{Binding Oggetto, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}"/>
+                                                <TextBlock FontSize="12.5" Foreground="{DynamicResource BrushTesto2}" TextWrapping="Wrap">
+                                                    <Run Text="{Binding Testo, Mode=OneWay}"/><Run Text="{Binding Separatore, Mode=OneWay}"/><Run Text="{Binding Oggetto, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding Ora}" FontSize="11" Foreground="{StaticResource BrushTesto3}"/>
+                                                <TextBlock Text="{Binding Ora}" FontSize="11" Foreground="{DynamicResource BrushTesto3}"/>
                                             </StackPanel>
                                         </DockPanel>
                                     </DataTemplate>

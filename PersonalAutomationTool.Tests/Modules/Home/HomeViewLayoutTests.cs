@@ -8,15 +8,15 @@ using Xunit;
 namespace PersonalAutomationTool.Tests.Modules.Home
 {
     /// <summary>
-    /// Smoke test della schermata "Interventi in corso" (era HOME): l'XAML si carica e i binding si agganciano
-    /// senza eccezioni (un binding a due vie su una proprietà di sola lettura emergerebbe solo a runtime). La
-    /// vista viene solo misurata, mai mostrata. Il riquadro della cartella LOG &amp; DUMP, che era qui in alto a
-    /// sinistra, ora sta in IMPOSTAZIONI: vedi <c>ImpostazioniViewLayoutTests</c>.
+    /// Smoke test della pagina Interventi a pannello unico (§6.1-septuagies-quater di PROJECT_MEMORY.md): l'XAML si
+    /// carica e i binding si agganciano senza eccezioni (un binding a due vie su una proprietà di sola lettura emergerebbe
+    /// solo a runtime). La vista viene solo misurata, mai mostrata. Il riquadro della cartella LOG &amp; DUMP, "Verifica
+    /// percorsi" e "Reset a fabbrica" stanno in IMPOSTAZIONI: vedi <c>ImpostazioniViewLayoutTests</c>.
     /// </summary>
     public sealed class HomeViewLayoutTests
     {
         [Fact]
-        public void TitoloInAltoESoloIlLavoroSugliInterventi()
+        public void TitoloAzioniESchedeDelDettaglio()
         {
             AmbienteWpfTest.Esegui(() =>
             {
@@ -28,15 +28,25 @@ namespace PersonalAutomationTool.Tests.Modules.Home
                     vista.UpdateLayout();
 
                     Assert.IsType<HomeViewModel>(vista.DataContext);
-                    Assert.Equal("Interventi in corso", Discendenti(vista).OfType<TextBlock>().First().Text);
+                    Assert.Contains(Discendenti(vista).OfType<TextBlock>(), t => t.Text == "Interventi" && t.FontSize >= 20);
 
-                    // Spostati in IMPOSTAZIONI: qui non devono più comparire.
                     var etichette = Discendenti(vista).OfType<Button>().Select(Etichetta).ToList();
+                    Assert.Contains("Annulla ultima rinomina", etichette);
+                    Assert.Contains("Nuovo intervento", etichette);
+                    // Spostati in IMPOSTAZIONI: qui non devono più comparire.
                     Assert.DoesNotContain(etichette, e => e is not null && (e.Contains("Reset") || e.Contains("Percorsi") || e.Contains("Sfoglia")));
 
-                    // Tutte le azioni sulla riga selezionata restano.
-                    foreach (string azione in new[] { "Aggiorna ticket", "Aggiorna data", "Zip", "LOG e DUMP in rete", "Annulla ultima rinomina", "Elimina" })
-                        Assert.Contains(azione, etichette);
+                    // Le quattro schede che hanno preso il posto delle pagine PDF, EMAIL e REPORT EXCEL.
+                    var schede = Assert.IsType<TabControl>(vista.FindName("Schede"));
+                    Assert.Equal(["File e PDF", "Email", "Report Excel", "Archivio e rete"],
+                        schede.Items.OfType<TabItem>().Select(t => (t.Header as Panel)?.Children.OfType<TextBlock>().ElementAt(1).Text));
+
+                    // I comandi di sempre della vecchia HOME restano, nel dettaglio e nel menu "Modifica".
+                    var menu = Assert.IsType<ContextMenu>(vista.FindName("MenuModifica"));
+                    Assert.Equal(["Cambia numero ticket…", "Porta la data a oggi…", "Annulla ultima rinomina", "Elimina intervento…"],
+                        menu.Items.OfType<MenuItem>().Select(m => m.Header as string));
+                    foreach (string nome in new[] { "BtnCreaZip", "BtnInviaRete", "BtnElimina", "BtnRinominaPdf", "BtnChiusuraTicket", "BtnScadenzeFrancesi" })
+                        Assert.IsType<Button>(vista.FindName(nome));
                 }
                 finally
                 {
@@ -46,49 +56,33 @@ namespace PersonalAutomationTool.Tests.Modules.Home
         }
 
         /// <summary>
-        /// Regressione: la barra dei pulsanti di "Manutenzioni in sospeso" era una riga rigida, e su finestre
-        /// strette gli ultimi pulsanti finivano tagliati fuori dal bordo. Ora va a capo. Con la barra laterale
-        /// (236) e la larghezza minima della finestra (1000) la vista non scende sotto 764: 560 resta come margine
-        /// per caratteri ingranditi o ridimensionamenti di Windows.
+        /// Con la barra laterale (236) e la larghezza minima della finestra (1000) la vista non scende sotto 764: nessun
+        /// pulsante visibile deve uscire dal bordo destro, a nessuna larghezza fino a quella.
         /// </summary>
         [Theory]
         [InlineData(1300)]
         [InlineData(1000)]
         [InlineData(764)]
-        [InlineData(560)]
-        public void NessunPulsanteOGruppoEsceDalBordo(int larghezza)
+        public void NessunPulsanteEsceDalBordo(int larghezza)
         {
             AmbienteWpfTest.Esegui(() =>
             {
                 var vista = new HomeView();
                 try
                 {
-                    vista.Measure(new Size(larghezza, 1200));
-                    vista.Arrange(new Rect(0, 0, larghezza, 1200));
+                    vista.Measure(new Size(larghezza, 900));
+                    vista.Arrange(new Rect(0, 0, larghezza, 900));
                     vista.UpdateLayout();
 
-                    // Pulsanti con un'etichetta (esclusi quelli interni ai modelli dei controlli) e i gruppi della barra.
-                    var pulsanti = Discendenti(vista).OfType<Button>().Where(b => Etichetta(b) is not null).ToList();
-                    var barra = Discendenti(vista).OfType<WrapPanel>().First();
-                    var elementi = pulsanti.Cast<FrameworkElement>().Concat(barra.Children.OfType<FrameworkElement>()).ToList();
-                    Assert.Contains(pulsanti, b => Etichetta(b) == "Annulla ultima rinomina");
+                    var pulsanti = Discendenti(vista).OfType<Button>()
+                        .Where(b => Etichetta(b) is not null && b.ActualWidth > 0)
+                        .ToList();
+                    Assert.Contains(pulsanti, b => Etichetta(b) == "Nuovo intervento");
 
-                    foreach (var elemento in elementi)
+                    foreach (var pulsante in pulsanti)
                     {
-                        var basso = elemento.TranslatePoint(new Point(elemento.ActualWidth, elemento.ActualHeight), vista);
-                        string nome = (elemento as Button) is { } b ? Etichetta(b)! : elemento.GetType().Name;
-                        Assert.True(elemento.ActualWidth > 0, $"{nome}: non visibile a {larghezza} px");
-                        Assert.True(basso.X <= larghezza - 28 + 0.5, $"{nome}: esce dal bordo destro a {larghezza} px (fino a {basso.X:0})");
-                    }
-
-                    if (larghezza >= 1300)
-                    {
-                        // Con spazio sufficiente la barra resta su una riga sola. Il centro e non il bordo alto: il
-                        // gruppo "Cambio ticket" ha le caselle di testo ed è un poco più alto degli altri.
-                        var centri = pulsanti.Where(b => Etichetta(b) is "Aggiorna ticket" or "Zip" or "Elimina" or "Annulla ultima rinomina")
-                            .ToDictionary(b => Etichetta(b)!, b => b.TranslatePoint(new Point(0, b.ActualHeight / 2), vista).Y);
-                        Assert.True(centri.Values.Max() - centri.Values.Min() < 1,
-                            string.Join(", ", centri.Select(c => $"{c.Key} a {c.Value:0.#}")));
+                        var basso = pulsante.TranslatePoint(new Point(pulsante.ActualWidth, pulsante.ActualHeight), vista);
+                        Assert.True(basso.X <= larghezza - 28 + 0.5, $"{Etichetta(pulsante)}: esce dal bordo destro a {larghezza} px (fino a {basso.X:0})");
                     }
                 }
                 finally

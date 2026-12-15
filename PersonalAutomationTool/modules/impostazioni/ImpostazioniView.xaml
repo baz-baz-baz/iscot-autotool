@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:PersonalAutomationTool.Core.Controls"
              xmlns:converters="clr-namespace:PersonalAutomationTool.Core.Converters"
-             Background="{StaticResource BrushSfondo}">
+             Background="{DynamicResource BrushSfondo}">
     <!-- IMPOSTAZIONI (redesign UI): tutto ciò che si configura una volta e poi si dimentica, che prima stava
          sparso nella HOME accanto al lavoro di tutti i giorni. Nessuna logica nuova: il contesto è
          ShellViewModel (impostato da MainWindow), e cartella LOG & DUMP, rete, verifica percorsi e reset sono
@@ -31,14 +31,14 @@
                                 <TextBlock Text="Modifica…"/>
                             </StackPanel>
                         </Button>
-                        <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="21" Background="{StaticResource BrushPrimarioTenue}" Margin="0,0,14,0">
-                            <TextBlock Text="{Binding Iniziali}" Foreground="{StaticResource BrushPrimarioTesto}" FontWeight="SemiBold" FontSize="14"
+                        <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="21" Background="{DynamicResource BrushPrimarioTenue}" Margin="0,0,14,0">
+                            <TextBlock Text="{Binding Iniziali}" Foreground="{DynamicResource BrushPrimarioTesto}" FontWeight="SemiBold" FontSize="14"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Profilo utente" Style="{StaticResource TemaTitoloCard}"/>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0">
-                                <Run Text="{Binding NomeVisualizzato, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}"/>
+                                <Run Text="{Binding NomeVisualizzato, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
                                 <Run Text=" — il cognome è l'«Utente» di Nuovo intervento e di «Verifica eseguita»; nome e cognome vanno nel Passaggio consegne. Resta salvato su questo PC anche dopo averlo spento, e ogni campo resta modificabile."/>
                             </TextBlock>
                         </StackPanel>
@@ -52,12 +52,12 @@
                             <Border DockPanel.Dock="Right" VerticalAlignment="Top">
                                 <Border.Style>
                                     <Style TargetType="Border" BasedOn="{StaticResource TemaBadge}">
-                                        <Setter Property="Background" Value="{StaticResource BrushSuccessoTenue}"/>
-                                        <Setter Property="BorderBrush" Value="{StaticResource BrushSuccessoBordo}"/>
+                                        <Setter Property="Background" Value="{DynamicResource BrushSuccessoTenue}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding NonRaggiungibile}" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource BrushPericoloTenue}"/>
-                                                <Setter Property="BorderBrush" Value="{StaticResource BrushPericoloBordo}"/>
+                                                <Setter Property="Background" Value="{DynamicResource BrushPericoloTenue}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource BrushPericoloBordo}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -66,11 +66,11 @@
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource TemaTestoBadge}">
                                             <Setter Property="Text" Value="Raggiungibile"/>
-                                            <Setter Property="Foreground" Value="{StaticResource BrushSuccesso}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding NonRaggiungibile}" Value="True">
                                                     <Setter Property="Text" Value="Non raggiungibile"/>
-                                                    <Setter Property="Foreground" Value="{StaticResource BrushPericolo}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -84,7 +84,7 @@
                             </StackPanel>
                         </DockPanel>
 
-                        <TextBlock Margin="0,14,0,0" FontSize="12.5" Foreground="{StaticResource BrushTesto2}" TextTrimming="CharacterEllipsis"
+                        <TextBlock Margin="0,14,0,0" FontSize="12.5" Foreground="{DynamicResource BrushTesto2}" TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding CartellaAttiva}">
                             <Run Text="In uso:" FontWeight="SemiBold"/>
                             <Run Text="{Binding CartellaAttiva, Mode=OneWay}" FontFamily="{StaticResource CarattereMono}"/>
@@ -102,7 +102,7 @@
                             <Button Grid.Column="1" Content="Sfoglia…" Style="{StaticResource TemaPulsante}" Command="{Binding SfogliaCommand}" Margin="8,0,0,0"/>
                         </Grid>
 
-                        <TextBlock Margin="0,8,0,0" FontSize="12" Foreground="{StaticResource BrushTesto3}" TextTrimming="CharacterEllipsis"
+                        <TextBlock Margin="0,8,0,0" FontSize="12" Foreground="{DynamicResource BrushTesto3}" TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding CartellaRisultante}">
                             <Run Text="Cartella risultante:"/>
                             <Run Text="{Binding CartellaRisultante, Mode=OneWay}" FontFamily="{StaticResource CarattereMono}"/>
@@ -110,10 +110,10 @@
                         <TextBlock Margin="0,4,0,0" FontSize="12" Text="{Binding Descrizione}" TextWrapping="Wrap">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource BrushTesto3}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding NonRaggiungibile}" Value="True">
-                                            <Setter Property="Foreground" Value="{StaticResource BrushPericolo}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
                                             <Setter Property="FontWeight" Value="SemiBold"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -151,10 +151,10 @@
                                            Text="Usata per inviare al server i file .zip degli interventi (Interventi › LOG e DUMP in rete)."/>
                             </StackPanel>
                         </DockPanel>
-                        <Border Margin="0,12,0,0" Padding="12,9" CornerRadius="8" Background="{StaticResource BrushSuperficie2}" BorderBrush="{StaticResource BrushBordo}" BorderThickness="1">
+                        <Border Margin="0,12,0,0" Padding="12,9" CornerRadius="8" Background="{DynamicResource BrushSuperficie2}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Style="{StaticResource TemaPunto}" Fill="{Binding LivelloRete, Converter={StaticResource ColoreLivello}}" Margin="0,0,9,0"/>
-                                <TextBlock Text="{Binding TestoRete}" FontWeight="SemiBold" Foreground="{StaticResource BrushTesto}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding TestoRete}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
                         <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,10,0,0"
@@ -165,7 +165,7 @@
                 <!-- ===== Percorsi Hitachi ===== -->
                 <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding Home.VerificaPercorsiCommand}" VerticalAlignment="Center"
+                        <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding Home.VerificaPercorsiCommand}" VerticalAlignment="Center" Margin="16,0,0,0"
                                 ToolTip="Controlla in sola lettura lo stato delle cartelle Hitachi/SharePoint/OneDrive e di LOG &amp; DUMP: nessuna cartella o file viene creato.">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE9D9;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
@@ -176,6 +176,42 @@
                             <TextBlock Text="Percorsi Hitachi" Style="{StaticResource TemaTitoloCard}"/>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
                                        Text="Controllo in sola lettura delle cartelle Hitachi / SharePoint / OneDrive usate da Report Excel e Verifiche, e di LOG &amp; DUMP: nessuna cartella o file viene creato."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{DynamicResource BrushPuntoOk}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PercorsiHitachi.Controllato}" Value="False">
+                                                    <Setter Property="Fill" Value="{DynamicResource BrushPuntoSpento}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PercorsiHitachi.HaProblemi}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource BrushPuntoAttenzione}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PercorsiHitachi.HaErrori}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource BrushPuntoErrore}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock x:Name="TestoStatoPercorsi" Text="{Binding PercorsiHitachi.Riepilogo}" FontSize="12.5" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PercorsiHitachi.HaProblemi}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PercorsiHitachi.HaErrori}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -193,7 +229,7 @@
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource TemaTitoloCard}">
                                 <Run Text="Applicazione"/>
-                                <Run Text="{Binding Versione, Mode=OneWay}" FontWeight="Normal" Foreground="{StaticResource BrushTesto3}"/>
+                                <Run Text="{Binding Versione, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
                             </TextBlock>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
                                        Text="La X nasconde la finestra vicino all'orologio: il programma continua a sorvegliare LOG &amp; DUMP e le verifiche, e si riapre con un clic sulla sua icona. Gli aggiornamenti si installano da soli all'avvio."/>
@@ -202,7 +238,7 @@
                 </Border>
 
                 <!-- ===== Zona pericolosa ===== -->
-                <Border Style="{StaticResource TemaCard}" BorderBrush="{StaticResource BrushPericoloBordo}">
+                <Border Style="{StaticResource TemaCard}" BorderBrush="{DynamicResource BrushPericoloBordo}">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsantePericolo}" Command="{Binding Home.ResetFabbricaCommand}" VerticalAlignment="Center"
                                 ToolTip="Rimuove i dati locali (destinatari, percorsi, database, storico rinomine) e riavvia l'applicazione come al primo avvio su un PC nuovo. La cartella attuale resta come copia di sicurezza.">
@@ -212,7 +248,7 @@
                             </StackPanel>
                         </Button>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Zona pericolosa" Style="{StaticResource TemaTitoloCard}" Foreground="{StaticResource BrushPericolo}"/>
+                            <TextBlock Text="Zona pericolosa" Style="{StaticResource TemaTitoloCard}" Foreground="{DynamicResource BrushPericolo}"/>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
                                        Text="Reset a fabbrica: rimuove i dati locali (destinatari, percorsi, database, storico rinomine, profilo e posizione scelta per LOG &amp; DUMP) e riavvia come al primo avvio. La cartella dati attuale resta come copia di sicurezza; il contenuto delle cartelle LOG &amp; DUMP non viene toccato."/>
                         </StackPanel>

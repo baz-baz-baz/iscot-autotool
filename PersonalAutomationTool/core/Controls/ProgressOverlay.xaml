@@ -11,7 +11,7 @@
         singola view. Funziona sia da XAML MVVM (binding) sia da code-behind puro (assegnazione
         diretta delle proprietà, vedi PdfView) — nessuna delle due modalità richiede un ViewModel.
     -->
-    <Grid Panel.ZIndex="1000" Background="#99FFFFFF">
+    <Grid Panel.ZIndex="1000" Background="{DynamicResource BrushVelo}">
         <Grid.Style>
             <Style TargetType="Grid">
                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -22,12 +22,17 @@
                 </Style.Triggers>
             </Style>
         </Grid.Style>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" Value="0"
-                         IsIndeterminate="{Binding IsBusy, ElementName=Root}"
-                         Width="64" Height="64" Foreground="#1976D2" />
-            <TextBlock Text="{Binding Message, ElementName=Root}" Margin="0,20,0,0" FontSize="18"
-                       FontWeight="SemiBold" Foreground="#1976D2" HorizontalAlignment="Center"/>
-        </StackPanel>
+        <!-- Tema del redesign (§6.1-septuagies-ter): una card bianca al centro, rotella e testo nel blu primario.
+             Il fondo è il grigio della pagina, semitrasparente. -->
+        <Border HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource TemaCard}" Padding="32,24" MinWidth="240">
+            <StackPanel HorizontalAlignment="Center">
+                <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" Value="0"
+                             IsIndeterminate="{Binding IsBusy, ElementName=Root}"
+                             Width="48" Height="48" Foreground="{DynamicResource BrushPrimario}" />
+                <TextBlock Text="{Binding Message, ElementName=Root}" Margin="0,16,0,0" FontSize="15"
+                           FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

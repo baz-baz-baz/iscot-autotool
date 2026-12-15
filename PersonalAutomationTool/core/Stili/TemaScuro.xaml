@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Tema scuro (per il turno di notte), dal mockup UI_Redesign_Preview.html ([data-theme=dark]). Solo colori: le
+         stesse chiavi di Tema.xaml, che GestoreTema aggiunge in coda ai dizionari dell'applicazione (vince l'ultimo) o
+         toglie per tornare al chiaro. Funziona perché le viste usano i colori del tema come DynamicResource.
+
+         Restano come nel tema chiaro: i colori delle flotte, i pallini di stato e la barra laterale, già scura. Le
+         tinte "Tenue" e "Bordo" sono trasparenze del colore pieno, come nel mockup: sopra le superfici scure danno un
+         alone leggero invece di un riquadro chiaro. -->
+
+    <SolidColorBrush x:Key="BrushSfondo" Color="#0C121B"/>
+    <SolidColorBrush x:Key="BrushSuperficie" Color="#131B27"/>
+    <SolidColorBrush x:Key="BrushSuperficie2" Color="#17202D"/>
+    <SolidColorBrush x:Key="BrushSuperficie3" Color="#1E2939"/>
+    <SolidColorBrush x:Key="BrushBordo" Color="#243145"/>
+    <SolidColorBrush x:Key="BrushBordoForte" Color="#34445C"/>
+    <SolidColorBrush x:Key="BrushTesto" Color="#E6ECF4"/>
+    <SolidColorBrush x:Key="BrushTesto2" Color="#B4C0D0"/>
+    <SolidColorBrush x:Key="BrushTesto3" Color="#8695AA"/>
+
+    <SolidColorBrush x:Key="BrushPrimario" Color="#4A7BE0"/>
+    <SolidColorBrush x:Key="BrushPrimarioHover" Color="#5B88E6"/>
+    <SolidColorBrush x:Key="BrushPrimarioTenue" Color="#265B8DEF"/>
+    <SolidColorBrush x:Key="BrushPrimarioTesto" Color="#A3C0FF"/>
+
+    <SolidColorBrush x:Key="BrushSuccesso" Color="#4ADE80"/>
+    <SolidColorBrush x:Key="BrushSuccessoTenue" Color="#1F22C55E"/>
+    <SolidColorBrush x:Key="BrushSuccessoBordo" Color="#5222C55E"/>
+    <SolidColorBrush x:Key="BrushAttenzione" Color="#FBBF24"/>
+    <SolidColorBrush x:Key="BrushAttenzioneTenue" Color="#1FF59E0B"/>
+    <SolidColorBrush x:Key="BrushAttenzioneBordo" Color="#52F59E0B"/>
+    <SolidColorBrush x:Key="BrushPericolo" Color="#F87171"/>
+    <SolidColorBrush x:Key="BrushPericoloTenue" Color="#1FEF4444"/>
+    <SolidColorBrush x:Key="BrushPericoloBordo" Color="#52EF4444"/>
+
+    <SolidColorBrush x:Key="BrushVelo" Color="#B30C121B"/>
+    <SolidColorBrush x:Key="BrushEvidenzaAggiunta" Color="#1E4D2E"/>
+    <SolidColorBrush x:Key="BrushEvidenzaAggiuntaPiena" Color="#2B6B40"/>
+    <SolidColorBrush x:Key="BrushEvidenzaRimossa" Color="#3A1D1F"/>
+
+    <SolidColorBrush x:Key="BrushLateraleSfondo" Color="#090E16"/>
+
+    <!-- MaterialDesign (ComboBox, DatePicker, selezioni): lo stesso blu, un tono più chiaro per il fondo scuro. -->
+    <SolidColorBrush x:Key="PrimaryHueLightBrush" Color="#7A9DEB"/>
+    <SolidColorBrush x:Key="PrimaryHueMidBrush" Color="#4A7BE0"/>
+    <SolidColorBrush x:Key="PrimaryHueDarkBrush" Color="#3A66C4"/>
+</ResourceDictionary>

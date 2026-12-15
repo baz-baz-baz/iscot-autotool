@@ -4,6 +4,7 @@ using System.Windows;
 using System.Collections.Generic;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Core.Notifiche;
 using PersonalAutomationTool.Core.Sorgenti;
 using PersonalAutomationTool.Modules.Verifiche;
 
@@ -212,6 +213,9 @@ public partial class App : Application
             }
         });
 
+        // Il tema dell'ultima volta (chiaro o scuro) prima che esista una finestra: nessun lampo di bianco all'apertura.
+        GestoreTema.Corrente.ApplicaPreferenza();
+
         var finestraPrincipale = new MainWindow();
         MainWindow = finestraPrincipale;
 
@@ -245,6 +249,10 @@ public partial class App : Application
         // l'applicazione nascosta nell'area di notifica. Il costruttore non tocca il disco sul thread UI:
         // lettura e watcher partono in background.
         _ = VerificheViewModel.Corrente;
+
+        // Percorsi Hitachi verificati una volta, poco dopo l'avvio e senza fretta: il pallino di Impostazioni li segnala
+        // prima che servano a Report Excel o a Verifiche (§6.1-septuagies-quater).
+        _ = ControllaPercorsiHitachiAsync();
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificheAggiornate>(evento =>
         {
             if (evento.DaNotificare is { } variazioni) OnVariazioniVerifiche(finestraPrincipale, variazioni);
@@ -254,7 +262,7 @@ public partial class App : Application
         // (§6.1-quinquagies-octies): stessa notifica cliccabile, stesso lampeggio in barra.
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<TreniConVerificheEntrati>(evento =>
         {
-            _trayIcon?.MostraNotifica(evento.Titolo, evento.Testo, contesto: evento);
+            Notifica(evento.Titolo, evento.Testo, evento, IconeNotifica.Treno, TonoNotifica.Info);
             finestraPrincipale.SegnalaInBarra();
         }));
 
@@ -262,7 +270,7 @@ public partial class App : Application
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificaRealtimeOutlookConclusa>(evento =>
         {
             if (evento.Esito.NuovaVersione)
-                _trayIcon?.MostraNotifica("Realtime aggiornato", evento.Esito.Messaggio, contesto: evento);
+                Notifica("Realtime aggiornato", evento.Esito.Messaggio, evento, IconeNotifica.Aggiorna, TonoNotifica.Neutro);
         }));
     }
 
@@ -273,27 +281,48 @@ public partial class App : Application
     /// </summary>
     private void OnVariazioniVerifiche(MainWindow finestraPrincipale, VerificheVariazioni variazioni)
     {
-        _trayIcon?.MostraNotifica(variazioni.Titolo, variazioni.Testo, contesto: variazioni);
+        Notifica(variazioni.Titolo, variazioni.Testo, variazioni, IconeNotifica.Verifiche, TonoNotifica.Primario);
         finestraPrincipale.SegnalaInBarra();
     }
 
     /// <summary>
-    /// Clic su una notifica. Se riguarda VERIFICHE: scheda VERIFICHE aperta, scorrimento fino alla prima
-    /// variazione, finestra ripristinata e in primo piano — in quest'ordine, così le evidenziazioni partono
-    /// nell'istante in cui la finestra diventa attiva, sotto gli occhi dell'utente. Altrimenti (l'avviso
-    /// "ancora attivo") riapre semplicemente la finestra.
+    /// La verifica dei percorsi Hitachi dell'avvio (in sola lettura, fuori dal thread UI): aspetta che l'avvio si sia
+    /// assestato, poi aggiorna il pallino di Impostazioni. Problemi nuovi vanno anche nel centro notifiche, non in un
+    /// avviso di Windows: non sono urgenti, e all'avvio l'utente è davanti al programma.
+    /// </summary>
+    private static async Task ControllaPercorsiHitachiAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        var stato = Modules.Home.StatoPercorsiHitachi.Predefinito;
+        if (await stato.ControllaAsync())
+        {
+            CentroNotifiche.Predefinito.Aggiungi("Percorsi Hitachi da controllare",
+                Modules.Home.StatoPercorsiHitachi.Descrivi(stato.Errori, stato.Avvisi) + ": i dettagli in Impostazioni › Percorsi Hitachi",
+                IconeNotifica.Avviso, TonoNotifica.Attenzione, new DestinazioneNotifica("impostazioni"));
+        }
+    }
+
+    /// <summary>
+    /// Notifica di Windows e, la stessa, nel centro notifiche della finestra (la campanella): l'avviso di Windows
+    /// sparisce dopo pochi secondi, la voce del centro resta per la sessione. Il contesto dice che cosa aprire al clic,
+    /// da una parte come dall'altra.
+    /// </summary>
+    private void Notifica(string titolo, string testo, object contesto, string icona, TonoNotifica tono)
+    {
+        CentroNotifiche.Predefinito.Aggiungi(titolo, testo, icona, tono, contesto);
+        _trayIcon?.MostraNotifica(titolo, testo, contesto: contesto);
+    }
+
+    /// <summary>
+    /// Clic su una notifica di Windows: la stessa voce del centro notifiche diventa letta, poi la finestra apre il punto
+    /// giusto (<see cref="MainWindow.ApriDaNotifica"/>) e torna in primo piano — in quest'ordine, così le evidenziazioni
+    /// di VERIFICHE partono nell'istante in cui la finestra diventa attiva, sotto gli occhi dell'utente. L'avviso
+    /// "ancora attivo" non ha contesto: riapre semplicemente la finestra.
     /// </summary>
     private static void OnNotificaCliccata(MainWindow finestraPrincipale, object? contesto)
     {
-        if (contesto is VerificheVariazioni)
-        {
-            finestraPrincipale.ApriVerifiche().MostraVariazioni();
-        }
-        else if (contesto is TreniConVerificheEntrati or VerificaRealtimeOutlookConclusa)
-        {
-            finestraPrincipale.ApriVerifiche();
-        }
-
+        CentroNotifiche.Predefinito.SegnaLettaPerContesto(contesto);
+        finestraPrincipale.ApriDaNotifica(contesto);
         finestraPrincipale.MostraInPrimoPiano();
     }
 

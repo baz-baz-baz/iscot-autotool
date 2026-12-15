@@ -59,7 +59,7 @@ namespace PersonalAutomationTool.Modules.Excel
             get => _selectedFolder;
             set
             {
-                if (SetProperty(ref _selectedFolder, value))
+                if (SetProperty(ref _selectedFolder, value) && !_caricamentoSospeso)
                 {
                     _ = CheckAndLoadExistingReportAsync();
                 }
@@ -87,7 +87,81 @@ namespace PersonalAutomationTool.Modules.Excel
             set => SetProperty(ref _loadingMessage, value);
         }
 
-        private string? _currentExcelFilePath;
+        private string? _reportCorrente;
+
+        /// <summary>Il Report Interventi caricato; ogni cambio aggiorna nome e posizione mostrati dalla scheda.</summary>
+        private string? ReportCorrente
+        {
+            get => _reportCorrente;
+            set
+            {
+                if (!SetProperty(ref _reportCorrente, value)) return;
+                OnPropertyChanged(nameof(NomeReport));
+                OnPropertyChanged(nameof(PosizioneReport));
+                OnPropertyChanged(nameof(HaReport));
+            }
+        }
+
+        /// <summary>Nome del file del report caricato, o un invito a sceglierne uno.</summary>
+        public string NomeReport => ReportCorrente is null ? "Nessun report caricato" : Path.GetFileName(ReportCorrente);
+
+        /// <summary>Dove si trova il report caricato.</summary>
+        public string PosizioneReport => ReportCorrente is null
+            ? "Il report si cerca nella cartella dell'intervento, in LOG & DUMP e nella cartella Hitachi."
+            : Path.GetDirectoryName(ReportCorrente) ?? string.Empty;
+
+        public bool HaReport => ReportCorrente is not null;
+
+        // ------------------------------------------------------------------
+        // Scheda "Report Excel" di Interventi (§6.1-septuagies-quater di PROJECT_MEMORY.md)
+        // ------------------------------------------------------------------
+
+        /// <summary>Vero mentre <see cref="MostraIntervento"/> cambia sezione: il report si legge una volta sola, dopo.</summary>
+        private bool _caricamentoSospeso;
+
+        private bool _sezioneDisponibile = true;
+        /// <summary>La flotta dell'intervento ha un Report Interventi (non ETR421, ETR521, ETR522).</summary>
+        public bool SezioneDisponibile { get => _sezioneDisponibile; private set => SetProperty(ref _sezioneDisponibile, value); }
+
+        /// <summary>La sezione del report (una di <see cref="Trains"/>) di una cartella madre; null se nessuna.</summary>
+        internal static string? SezionePerCartella(string? nomeCartella)
+        {
+            if (string.IsNullOrWhiteSpace(nomeCartella)) return null;
+            string[] sezioni = ["E404P", "ETR700", "ETR1000 I-F", "ETR1000 / 1000FH"];
+            return sezioni.FirstOrDefault(s => MatchesTrain(nomeCartella, s));
+        }
+
+        /// <summary>
+        /// Mostra il report dell'intervento scelto in Interventi: sezione e cartella dall'intervento, con una sola
+        /// lettura del report. Lo stesso intervento già a video non rilegge nulla.
+        /// </summary>
+        public void MostraIntervento(string? nomeCartella)
+        {
+            string? sezione = SezionePerCartella(nomeCartella);
+            SezioneDisponibile = sezione is not null;
+            if (sezione is null)
+            {
+                _caricamentoSospeso = true;
+                try
+                {
+                    SelectedTrain = null;
+                    SelectedFolder = null;
+                }
+                finally { _caricamentoSospeso = false; }
+                FormFields.Clear();
+                ReportCorrente = null;
+                return;
+            }
+
+            if (SelectedTrain == sezione && SelectedFolder == nomeCartella) return;
+
+            _caricamentoSospeso = true;
+            try { SelectedTrain = sezione; }
+            finally { _caricamentoSospeso = false; }
+
+            if (SelectedFolder == nomeCartella) _ = CheckAndLoadExistingReportAsync();
+            else SelectedFolder = nomeCartella;
+        }
 
         /// <summary>
         /// Vero mentre è in corso un'operazione che scrive o sposta il file del report
@@ -105,8 +179,8 @@ namespace PersonalAutomationTool.Modules.Excel
 
         public ExcelViewModel()
         {
-            // Set default selection
-            SelectedTrain = Trains.FirstOrDefault();
+            // Nessuna sezione scelta in partenza: la sceglie l'intervento aperto in Interventi (MostraIntervento). La vista
+            // nasce con la pagina Interventi, all'avvio, e scegliere qui la prima sezione aprirebbe un report in Excel.
 
             SpostaReportCommand = new RelayCommand(ExecuteSpostaReport, CanExecuteSpostaReport);
             ScriviReportCommand = new RelayCommand(ExecuteScriviReport, CanExecuteScriviReport);
@@ -127,19 +201,19 @@ namespace PersonalAutomationTool.Modules.Excel
 
         private void OnCartellaLogDumpCambiata(CartellaLogDumpCambiata cambio)
         {
-            string? attuale = _currentExcelFilePath;
+            string? attuale = ReportCorrente;
             string? rimappato = attuale is null ? null : LogDumpPathManager.Rimappa(attuale, cambio.VecchiaCartella, cambio.NuovaCartella);
 
             if (rimappato is not null && File.Exists(rimappato))
             {
                 // Stesso file, nuova posizione: si aggiorna solo il percorso, senza ricaricare il
                 // modulo (i campi compilati e non ancora scritti nel report restano).
-                _currentExcelFilePath = rimappato;
+                ReportCorrente = rimappato;
             }
             else if (rimappato is not null)
             {
                 // Il report non è arrivato nella nuova cartella: lo si cerca da capo.
-                _currentExcelFilePath = null;
+                ReportCorrente = null;
                 _ = CheckAndLoadExistingReportAsync();
             }
             // rimappato nullo: nessun report aperto, o report fuori da LOG & DUMP (percorso ancora valido).
@@ -281,7 +355,7 @@ namespace PersonalAutomationTool.Modules.Excel
                 IsLoading = false;
                 await Task.Delay(100);
                 MessageBox.Show(
-                    Core.FileOperationRetry.BuildDiagnosticMessage(_currentExcelFilePath ?? "Report Interventi", ex),
+                    Core.FileOperationRetry.BuildDiagnosticMessage(ReportCorrente ?? "Report Interventi", ex),
                     "File in uso", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
@@ -301,7 +375,7 @@ namespace PersonalAutomationTool.Modules.Excel
         {
             try
             {
-                _currentExcelFilePath = filePath;
+                ReportCorrente = filePath;
 
                 var fields = await Task.Run(() => 
                 {
@@ -1199,9 +1273,12 @@ namespace PersonalAutomationTool.Modules.Excel
                 // Se l'elenco è invariato e la selezione è già quella che verrebbe riapplicata,
                 // il ciclo Clear/riempi/riseleziona terminerebbe esattamente nello stesso stato:
                 // lo si salta per intero.
-                if (FoldersUnchanged(newFolders) &&
-                    ((newFolders.Count > 0 && SelectedFolder == newFolders[0]) ||
-                     (newFolders.Count == 0 && SelectedFolder == null)))
+                // La cartella scelta resta scelta finché esiste (la sceglie l'intervento aperto in Interventi):
+                // solo se è sparita si passa alla prima.
+                string? daSelezionare = SelectedFolder is not null && newFolders.Contains(SelectedFolder)
+                    ? SelectedFolder
+                    : newFolders.FirstOrDefault();
+                if (FoldersUnchanged(newFolders) && SelectedFolder == daSelezionare)
                 {
                     return;
                 }
@@ -1212,15 +1289,7 @@ namespace PersonalAutomationTool.Modules.Excel
                     AvailableFolders.Add(name);
                 }
 
-                // Optional: Select the first one automatically if available
-                if (AvailableFolders.Count > 0)
-                {
-                    SelectedFolder = AvailableFolders[0];
-                }
-                else
-                {
-                    SelectedFolder = null;
-                }
+                SelectedFolder = daSelezionare;
             }
             catch (Exception ex)
             {
@@ -1241,12 +1310,12 @@ namespace PersonalAutomationTool.Modules.Excel
 
         private bool CanExecuteScriviReport(object? parameter)
         {
-            return !string.IsNullOrEmpty(_currentExcelFilePath) && File.Exists(_currentExcelFilePath);
+            return !string.IsNullOrEmpty(ReportCorrente) && File.Exists(ReportCorrente);
         }
 
         private async void ExecuteScriviReport(object? parameter)
         {
-            if (string.IsNullOrEmpty(_currentExcelFilePath) || !File.Exists(_currentExcelFilePath))
+            if (string.IsNullOrEmpty(ReportCorrente) || !File.Exists(ReportCorrente))
             {
                 MessageBox.Show("Nessun file Excel caricato.", "Errore", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -1264,7 +1333,7 @@ namespace PersonalAutomationTool.Modules.Excel
                     valuesByColumn[i + 2] = FormFields[i].FieldValue;
                 }
 
-                string reportPath = _currentExcelFilePath;
+                string reportPath = ReportCorrente;
 
                 // Risolto per nome esatto, mai per posizione: il foglio Interventi non è sempre la
                 // prima scheda del workbook (ETR500 ed ETR1000 I-F hanno un foglio grafico o
@@ -1332,14 +1401,14 @@ namespace PersonalAutomationTool.Modules.Excel
 
         private bool CanExecuteRiportaReport(object? parameter)
         {
-            return !string.IsNullOrEmpty(_currentExcelFilePath) && File.Exists(_currentExcelFilePath) && (SelectedTrain == "ETR700" || SelectedTrain == "E404P" || SelectedTrain == "ETR1000 / 1000FH" || SelectedTrain == "ETR1000 I-F");
+            return !string.IsNullOrEmpty(ReportCorrente) && File.Exists(ReportCorrente) && (SelectedTrain == "ETR700" || SelectedTrain == "E404P" || SelectedTrain == "ETR1000 / 1000FH" || SelectedTrain == "ETR1000 I-F");
         }
 
         private async void ExecuteRiportaReport(object? parameter)
         {
             try
             {
-                if (string.IsNullOrEmpty(_currentExcelFilePath) || !File.Exists(_currentExcelFilePath))
+                if (string.IsNullOrEmpty(ReportCorrente) || !File.Exists(ReportCorrente))
                 {
                     MessageBox.Show("Nessun file Excel caricato.", "Errore", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
@@ -1409,7 +1478,7 @@ namespace PersonalAutomationTool.Modules.Excel
                     return;
                 }
 
-                string newFileName = $"Report Interventi {trainPrefix} {currentDateTime} {cleanTech}{Path.GetExtension(_currentExcelFilePath)}";
+                string newFileName = $"Report Interventi {trainPrefix} {currentDateTime} {cleanTech}{Path.GetExtension(ReportCorrente)}";
 
                 if (!Directory.Exists(hitachiDir))
                 {
@@ -1420,7 +1489,7 @@ namespace PersonalAutomationTool.Modules.Excel
                 }
 
                 string destinationPath = Path.Combine(hitachiDir, newFileName);
-                string sourcePath = _currentExcelFilePath;
+                string sourcePath = ReportCorrente;
 
                 // Riprova su violazione di condivisione con backoff esponenziale: la destinazione è
                 // una cartella sincronizzata, dove il client OneDrive/SharePoint può agganciare il
@@ -1440,7 +1509,7 @@ namespace PersonalAutomationTool.Modules.Excel
                 await Task.Delay(100);
                 MessageBox.Show($"Report riportato con successo nella cartella d'origine come:\n{newFileName}", "Successo", MessageBoxButton.OK, MessageBoxImage.Information);
 
-                _currentExcelFilePath = null;
+                ReportCorrente = null;
                 FormFields.Clear();
             }
             catch (Exception ex) when (Core.FileOperationRetry.IsSharingViolation(ex))
@@ -1451,7 +1520,7 @@ namespace PersonalAutomationTool.Modules.Excel
                 IsLoading = false;
                 await Task.Delay(100);
                 MessageBox.Show(
-                    Core.FileOperationRetry.BuildDiagnosticMessage(_currentExcelFilePath ?? string.Empty, ex),
+                    Core.FileOperationRetry.BuildDiagnosticMessage(ReportCorrente ?? string.Empty, ex),
                     "File in uso", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)

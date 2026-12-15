@@ -2,61 +2,65 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Stato del turno"
-        Width="480" SizeToContent="Height"
+        Width="500" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
-        Background="White">
+        Background="{DynamicResource BrushSuperficie}"
+        FontFamily="{StaticResource CarattereTesto}">
 
-    <StackPanel Margin="24">
-        <TextBlock Text="Qual è lo stato delle attività per questo turno?" FontSize="16"
-                   FontWeight="SemiBold" Foreground="#1F2937" TextWrapping="Wrap"/>
+    <!-- Tema del redesign (§6.1-septuagies-ter): le tre scelte nei toni di stato del tema (verde, arancio,
+         rosso), come i colori che ciascuna dà al corpo dell'email. Stili Tema* con template proprio: niente più
+         chrome di MaterialDesign che tagliava le etichette su due righe (§6.1-sedecies). -->
+    <Window.Resources>
+        <Style x:Key="SceltaStato" TargetType="Button" BasedOn="{StaticResource TemaPulsante}">
+            <Setter Property="MinHeight" Value="44"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="24,22,24,22">
+        <TextBlock Text="Qual è lo stato delle attività per questo turno?" Style="{StaticResource TemaTitoloCard}"
+                   FontSize="16" TextWrapping="Wrap"/>
         <TextBlock Text="La scelta determina il colore e il testo del corpo dell'email."
-                   Margin="0,6,0,20" FontSize="12" Foreground="#6B7280" TextWrapping="Wrap"/>
+                   Margin="0,6,0,18" Style="{StaticResource TemaTestoTenue}"/>
 
         <!-- Treni con verifiche in arrivo secondo il Realtime (§6.1-septuagies): visibile solo con un suggerimento.
              "Ci sono attività previste" è allora il pulsante predefinito e ha il fuoco: Invio conferma. -->
         <Border x:Name="RiquadroRealtime" Visibility="Collapsed" Margin="0,0,0,16" Padding="12,10"
-                Background="#FFF8E1" BorderBrush="#FFD54F" BorderThickness="1" CornerRadius="4">
+                Background="{DynamicResource BrushAttenzioneTenue}" BorderBrush="{DynamicResource BrushAttenzioneBordo}"
+                BorderThickness="1" CornerRadius="8">
             <StackPanel>
-                <TextBlock x:Name="TitoloRealtime" FontWeight="SemiBold" Foreground="#5D4300" TextWrapping="Wrap"/>
+                <TextBlock x:Name="TitoloRealtime" FontWeight="SemiBold" Foreground="{DynamicResource BrushAttenzione}" TextWrapping="Wrap"/>
                 <ItemsControl x:Name="TreniRealtime" Margin="0,6,0,0">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Riassunto, StringFormat='• {0}'}" Foreground="#5D4300"
-                                       FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding Riassunto, StringFormat='• {0}'}" Foreground="{DynamicResource BrushTesto2}"
+                                       FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Text="Già scelto «Ci sono attività previste»: le verifiche verranno scritte nel corpo della mail."
-                           Margin="0,8,0,0" FontSize="12" Foreground="#6B7280" TextWrapping="Wrap"/>
+                           Margin="0,8,0,0" Style="{StaticResource TemaTestoTenue}" FontSize="12"/>
             </StackPanel>
         </Border>
 
-        <!-- Style="{x:Null}" su tutti e quattro: senza, i Button ereditano implicitamente lo stile
-             globale di MaterialDesignThemes (caricato in App.xaml, si applica a ogni Button senza uno
-             Style esplicito) che li ritaglia nel proprio chrome pensato per etichette brevi in
-             maiuscolo, tagliando il testo su due righe come "Non ci sono attività da svolgere". Con
-             Style="{x:Null}" si torna al Button di sistema, che rispetta Background/Foreground/Padding
-             locali senza ritagliare nulla — lo stesso motivo per cui "PulsanteAzione"/"PulsantePrimario"
-             nella vista principale usano uno Style con nome invece di lasciare quello implicito. -->
-        <Button x:Name="BtnNessunaAttivita" Content="Non ci sono attività da svolgere" Style="{x:Null}"
-                Margin="0,0,0,10" Padding="12,10" HorizontalContentAlignment="Left"
-                Background="#E8F5E9" BorderBrush="#A5D6A7" Foreground="#1B5E20"
-                FontWeight="SemiBold" Cursor="Hand" Click="NessunaAttivita_Click"/>
+        <Button x:Name="BtnNessunaAttivita" Content="Non ci sono attività da svolgere" Style="{StaticResource SceltaStato}"
+                Background="{DynamicResource BrushSuccessoTenue}" BorderBrush="{DynamicResource BrushSuccessoBordo}"
+                Foreground="{DynamicResource BrushSuccesso}" Click="NessunaAttivita_Click"/>
 
-        <Button x:Name="BtnAttivitaPreviste" Content="Ci sono attività previste" Style="{x:Null}"
-                Margin="0,0,0,10" Padding="12,10" HorizontalContentAlignment="Left"
-                Background="#FFF8E1" BorderBrush="#FFD54F" Foreground="#8A6100"
-                FontWeight="SemiBold" Cursor="Hand" Click="AttivitaPreviste_Click"/>
+        <Button x:Name="BtnAttivitaPreviste" Content="Ci sono attività previste" Style="{StaticResource SceltaStato}"
+                Background="{DynamicResource BrushAttenzioneTenue}" BorderBrush="{DynamicResource BrushAttenzioneBordo}"
+                Foreground="{DynamicResource BrushAttenzione}" Click="AttivitaPreviste_Click"/>
 
-        <Button x:Name="BtnAttivitaImminenti" Content="Ci sono attività imminenti o in corso" Style="{x:Null}"
-                Margin="0,0,0,20" Padding="12,10" HorizontalContentAlignment="Left"
-                Background="#FFEBEE" BorderBrush="#EF9A9A" Foreground="#B71C1C"
-                FontWeight="SemiBold" Cursor="Hand" Click="AttivitaImminenti_Click"/>
+        <Button x:Name="BtnAttivitaImminenti" Content="Ci sono attività imminenti o in corso" Style="{StaticResource SceltaStato}"
+                Background="{DynamicResource BrushPericoloTenue}" BorderBrush="{DynamicResource BrushPericoloBordo}"
+                Foreground="{DynamicResource BrushPericolo}" Margin="0,0,0,18" Click="AttivitaImminenti_Click"/>
 
-        <Button Content="Annulla" Style="{x:Null}" Width="100" Padding="10,6" HorizontalAlignment="Right"
-                Background="#F0F0F0" BorderBrush="#CCCCCC" Foreground="#333333"
+        <Button Content="Annulla" Style="{StaticResource TemaPulsante}" MinWidth="100" HorizontalAlignment="Right"
                 IsCancel="True" Click="Annulla_Click"/>
     </StackPanel>
 </Window>
