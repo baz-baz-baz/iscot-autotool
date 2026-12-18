@@ -21,8 +21,16 @@ namespace PersonalAutomationTool.Core
             // passano da AppPaths.
             AppPaths.Initialize();
 
-            // La posizione di LOG & DUMP scelta dall'utente (o il Desktop, se non l'ha mai cambiata).
-            LogDumpPathManager.Initialize(AppPaths.DataFile(LogDumpPathManager.NomeFileConfigurazione));
+            // Cantieri (DESIGN_CANTIERI.md §7.6): lo stato di sempre passa nella cartella di IMC AV Milano, con copia
+            // verificata e senza cancellare nulla. Un file che non si copia resta in uso alla radice per questa sessione.
+            var migrazione = Cantieri.MigrazioneCantieri.Esegui(AppPaths.DataFolder);
+            Cantieri.PercorsiCantiere.ImpostaRimastiInRadice(Cantieri.SiteId.Milano, migrazione.RimastiInRadice);
+
+            // L'ultimo cantiere scelto (o IMC AV Milano al primo avvio). I servizi partono più avanti, in App.AvviaAsync.
+            Cantieri.CantiereManager.Inizializza(Cantieri.AppPrefsStore.Predefinito(), Eventi.EventBus.Predefinito);
+
+            // La posizione di LOG & DUMP di Milano scelta dall'utente (o il Desktop, se non l'ha mai cambiata).
+            LogDumpPathManager.Initialize(Cantieri.PercorsiCantiere.Milano.DataFile(LogDumpPathManager.NomeFileConfigurazione));
             LogDumpPathManager.Corrente!.GetLogDumpDirectory();
         }
 

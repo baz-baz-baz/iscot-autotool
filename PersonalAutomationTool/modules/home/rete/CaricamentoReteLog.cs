@@ -30,7 +30,7 @@ namespace PersonalAutomationTool.Modules.Home.Rete
             _percorso = percorso;
         }
 
-        public static CaricamentoReteLog Predefinito() => new(AppPaths.DataFile(NomeFile));
+        public static CaricamentoReteLog Predefinito() => new(Core.Cantieri.PercorsiCantiere.Milano.DataFile(NomeFile));
 
         public string Percorso => _percorso;
 

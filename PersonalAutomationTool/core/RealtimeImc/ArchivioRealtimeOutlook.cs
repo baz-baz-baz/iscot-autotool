@@ -19,8 +19,8 @@ namespace PersonalAutomationTool.Core.RealtimeImc
     }
 
     /// <summary>
-    /// <c>realtime_outlook.json</c> nella cartella dati (<see cref="AppPaths.DataFolder"/>, cioè
-    /// <c>%LOCALAPPDATA%\iscot-autotool</c>: fuori dal repository e per utente Windows). Contiene l'ultima versione
+    /// <c>realtime_outlook.json</c> nella cartella di IMC AV Milano (<see cref="Cantieri.PercorsiCantiere.Milano"/>, cioè
+    /// <c>%LOCALAPPDATA%\iscot-autotool\sites\imc_av_milano</c>: fuori dal repository e per utente Windows). Contiene l'ultima versione
     /// scaricata (EntryID della mail, ricezione, dimensione, SHA-256) e le cartelle dei gruppi in cui arriva il Realtime
     /// (identificativi e nome). Nessun mittente, oggetto o testo di mail; gli identificativi di Outlook contengono, in forma
     /// codificata, la casella dell'utente, come il profilo di Outlook stesso, e restano su questo PC. Sparisce con "Reset a
@@ -52,7 +52,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
         }
 
         /// <summary>Il file nella cartella dati dell'applicazione. Solo dopo <see cref="AppPaths.Initialize"/>.</summary>
-        public static ArchivioRealtimeOutlook Predefinito() => new(AppPaths.DataFile(NomeFile));
+        public static ArchivioRealtimeOutlook Predefinito() => new(Cantieri.PercorsiCantiere.Milano.DataFile(NomeFile));
 
         public string PercorsoFile => _percorsoFile;
 
@@ -213,7 +213,7 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             _percorsoFile = percorsoFile;
         }
 
-        public static RegistroRealtimeOutlook Predefinito() => new(AppPaths.DataFile(NomeFile));
+        public static RegistroRealtimeOutlook Predefinito() => new(Cantieri.PercorsiCantiere.Milano.DataFile(NomeFile));
 
         public string PercorsoFile => _percorsoFile;
 

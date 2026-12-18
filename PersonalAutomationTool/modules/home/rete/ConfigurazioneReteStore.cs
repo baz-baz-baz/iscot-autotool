@@ -39,7 +39,7 @@ namespace PersonalAutomationTool.Modules.Home.Rete
         }
 
         /// <summary>Store sul file reale della cartella dati dell'applicazione.</summary>
-        public static ConfigurazioneReteStore Predefinito() => new(AppPaths.DataFile(NomeFile));
+        public static ConfigurazioneReteStore Predefinito() => new(Core.Cantieri.PercorsiCantiere.Milano.DataFile(NomeFile));
 
         public string PercorsoFile => _percorsoFile;
 

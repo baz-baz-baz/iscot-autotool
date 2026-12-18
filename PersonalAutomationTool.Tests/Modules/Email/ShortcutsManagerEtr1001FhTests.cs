@@ -17,7 +17,7 @@ namespace PersonalAutomationTool.Tests.Modules.Email
     /// silenziosa dell'esperienza d'uso).
     /// <para>
     /// Stesso schema di <see cref="PersonalAutomationTool.Tests.Core.HitachiPathsManagerTests"/>:
-    /// <c>shortcuts.json</c> vive in <c>AppPaths.DataFolder</c>, che nei test è la cartella temporanea di
+    /// <c>shortcuts.json</c> vive nella cartella di Milano (<c>sites\imc_av_milano</c>) sotto <c>AppPaths.DataFolder</c>, che nei test è la cartella temporanea di
     /// <see cref="CartelleDiProva"/> e mai quella dell'applicazione installata. Ogni test parte senza il
     /// file e lo rimuove alla fine.
     /// </para>
@@ -30,7 +30,7 @@ namespace PersonalAutomationTool.Tests.Modules.Email
         public ShortcutsManagerEtr1001FhTests()
         {
             AppPaths.Initialize();
-            _configPath = AppPaths.DataFile("shortcuts.json");
+            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("shortcuts.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
         }

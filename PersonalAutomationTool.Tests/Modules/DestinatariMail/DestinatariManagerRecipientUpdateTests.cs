@@ -55,7 +55,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
         {
             // Cartella dati temporanea di CartelleDiProva, mai quella dell'applicazione installata.
             AppPaths.Initialize();
-            _configPath = AppPaths.DataFile("destinatari.json");
+            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("destinatari.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
 

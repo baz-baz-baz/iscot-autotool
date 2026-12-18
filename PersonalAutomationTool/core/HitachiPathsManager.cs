@@ -44,7 +44,7 @@ namespace PersonalAutomationTool.Core
         private static DateTime _cachedWriteTimeUtc;
         private static long _cachedLength = -1;
 
-        private static string ConfigFilePath => AppPaths.DataFile("hitachi_paths.json");
+        private static string ConfigFilePath => Cantieri.PercorsiCantiere.Milano.DataFile("hitachi_paths.json");
 
         private static string? ReadConfigJson(string path)
         {
