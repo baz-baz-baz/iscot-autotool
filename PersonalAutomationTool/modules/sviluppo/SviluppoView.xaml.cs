@@ -5,8 +5,10 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Modules.Database;
 using PersonalAutomationTool.Modules.DestinatariMail;
+using PersonalAutomationTool.Modules.Fiorenza;
 
 namespace PersonalAutomationTool.Modules.Sviluppo
 {
@@ -21,11 +23,18 @@ namespace PersonalAutomationTool.Modules.Sviluppo
     /// §6.1-vicies-octies). Si costruiscono alla prima apertura della loro linguetta: DATABASE apre una connessione
     /// SQLite, e non serve finché nessuno la guarda.
     /// </para>
+    ///
+    /// <para>
+    /// <b>Cantieri</b> (DESIGN_CANTIERI.md §7.7): DATABASE è la stessa per i due cantieri, perché i database sono in comune.
+    /// DESTINATARI MAIL è del cantiere attivo: quelli di IMC AV Milano, o la pagina di IMC Fiorenza, che non ne ha ancora.
+    /// Il cantiere lo comunica <c>MainWindow</c> con <see cref="ImpostaCantiere"/>.
+    /// </para>
     /// </summary>
     public partial class SviluppoView : UserControl, IDisposable
     {
         private readonly CacheViste _viste = new();
         private SbloccoSviluppo? _stato;
+        private SiteId _cantiere = SiteId.Milano;
 
         public SviluppoView()
         {
@@ -66,12 +75,23 @@ namespace PersonalAutomationTool.Modules.Sviluppo
             if (IsVisible) MettiFocusPassword();
         }
 
+        /// <summary>Il cantiere attivo: decide quali destinatari mostra la prima linguetta.</summary>
+        public void ImpostaCantiere(SiteId cantiere)
+        {
+            if (_cantiere == cantiere) return;
+            _cantiere = cantiere;
+            MostraScheda();
+        }
+
         private void MostraScheda()
         {
             if (_stato is not { Sbloccato: true }) return;
-            AreaSottomodulo.Content = TabDatabase.IsChecked == true
-                ? _viste.Ottieni<DatabaseView>()
-                : _viste.Ottieni<DestinatariMailView>();
+            if (TabDatabase.IsChecked == true)
+                AreaSottomodulo.Content = _viste.Ottieni<DatabaseView>();
+            else if (_cantiere == SiteId.Milano)
+                AreaSottomodulo.Content = _viste.Ottieni<DestinatariMailView>();
+            else
+                AreaSottomodulo.Content = _viste.Ottieni<DestinatariFiorenzaView>();
         }
 
         private void MettiFocusPassword() =>

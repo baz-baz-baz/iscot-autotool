@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:PersonalAutomationTool"
         xmlns:converters="clr-namespace:PersonalAutomationTool.Core.Converters"
         Style="{StaticResource FinestraApplicazioneStyle}"
-        Title="Personal Automation Tool" Height="768" Width="1366" MinWidth="1000" MinHeight="600"
+        Title="{Binding Cantiere.TitoloFinestra, FallbackValue='Personal Automation Tool'}" Height="768" Width="1366" MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
         Background="{DynamicResource BrushSfondo}"
@@ -68,6 +68,102 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Scelta del cantiere sotto il nome dell'applicazione (DESIGN_CANTIERI.md §7.5): chiusa mostra il sottotitolo
+             «<cantiere> · Tecnico SSB» (nel Tag) con una freccia; aperta, i cantieri con i loro turni. -->
+        <Style x:Key="VoceSelettoreCantiere" TargetType="ComboBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Fondo" Background="Transparent" CornerRadius="7" Padding="10,8">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushPrimarioTenue}"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SelettoreCantiereLaterale" TargetType="ComboBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource VoceSelettoreCantiere}"/>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="&#xE73E;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="12,0,0,0"
+                                       Foreground="{DynamicResource BrushPrimarioTesto}"
+                                       Visibility="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ComboBoxItem}, Converter={StaticResource VisibileSeVero}}"/>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Etichetta}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
+                                <TextBlock FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" Margin="0,1,0,0">
+                                    <Run Text="Turni"/>
+                                    <Run Text="{Binding RiepilogoTurni, Mode=OneWay}"/>
+                                </TextBlock>
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="Interruttore" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Fondo" Background="Transparent" CornerRadius="5" Padding="4,1,4,2">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushLateraleHover}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushLateraleHover}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" Style="{StaticResource TemaIcona}" FontSize="9" Margin="5,1,0,0"
+                                               Foreground="{DynamicResource BrushLateraleTenue}"/>
+                                    <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="11.5"
+                                               Foreground="{DynamicResource BrushLateraleTenue}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </ToggleButton>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="6" HorizontalOffset="-4" AllowsTransparency="True"
+                                   PopupAnimation="None" Focusable="False"
+                                   IsOpen="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border Width="250" Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordoForte}"
+                                        BorderThickness="1" CornerRadius="10" Padding="6" TextElement.FontFamily="{StaticResource CarattereTesto}">
+                                    <StackPanel>
+                                        <TextBlock Text="CANTIERE" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto3}" Margin="10,6,10,6"/>
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" Margin="10,8,10,6"
+                                                   Text="In comune ci sono solo il tuo profilo e i database: tutto il resto è separato."/>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -87,80 +183,101 @@
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="Personal Automation Tool" Foreground="{DynamicResource BrushLateraleForte}" FontWeight="SemiBold" FontSize="13.5"/>
-                        <TextBlock Text="IMC AV Milano · Tecnico SSB" Foreground="{DynamicResource BrushLateraleTenue}" FontSize="11.5"/>
+                        <ComboBox x:Name="CmbCantiere" Style="{StaticResource SelettoreCantiereLaterale}" Margin="-4,1,0,0"
+                                  ItemsSource="{Binding Cantiere.Cantieri}" SelectedItem="{Binding Cantiere.Selezionato, Mode=TwoWay}"
+                                  IsEnabled="{Binding Cantiere.Abilitato}" Tag="{Binding Cantiere.Sottotitolo}"
+                                  AutomationProperties.Name="Cantiere attivo"
+                                  ToolTip="Il cantiere su cui lavori. Ogni cantiere ha sezioni, impostazioni e notifiche proprie; in comune ci sono solo il tuo profilo e i database."/>
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Azione principale della giornata: sempre in vista, anche con Ctrl+N. -->
-                <Button DockPanel.Dock="Top" x:Name="BtnNuovoIntervento" Style="{StaticResource TemaPulsanteNuovoIntervento}"
-                        Click="Nav_NuovoIntervento" ToolTip="Crea le cartelle LOG e DUMP di un nuovo intervento (Ctrl+N)">
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="14" Margin="0,0,9,0"/>
-                        <Border DockPanel.Dock="Right" CornerRadius="5" Background="#26FFFFFF" Padding="5,1">
-                            <TextBlock Text="Ctrl N" FontSize="10.5" FontWeight="Normal" Foreground="#E6EEFF"/>
-                        </Border>
-                        <TextBlock Text="Nuovo intervento" VerticalAlignment="Center"/>
-                    </DockPanel>
-                </Button>
+                <!-- Le sezioni di IMC AV Milano: con un altro cantiere attivo non compaiono (DESIGN_CANTIERI.md §7.1). -->
+                <StackPanel DockPanel.Dock="Top" x:Name="SezioniMilano" Visibility="{Binding Cantiere.EMilano, Converter={StaticResource VisibileSeVero}}">
+                    <!-- Azione principale della giornata: sempre in vista, anche con Ctrl+N. -->
+                    <Button x:Name="BtnNuovoIntervento" Style="{StaticResource TemaPulsanteNuovoIntervento}"
+                            Click="Nav_NuovoIntervento" ToolTip="Crea le cartelle LOG e DUMP di un nuovo intervento (Ctrl+N)">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="14" Margin="0,0,9,0"/>
+                            <Border DockPanel.Dock="Right" CornerRadius="5" Background="#26FFFFFF" Padding="5,1">
+                                <TextBlock Text="Ctrl N" FontSize="10.5" FontWeight="Normal" Foreground="#E6EEFF"/>
+                            </Border>
+                            <TextBlock Text="Nuovo intervento" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
 
-                <!-- Pagina d'apertura: che cosa c'è da fare oggi, da tutti i moduli. -->
-                <RadioButton DockPanel.Dock="Top" x:Name="RbPanoramica" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
-                             Click="Nav_Panoramica" Margin="0,10,0,1" ToolTip="Da fare adesso, interventi in sospeso, treni in cantiere, attività recenti">
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE80A;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <TextBlock Text="Panoramica" VerticalAlignment="Center"/>
-                    </DockPanel>
-                </RadioButton>
+                    <!-- Pagina d'apertura: che cosa c'è da fare oggi, da tutti i moduli. -->
+                    <RadioButton x:Name="RbPanoramica" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
+                                 Click="Nav_Panoramica" Margin="0,10,0,1" ToolTip="Da fare adesso, interventi in sospeso, treni in cantiere, attività recenti">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE80A;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
+                            <TextBlock Text="Panoramica" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </RadioButton>
 
-                <TextBlock DockPanel.Dock="Top" Text="LAVORO QUOTIDIANO" Style="{StaticResource TemaEtichettaLaterale}"/>
+                    <TextBlock Text="LAVORO QUOTIDIANO" Style="{StaticResource TemaEtichettaLaterale}"/>
 
-                <!-- Interventi (la vecchia HOME). Le tre sottovoci aprono le schede del dettaglio: gruppo a sé, così restano
-                     accese insieme alla voce Interventi (§6.1-septuagies-quater di PROJECT_MEMORY.md). -->
-                <RadioButton DockPanel.Dock="Top" x:Name="RbInterventi" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
-                             Click="Nav_Interventi" ToolTip="Cartelle in LOG &amp; DUMP: ticket, data, ZIP, invio in rete, eliminazione">
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <Border DockPanel.Dock="Right" CornerRadius="99" Background="#1FFFFFFF" Padding="7,0,7,1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding InterventiAperti}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushLateraleForte}"/>
-                        </Border>
-                        <TextBlock Text="Interventi" VerticalAlignment="Center"/>
-                    </DockPanel>
-                </RadioButton>
-                <RadioButton DockPanel.Dock="Top" x:Name="RbPdf" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
-                             Content="File e PDF" Click="Nav_Pdf" ToolTip="Interventi, scheda File e PDF: rinomina dei PDF (FL, NdL, NC, ND)"/>
-                <RadioButton DockPanel.Dock="Top" x:Name="RbEmail" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
-                             Content="Email" Click="Nav_Email" ToolTip="Interventi, scheda Email: Chiusura Ticket e scadenze dell'intervento aperto"/>
-                <RadioButton DockPanel.Dock="Top" x:Name="RbExcel" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
-                             Content="Report Excel" Click="Nav_Excel" ToolTip="Interventi, scheda Report Excel: scrivi, sposta, riporta"/>
+                    <!-- Interventi (la vecchia HOME). Le tre sottovoci aprono le schede del dettaglio: gruppo a sé, così restano
+                         accese insieme alla voce Interventi (§6.1-septuagies-quater di PROJECT_MEMORY.md). -->
+                    <RadioButton x:Name="RbInterventi" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
+                                 Click="Nav_Interventi" ToolTip="Cartelle in LOG &amp; DUMP: ticket, data, ZIP, invio in rete, eliminazione">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
+                            <Border DockPanel.Dock="Right" CornerRadius="99" Background="#1FFFFFFF" Padding="7,0,7,1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding InterventiAperti}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BrushLateraleForte}"/>
+                            </Border>
+                            <TextBlock Text="Interventi" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="RbPdf" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
+                                 Content="File e PDF" Click="Nav_Pdf" ToolTip="Interventi, scheda File e PDF: rinomina dei PDF (FL, NdL, NC, ND)"/>
+                    <RadioButton x:Name="RbEmail" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
+                                 Content="Email" Click="Nav_Email" ToolTip="Interventi, scheda Email: Chiusura Ticket e scadenze dell'intervento aperto"/>
+                    <RadioButton x:Name="RbExcel" GroupName="SchedeInterventi" Checked="Voce_Checked" Style="{StaticResource TemaSottovoceLaterale}"
+                                 Content="Report Excel" Click="Nav_Excel" ToolTip="Interventi, scheda Report Excel: scrivi, sposta, riporta"/>
 
-                <RadioButton DockPanel.Dock="Top" x:Name="RbVerifiche" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
-                             Click="Nav_Verifiche" Margin="0,4,0,1" ToolTip="Verifiche aperte, aggiornate in tempo reale">
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE9D5;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <Border DockPanel.Dock="Right" CornerRadius="99" Background="{DynamicResource BrushPrimario}" Padding="7,0,7,1" VerticalAlignment="Center"
-                                Visibility="{Binding HaVerificheNuove, Converter={StaticResource VisibileSeVero}}">
-                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="White">
-                                <Run Text="{Binding VerificheNuove, Mode=OneWay}"/><Run Text=" nuove"/>
-                            </TextBlock>
-                        </Border>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Verifiche" VerticalAlignment="Center"/>
-                            <Ellipse Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoOk}" Width="7" Height="7" Margin="8,1,0,0"
-                                     ToolTip="Aggiornate in tempo reale"/>
-                        </StackPanel>
-                    </DockPanel>
-                </RadioButton>
+                    <RadioButton x:Name="RbVerifiche" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
+                                 Click="Nav_Verifiche" Margin="0,4,0,1" ToolTip="Verifiche aperte, aggiornate in tempo reale">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE9D5;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
+                            <Border DockPanel.Dock="Right" CornerRadius="99" Background="{DynamicResource BrushPrimario}" Padding="7,0,7,1" VerticalAlignment="Center"
+                                    Visibility="{Binding HaVerificheNuove, Converter={StaticResource VisibileSeVero}}">
+                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="White">
+                                    <Run Text="{Binding VerificheNuove, Mode=OneWay}"/><Run Text=" nuove"/>
+                                </TextBlock>
+                            </Border>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Verifiche" VerticalAlignment="Center"/>
+                                <Ellipse Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoOk}" Width="7" Height="7" Margin="8,1,0,0"
+                                         ToolTip="Aggiornate in tempo reale"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </RadioButton>
 
-                <RadioButton DockPanel.Dock="Top" x:Name="RbConsegne" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
-                             Click="Nav_PassaggioConsegne" ToolTip="Rapportino di turno per flotta, in PDF e come bozza Outlook">
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE8AB;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <Ellipse DockPanel.Dock="Right" Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoAttenzione}"
-                                 Visibility="{Binding ConsegneDaAggiornare, Converter={StaticResource VisibileSeVero}}"
-                                 ToolTip="I file VERIFICHE sono cambiati: il rapportino potrebbe essere da aggiornare"/>
-                        <TextBlock Text="Passaggio consegne" VerticalAlignment="Center"/>
-                    </DockPanel>
-                </RadioButton>
+                    <RadioButton x:Name="RbConsegne" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
+                                 Click="Nav_PassaggioConsegne" ToolTip="Rapportino di turno per flotta, in PDF e come bozza Outlook">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE8AB;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
+                            <Ellipse DockPanel.Dock="Right" Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoAttenzione}"
+                                     Visibility="{Binding ConsegneDaAggiornare, Converter={StaticResource VisibileSeVero}}"
+                                     ToolTip="I file VERIFICHE sono cambiati: il rapportino potrebbe essere da aggiornare"/>
+                            <TextBlock Text="Passaggio consegne" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </RadioButton>
+                </StackPanel>
+
+                <!-- Le sezioni di IMC Fiorenza, che crescono un modulo alla volta (§7.7). -->
+                <StackPanel DockPanel.Dock="Top" x:Name="SezioniFiorenza" Visibility="{Binding Cantiere.EFiorenza, Converter={StaticResource VisibileSeVero}}">
+                    <RadioButton x:Name="RbPanoramicaFiorenza" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
+                                 Click="Nav_PanoramicaFiorenza" Margin="0,0,0,1" ToolTip="IMC Fiorenza: turni di lavoro e cantiere in allestimento">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE80A;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
+                            <TextBlock Text="Panoramica" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </RadioButton>
+                    <TextBlock Text="LAVORO QUOTIDIANO" Style="{StaticResource TemaEtichettaLaterale}"/>
+                    <TextBlock Text="Le sezioni di lavoro di IMC Fiorenza arriveranno un po' alla volta." TextWrapping="Wrap" FontSize="12"
+                               Foreground="{DynamicResource BrushLateraleTenue}" Margin="12,0,8,0"/>
+                </StackPanel>
 
                 <!-- ===== In fondo: configurazione e profilo ===== -->
                 <Border DockPanel.Dock="Bottom" x:Name="RiquadroProfilo" Margin="0,8,0,0" Padding="0,10,0,0"
@@ -282,26 +399,30 @@
                 </RadioButton>
 
                 <RadioButton DockPanel.Dock="Bottom" x:Name="RbImpostazioni" GroupName="Navigazione" Checked="Voce_Checked" Style="{StaticResource TemaVoceLaterale}"
-                             Click="Nav_Impostazioni" ToolTip="Cartella LOG &amp; DUMP, connessione di rete, percorsi Hitachi, applicazione">
+                             Click="Nav_Impostazioni" ToolTip="Profilo e applicazione; per IMC AV Milano anche cartella LOG &amp; DUMP, connessione di rete e percorsi Hitachi">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="&#xE713;" Style="{StaticResource TemaIcona}" Margin="0,0,11,0"/>
-                        <Ellipse DockPanel.Dock="Right" Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoErrore}" Margin="6,0,0,0"
-                                 Visibility="{Binding Home.CartellaLogDump.NonRaggiungibile, Converter={StaticResource VisibileSeVero}}"
-                                 ToolTip="La cartella LOG &amp; DUMP non è raggiungibile"/>
-                        <Ellipse DockPanel.Dock="Right"
-                                 Visibility="{Binding PercorsiHitachi.HaProblemi, Converter={StaticResource VisibileSeVero}}"
-                                 ToolTip="{Binding PercorsiHitachi.Riepilogo}" ToolTipService.InitialShowDelay="200">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse" BasedOn="{StaticResource TemaPunto}">
-                                    <Setter Property="Fill" Value="{DynamicResource BrushPuntoAttenzione}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PercorsiHitachi.HaErrori}" Value="True">
-                                            <Setter Property="Fill" Value="{DynamicResource BrushPuntoErrore}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
+                        <!-- Avvisi di IMC AV Milano (cartella LOG & DUMP, percorsi Hitachi): solo con Milano attivo. -->
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                    Visibility="{Binding Cantiere.EMilano, Converter={StaticResource VisibileSeVero}}">
+                            <Ellipse
+                                     Visibility="{Binding PercorsiHitachi.HaProblemi, Converter={StaticResource VisibileSeVero}}"
+                                     ToolTip="{Binding PercorsiHitachi.Riepilogo}" ToolTipService.InitialShowDelay="200">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse" BasedOn="{StaticResource TemaPunto}">
+                                        <Setter Property="Fill" Value="{DynamicResource BrushPuntoAttenzione}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PercorsiHitachi.HaErrori}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource BrushPuntoErrore}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <Ellipse Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoErrore}" Margin="6,0,0,0"
+                                     Visibility="{Binding Home.CartellaLogDump.NonRaggiungibile, Converter={StaticResource VisibileSeVero}}"
+                                     ToolTip="La cartella LOG &amp; DUMP non è raggiungibile"/>
+                        </StackPanel>
                         <TextBlock Text="Impostazioni" VerticalAlignment="Center"/>
                     </DockPanel>
                 </RadioButton>
@@ -346,8 +467,8 @@
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
                         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                            <TextBlock Text="{Binding Home.CurrentTime}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" HorizontalAlignment="Right"/>
-                            <TextBlock Text="{Binding Home.CurrentDate}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding Orologio.Ora}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding Orologio.Data}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" HorizontalAlignment="Right"/>
                         </StackPanel>
                         <Button x:Name="BtnTema" Style="{StaticResource TemaPulsanteIcona}" Content="{Binding Tema.Icona}" Command="{Binding Tema.AlternaCommand}"
                                 ToolTip="{Binding Tema.Descrizione}" AutomationProperties.Name="{Binding Tema.Descrizione}" Margin="0,0,2,0"/>
@@ -377,35 +498,66 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <TextBlock Text="&#xE7F4;" Style="{StaticResource TemaIcona}" FontSize="12" Foreground="{DynamicResource BrushTesto3}" Margin="0,0,6,0"/>
-                        <TextBlock Text="In background con la X" FontSize="12" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center"
-                                   ToolTip="La X nasconde la finestra nell'area di notifica: il programma continua a sorvegliare LOG &amp; DUMP e le verifiche. Per chiuderlo davvero: «Esci definitivamente» (icona vicino all'orologio, o Impostazioni)."/>
+                        <!-- Che cosa resta al lavoro dopo la X dipende dal cantiere attivo: Fiorenza, per ora, non sorveglia nulla. -->
+                        <TextBlock x:Name="TxtInBackground" Text="In background con la X" FontSize="12" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="ToolTip" Value="La X nasconde la finestra nell'area di notifica: il programma resta aperto. Per chiuderlo davvero: «Esci definitivamente» (icona vicino all'orologio, o Impostazioni)."/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Cantiere.EMilano}" Value="True">
+                                            <Setter Property="ToolTip" Value="La X nasconde la finestra nell'area di notifica: il programma continua a sorvegliare LOG &amp; DUMP e le verifiche. Per chiuderlo davvero: «Esci definitivamente» (icona vicino all'orologio, o Impostazioni)."/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock Text="{Binding Versione}" FontSize="12" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center" Margin="14,0,6,0"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" ClipToBounds="True">
-                        <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Impostazioni" ToolTip="{Binding Home.CartellaLogDump.CartellaAttiva}">
+                        <Button x:Name="BtnStatoCantiere" Style="{StaticResource TemaVoceStato}" Click="CantiereStato_Click"
+                                ToolTip="Il cantiere attivo: un clic per cambiarlo">
                             <StackPanel Orientation="Horizontal">
-                                <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding LivelloLogDump, Converter={StaticResource ColoreLivello}}"/>
-                                <TextBlock Text="{Binding TestoLogDump}" VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE707;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding Cantiere.Attivo.Etichetta}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Verifiche" ToolTip="I file Verifiche di ogni flotta sono sorvegliati: le novità arrivano da sole">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{DynamicResource BrushPuntoOk}"/>
-                                <TextBlock Text="{Binding TestoVerifiche}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Verifiche" ToolTip="Tabulato REALTIME IMC in LOG &amp; DUMP: alimenta la colonna TABULATO di VERIFICHE">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding LivelloTabulato, Converter={StaticResource ColoreLivello}}"/>
-                                <TextBlock Text="{Binding TestoTabulato}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Impostazioni" ToolTip="Connessione per «LOG e DUMP in rete»">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding LivelloRete, Converter={StaticResource ColoreLivello}}"/>
-                                <TextBlock Text="{Binding TestoRete}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
+                        <!-- Ciò che lavora in background per IMC AV Milano. -->
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding Cantiere.EMilano, Converter={StaticResource VisibileSeVero}}">
+                            <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Impostazioni" ToolTip="{Binding Home.CartellaLogDump.CartellaAttiva}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding LivelloLogDump, Converter={StaticResource ColoreLivello}}"/>
+                                    <TextBlock Text="{Binding TestoLogDump}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Verifiche" ToolTip="I file Verifiche di ogni flotta sono sorvegliati: le novità arrivano da sole">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{DynamicResource BrushPuntoOk}"/>
+                                    <TextBlock Text="{Binding TestoVerifiche}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Verifiche" ToolTip="Tabulato REALTIME IMC in LOG &amp; DUMP: alimenta la colonna TABULATO di VERIFICHE">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding LivelloTabulato, Converter={StaticResource ColoreLivello}}"/>
+                                    <TextBlock Text="{Binding TestoTabulato}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TemaVoceStato}" Click="Nav_Impostazioni" ToolTip="Connessione per «LOG e DUMP in rete»">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding LivelloRete, Converter={StaticResource ColoreLivello}}"/>
+                                    <TextBlock Text="{Binding TestoRete}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <!-- IMC Fiorenza, per ora, non ha nulla in background. -->
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding Cantiere.EFiorenza, Converter={StaticResource VisibileSeVero}}">
+                            <Button Style="{StaticResource TemaVoceStato}" Click="Nav_PanoramicaFiorenza"
+                                    ToolTip="IMC Fiorenza non ha ancora servizi in background: nessuna cartella sorvegliata, nessun controllo della posta">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0" Fill="{DynamicResource BrushPuntoSpento}"/>
+                                    <TextBlock Text="Nessun servizio in background" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>

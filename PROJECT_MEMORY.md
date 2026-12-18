@@ -813,6 +813,24 @@ nulla.
 > `AppPaths.TrasferisciFileMancanti`): i destinatari di "Chiusura Ticket" per E404P vanno aggiornati
 > lì manualmente o dalla schermata Destinatari Mail dell'app.
 
+### 5.11 Cantieri — `IMC AV Milano` e `IMC Fiorenza` non condividono nulla, salvo i database
+
+Decisione del committente (DESIGN_CANTIERI.md, rev2): a Fiorenza si lavora in modo diverso, con altri treni e altri
+destinatari; si costruisce un pezzo alla volta. In comune ci sono **solo** `train_software.db` ed `emails.db`, più ciò che
+è del processo: profilo del tecnico (`profilo_utente.json`), tema, `crash.log`, aggiornamenti, rubrica da SharePoint.
+- Ogni file di un cantiere sta in `%LOCALAPPDATA%\iscot-autotool\sites\<id>\` (`PercorsiCantiere`): mai alla radice,
+  mai letto da un cantiere per conto dell'altro. Fiorenza **non** ha fallback sui file di Milano.
+- Ogni servizio in background di un cantiere si registra in `main/ServiziCantieri.cs` e gira solo con quel cantiere
+  attivo; un'operazione che non va interrotta si segna con `CantiereManager.SegnaOperazione`.
+- Un evento che riguarda un cantiere implementa `IEventoDiCantiere`: il bus scarta quelli del cantiere non attivo. Una
+  vista di un cantiere che ascolta un evento globale usa `SottoscriviDiCantiere`. Una notifica di un cantiere passa
+  `cantiere:` a `CentroNotifiche.Aggiungi` (prefisso nel titolo, clic che riporta al cantiere giusto).
+- Una pagina nuova va dichiarata in `SezioniShell.DisponibileIn`, nel cantiere a cui appartiene.
+- **I treni di Fiorenza non vanno nella tabella `flotte`**: Milano legge tutti i suoi `tipo` e il seed sync la riscrive.
+  Tabelle proprie negli stessi file (proposta D12, da confermare quando servirà).
+- Nei test: gestore con un `EventBus` proprio e `AppPrefsStore`/`PercorsiCantiere` in una cartella temporanea; chi imposta
+  `CantiereManager.ImpostaCorrentePerTest` sta nella collezione `CollezioneStatoGlobaleLogDump`.
+
 ---
 
 ## 6. Roadmap per le Prossime Sessioni
@@ -7808,6 +7826,51 @@ quelli vecchi: gli altri PC li tengono finché non si aggiunge una voce in «agg
 - l'aggiornamento effettivo 2.0.15 → 2.0.16 sui PC dei tecnici (avviene alla prossima apertura dell'app);
 - nel pacchetto definitivo: rinomina, Chiusura Ticket, ZIP e invio dal pannello Interventi; Ctrl+K e tema scuro a mano;
   il Realtime con Outlook aperto.
+
+### 6.1-septuagies-sexies Cantieri: `IMC AV Milano` e `IMC Fiorenza` separati (ramo `feature/cantieri`) ⭐⭐⭐
+
+**Richiesta.** Un secondo cantiere, `IMC Fiorenza`, accanto a `IMC AV Milano`, scelto da una ComboBox sempre in vista e
+ricordato in `app_prefs.json` (primo avvio: Milano). Vincolo: i due cantieri non condividono nulla salvo i database
+(§5.11). Fiorenza parte vuota e si costruirà un pezzo alla volta. Turni di Fiorenza: 1° 09:00–18:00, 2° 22:00–06:00.
+Il progetto completo, con l'audit e le decisioni, è in **`DESIGN_CANTIERI.md`**; qui solo il riassunto.
+
+**Blocchi** (commit separati sul ramo, non ancora su `main` né rilasciati):
+- **2** (`d17283d`): `core/Cantieri/`:
+  - `SiteId`, `DefinizioneCantiere`/`CatalogoCantieri`, `TurnoCantiere` (anche a cavallo della mezzanotte);
+  - `PercorsiCantiere`, `AppPrefsStore`, `ContestoCantiere`, `CantiereManager`;
+  - `MigrazioneCantieri`: i 12 file di Milano copiati con verifica SHA-256 in `sites\imc_av_milano\`, mai sovrascritti,
+    nessuna cancellazione, marcatore `.migrazione.json`.
+- **3** (`238138d`): servizi di Milano accesi e spenti dal cantiere attivo (`main/ServiziCantieri.cs`), cioè
+  sorveglianza della configurazione e di LOG & DUMP, tabulato REALTIME, Realtime da Outlook, VERIFICHE (ora
+  sospendibile) e percorsi Hitachi. Inoltre: eventi con `SiteId` e barriera nel bus, operazioni che bloccano il cambio.
+- **4** (questo commit):
+  - ComboBox al posto della scritta fissa sotto il nome dell'app (`main/SelettoreCantiere.cs`);
+  - titolo, tooltip dell'icona di sistema, sezioni della barra laterale, barra di stato, Ctrl+N/Ctrl+K e turno in corso
+    (orologio della cornice, `core/OrologioCornice.cs`) del cantiere attivo;
+  - prime pagine di Fiorenza (`modules/fiorenza/`): Panoramica "in allestimento"; Impostazioni senza le schede di Milano;
+    Sviluppo con Database condiviso e destinatari vuoti;
+  - notifiche con prefisso `[IMC AV Milano]`/`[IMC Fiorenza]` e clic che cambia prima cantiere;
+  - viste di Milano in memoria che non rileggono LOG & DUMP con Fiorenza attiva.
+
+**Cambio a caldo** (DESIGN_CANTIERI.md §7.5):
+1. rifiutato se nel cantiere lasciato è in corso un'operazione (ZIP, invio in rete, Scrivi report, rinomine,
+   spostamento LOG & DUMP…), con un messaggio che la nomina e la ComboBox che torna indietro;
+2. altrimenti si fermano i servizi del vecchio cantiere e si pubblica `CantiereCambiato`;
+3. partono i servizi del nuovo e la scelta si salva in modo atomico;
+4. se la pagina aperta non esiste nel nuovo cantiere si apre la sua pagina iniziale.
+
+**Test.** Suite da 1530 a 1665, tutti verdi, build a 0 warning di codice. I test non toccano la cartella dati vera.
+Alcuni casi:
+- cambio a caldo con la sorveglianza vera;
+- avvio su Fiorenza senza servizi di Milano;
+- la finestra principale vera, mai mostrata: avvio su Fiorenza, clic su una notifica di Milano, ritorno dalla ComboBox.
+Per costruire `MainWindow` nei test, `AmbienteWpfTest` registra uno stile vuoto con la chiave `FinestraApplicazioneStyle`:
+lo stile vero imposta un'icona con un URI che nei test punta all'host dei test.
+
+⚠️ Non verificati:
+- a schermo, a mano: ComboBox, cambio a caldo con il programma vero, notifica di Windows cliccata con l'altro cantiere
+  attivo;
+- la migrazione sul PC di un tecnico (avviene al primo avvio della versione che la contiene).
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

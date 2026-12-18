@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Notifiche;
 using PersonalAutomationTool.Modules.Home;
@@ -17,6 +19,7 @@ using PersonalAutomationTool.Modules.Impostazioni;
 using PersonalAutomationTool.Modules.PassaggioConsegne;
 using PersonalAutomationTool.Modules.Sviluppo;
 using PersonalAutomationTool.Modules.Panoramica;
+using PersonalAutomationTool.Modules.Fiorenza;
 
 namespace PersonalAutomationTool
 {
@@ -65,8 +68,13 @@ namespace PersonalAutomationTool
             _panoramica = PanoramicaViewModel.Crea(_shell);
             _panoramica.Richiesta += Panoramica_Richiesta;
 
-            // All'avvio: la Panoramica (redesign UI, §6.1-sexagies-septies).
-            ApriPanoramica();
+            // Il cantiere attivo (DESIGN_CANTIERI.md §7.5): barra laterale, intestazione e barra di stato lo seguono da sole
+            // (binding su Cantiere); qui la pagina a video, se nel nuovo cantiere non esiste.
+            _panoramicaFiorenza = new PanoramicaFiorenzaViewModel(_shell.Orologio);
+            _shell.Cantiere.AttivoCambiato += Cantiere_AttivoCambiato;
+
+            // All'avvio: la Panoramica del cantiere aperto (redesign UI, §6.1-sexagies-septies).
+            ApriPaginaIniziale();
 
             // Ricerca rapida (Ctrl+K o la barra "Cerca" dell'intestazione): le voci si leggono a ogni apertura.
             _ricerca = new RicercaRapida(VociRicerca);
@@ -74,8 +82,8 @@ namespace PersonalAutomationTool
             InputBindings.Add(new KeyBinding(new RelayCommand(_ => ApriRicerca()), Key.K, ModifierKeys.Control));
             PreviewKeyDown += Finestra_PreviewKeyDown;
 
-            // Ctrl+N da qualunque schermata: l'azione più frequente della giornata.
-            InputBindings.Add(new KeyBinding(new RelayCommand(_ => ApriNuovoIntervento()), Key.N, ModifierKeys.Control));
+            // Ctrl+N da qualunque schermata: l'azione più frequente della giornata, di IMC AV Milano.
+            InputBindings.Add(new KeyBinding(new RelayCommand(_ => ApriNuovoIntervento(), _ => _shell.Cantiere.EMilano), Key.N, ModifierKeys.Control));
 
             // Al ritorno da un dialog (impostazioni di rete) o da un altro programma: lo stato della rete non ha
             // un watcher, si rilegge qui (un File.Exists nella cartella dati locale).
@@ -87,6 +95,7 @@ namespace PersonalAutomationTool
 
         private readonly ShellViewModel _shell;
         private readonly PanoramicaViewModel _panoramica;
+        private readonly PanoramicaFiorenzaViewModel _panoramicaFiorenza;
         private readonly RicercaRapida _ricerca;
 
         private bool? _ultimaVisibilitaAnnunciata;
@@ -258,6 +267,8 @@ namespace PersonalAutomationTool
             _hwndSource = null;
 
             _viste.Dispose();
+            _shell.Cantiere.AttivoCambiato -= Cantiere_AttivoCambiato;
+            _panoramicaFiorenza.Dispose();
             _panoramica.Richiesta -= Panoramica_Richiesta;
             _panoramica.Dispose();
             _shell.Dispose();
@@ -329,6 +340,43 @@ namespace PersonalAutomationTool
             Mostra<PanoramicaView>(SezioniShell.Panoramica, "Panoramica");
         }
 
+        /// <summary>La pagina d'apertura di IMC Fiorenza: turni e cantiere in allestimento.</summary>
+        private void ApriPanoramicaFiorenza()
+        {
+            RbPanoramicaFiorenza.IsChecked = true;
+            _viste.Ottieni<PanoramicaFiorenzaView>().DataContext ??= _panoramicaFiorenza;
+            Mostra<PanoramicaFiorenzaView>(SezioniShell.PanoramicaFiorenza, "Panoramica");
+        }
+
+        /// <summary>La pagina d'apertura del cantiere attivo.</summary>
+        private void ApriPaginaIniziale()
+        {
+            if (SezioniShell.Iniziale(_shell.Cantiere.Id) == SezioniShell.PanoramicaFiorenza) ApriPanoramicaFiorenza();
+            else ApriPanoramica();
+        }
+
+        /// <summary>
+        /// Il cantiere attivo è cambiato (ComboBox, ricerca rapida, clic su una notifica dell'altro cantiere): le sezioni della
+        /// barra laterale, il sottotitolo e la barra di stato seguono da sole. Qui: Sviluppo mostra i destinatari del nuovo
+        /// cantiere, la ricerca aperta (con le voci del vecchio) si chiude, e una pagina che nel nuovo cantiere non esiste
+        /// lascia il posto alla sua pagina d'apertura. Impostazioni e Sviluppo restano a video.
+        /// </summary>
+        private void Cantiere_AttivoCambiato(object? sender, EventArgs e)
+        {
+            SiteId cantiere = _shell.Cantiere.Id;
+            if (_ricerca.Aperta) ChiudiRicerca();
+            if (MainContentControl.Content is SviluppoView sviluppo) sviluppo.ImpostaCantiere(cantiere);
+            if (!SezioniShell.DisponibileIn(_shell.SezioneCorrente, cantiere)) ApriPaginaIniziale();
+        }
+
+        /// <summary>La voce del cantiere nella barra di stato apre la scelta del cantiere, in alto a sinistra.</summary>
+        private void CantiereStato_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CmbCantiere.IsEnabled) return;
+            CmbCantiere.Focus();
+            CmbCantiere.IsDropDownOpen = true;
+        }
+
         /// <summary>Un pulsante della Panoramica: la stessa pagina che si aprirebbe dalla barra laterale.</summary>
         private void Panoramica_Richiesta(object? sender, RichiestaPanoramica richiesta)
         {
@@ -365,7 +413,8 @@ namespace PersonalAutomationTool
         /// </summary>
         private void ApriNuovoIntervento()
         {
-            foreach (var voce in new[] { RbPanoramica, RbInterventi, RbPdf, RbEmail, RbExcel, RbVerifiche, RbConsegne, RbImpostazioni, RbSviluppo })
+            if (!_shell.Cantiere.EMilano) return;
+            foreach (var voce in new[] { RbPanoramica, RbPanoramicaFiorenza, RbInterventi, RbPdf, RbEmail, RbExcel, RbVerifiche, RbConsegne, RbImpostazioni, RbSviluppo })
                 voce.IsChecked = false;
             Mostra<CartelleView>(SezioniShell.NuovoIntervento, "Nuovo intervento", "Interventi");
         }
@@ -390,12 +439,14 @@ namespace PersonalAutomationTool
             RbSviluppo.IsChecked = true;
             var vista = _viste.Ottieni<SviluppoView>();
             vista.DataContext ??= _shell.Sviluppo;
+            vista.ImpostaCantiere(_shell.Cantiere.Id);
             Mostra<SviluppoView>(SezioniShell.Sviluppo, "Sviluppo");
         }
 
         // Click: cliccare la voce già attiva deve funzionare lo stesso — per esempio EMAIL, per tornare alla
         // griglia dei treni da una sotto-vista aperta da TrainViewHelper fuori dalla cache (lì Checked non arriva).
         private void Nav_Panoramica(object sender, RoutedEventArgs e) => ApriPanoramica();
+        private void Nav_PanoramicaFiorenza(object sender, RoutedEventArgs e) => ApriPanoramicaFiorenza();
         private void Nav_NuovoIntervento(object sender, RoutedEventArgs e) => ApriNuovoIntervento();
         private void Nav_Interventi(object sender, RoutedEventArgs e) => ApriInterventi();
         private void Nav_Pdf(object sender, RoutedEventArgs e) => ApriInterventi(SchedaIntervento.File);
@@ -416,6 +467,7 @@ namespace PersonalAutomationTool
             if (_shell is null || _sincronizzando) return; // durante InitializeComponent la cornice non è ancora pronta
 
             if (sender == RbPanoramica) ApriPanoramica();
+            else if (sender == RbPanoramicaFiorenza) ApriPanoramicaFiorenza();
             else if (sender == RbInterventi) ApriInterventi();
             else if (sender == RbPdf) ApriInterventi(SchedaIntervento.File);
             else if (sender == RbEmail) ApriInterventi(SchedaIntervento.Email);
@@ -517,15 +569,26 @@ namespace PersonalAutomationTool
         }
 
         /// <summary>
-        /// Le voci della ricerca rapida, lette a ogni apertura: le pagine, le azioni di tutti i giorni, gli interventi aperti
-        /// e, per ognuno, le scorciatoie verso ciò che gli manca (Chiusura Ticket per le flotte che hanno la mail, PDF da
-        /// rinominare). Una scorciatoia apre l'intervento sulla scheda giusta: rinominare resta un clic dell'utente, dopo
-        /// aver visto i nuovi nomi.
+        /// Le voci della ricerca rapida, lette a ogni apertura, solo del cantiere attivo (DESIGN_CANTIERI.md §7.1). Per IMC AV
+        /// Milano: le pagine, le azioni di tutti i giorni, gli interventi aperti e, per ognuno, le scorciatoie verso ciò che
+        /// gli manca (Chiusura Ticket per le flotte che hanno la mail, PDF da rinominare). Una scorciatoia apre l'intervento
+        /// sulla scheda giusta: rinominare resta un clic dell'utente, dopo aver visto i nuovi nomi. Per IMC Fiorenza: le sue
+        /// pagine. In tutti e due, il passaggio all'altro cantiere.
         /// </summary>
         private IEnumerable<VoceRicerca> VociRicerca()
         {
             // In maiuscolo come le intestazioni della barra laterale: WPF non ha un text-transform.
-            const string VaiA = "VAI A", Azioni = "AZIONI", Interventi = "INTERVENTI", Rapide = "AZIONI RAPIDE";
+            const string VaiA = "VAI A", Azioni = "AZIONI", Interventi = "INTERVENTI", Rapide = "AZIONI RAPIDE", Cantiere = "CANTIERE";
+
+            if (_shell.Cantiere.EFiorenza)
+            {
+                yield return new VoceRicerca(VaiA, "Panoramica", "\uE80F", ApriPanoramicaFiorenza);
+                yield return new VoceRicerca(VaiA, "Impostazioni", "\uE713", ApriImpostazioni);
+                yield return new VoceRicerca(VaiA, "Sviluppo (protetto)", "\uE72E", ApriSviluppo);
+                foreach (var voce in VociCambioCantiere(Cantiere)) yield return voce;
+                yield break;
+            }
+
             var home = _shell.Home;
 
             yield return new VoceRicerca(VaiA, "Panoramica", "\uE80F", ApriPanoramica);
@@ -539,6 +602,8 @@ namespace PersonalAutomationTool
             yield return new VoceRicerca(Azioni, "Verifica percorsi Hitachi", "\uE83D", () => Esegui(home.VerificaPercorsiCommand));
             yield return new VoceRicerca(Azioni, "Impostazioni connessione di rete", "\uE968", () => Esegui(home.ImpostazioniReteCommand));
             yield return new VoceRicerca(Azioni, "Annulla ultima rinomina", "\uE7A7", () => Esegui(home.AnnullaRinominaCommand));
+
+            foreach (var voce in VociCambioCantiere(Cantiere)) yield return voce;
 
             var aperti = home.PendingItems.ToList();
             foreach (var voce in aperti)
@@ -561,6 +626,17 @@ namespace PersonalAutomationTool
                 {
                     yield return new VoceRicerca(Rapide, $"PDF da rinominare · {voce.TipoTreno}", "\uE8AC", () => ApriIntervento(percorso, SchedaIntervento.File));
                 }
+            }
+        }
+
+        /// <summary>«Passa a …» per ogni altro cantiere: lo stesso cambio della ComboBox.</summary>
+        private IEnumerable<VoceRicerca> VociCambioCantiere(string gruppo)
+        {
+            foreach (var cantiere in _shell.Cantiere.Cantieri)
+            {
+                if (cantiere.Id == _shell.Cantiere.Id) continue;
+                SiteId id = cantiere.Id;
+                yield return new VoceRicerca(gruppo, $"Passa a {cantiere.Etichetta}", "\uE707", () => _ = _shell.Cantiere.CambiaAsync(id));
             }
         }
 
@@ -603,11 +679,35 @@ namespace PersonalAutomationTool
             }
         }
 
+        /// <summary>
+        /// Il clic su una notifica, dal centro notifiche o dall'avviso di Windows (tramite <c>App</c>). Una notifica di un altro
+        /// cantiere porta prima su quel cantiere (DESIGN_CANTIERI.md §7.9), poi apre il suo punto del programma; se il cambio è
+        /// rifiutato (operazione in corso), l'utente ne legge il motivo e la pagina resta quella di prima. Non lancia.
+        /// </summary>
+        public async Task ApriDaNotificaAsync(Notifica notifica)
+        {
+            try
+            {
+                _shell.NotificheAperte = false;
+                if (notifica.Cantiere is { } cantiere && cantiere != _shell.Cantiere.Id &&
+                    !await _shell.Cantiere.CambiaAsync(cantiere))
+                {
+                    return;
+                }
+
+                ApriDaNotifica(notifica.Contesto);
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.RegistraAnomalia("Apertura di una notifica non riuscita", ex);
+            }
+        }
+
         private void Notifica_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not FrameworkElement { DataContext: Notifica notifica }) return;
             _shell.Notifiche.SegnaLetta(notifica);
-            ApriDaNotifica(notifica.Contesto);
+            _ = ApriDaNotificaAsync(notifica);
         }
 
         /// <summary>Il pannello del profilo si apre con il cursore già nel campo Nome.</summary>

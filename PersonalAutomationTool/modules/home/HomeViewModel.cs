@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Attivita;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Dialogs;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Notifiche;
@@ -24,9 +25,20 @@ namespace PersonalAutomationTool.Modules.Home
         /// <summary>
         /// Orologio a video: l'unico timer della HOME. Gira solo mentre la finestra è in vista
         /// (§6.1-quinquagies di PROJECT_MEMORY.md): nascosta nell'area di notifica o ridotta a icona, svegliava
-        /// il thread UI ogni secondo per tutta la giornata per aggiornare un testo che nessuno vedeva.
+        /// il thread UI ogni secondo per tutta la giornata per aggiornare un testo che nessuno vedeva. E solo mentre
+        /// IMC AV Milano è il cantiere attivo: l'ora dell'intestazione viene dall'orologio della cornice, questo serve alle
+        /// pagine di Milano (DESIGN_CANTIERI.md §7.10).
         /// </summary>
         private readonly DispatcherTimer _timer;
+
+        /// <summary>La finestra è in vista (ultima <see cref="VisibilitaApplicazioneCambiata"/>).</summary>
+        private bool _inVista = true;
+
+        /// <summary>IMC AV Milano è il cantiere attivo: la HOME è di Milano, e con un altro cantiere resta ferma.</summary>
+        private bool _diCantiereAttivo = MilanoAttivo();
+
+        /// <summary>Aperta con un altro cantiere attivo: le cartelle di LOG &amp; DUMP si leggono al primo ingresso in Milano.</summary>
+        private bool _caricamentoRinviato;
 
         /// <summary>Ricariche dell'elenco scatenate da eventi: la più recente annulla quella in corso.</summary>
         private readonly UltimoVince _ricaricaDaEventi = new("HOME: elenco LOG & DUMP");
@@ -258,8 +270,8 @@ namespace PersonalAutomationTool.Modules.Home
                 Interval = TimeSpan.FromSeconds(1)
             };
             _timer.Tick += (s, e) => UpdateClock();
-            _timer.Start();
             UpdateClock();
+            AggiornaOrologioAttivo();
 
             AggiornaTicketCommand = new RelayCommand(OnAggiornaTicket);
             ZipCommand = new RelayCommand(OnZip);
@@ -308,25 +320,49 @@ namespace PersonalAutomationTool.Modules.Home
             }, _ => SelectedItem is not null);
             ChiudiCambioTicketCommand = new RelayCommand(_ => CambioTicketAperto = false);
 
-            _ = LoadPendingItemsAsync();
+            // Le cartelle di LOG & DUMP sono di IMC AV Milano: con un altro cantiere aperto all'avvio si leggono al primo
+            // ingresso in Milano (DESIGN_CANTIERI.md §7.3).
+            if (_diCantiereAttivo) _ = LoadPendingItemsAsync();
+            else _caricamentoRinviato = true;
 
-            // Variazioni dal bus (§6.1-quinquagies): LOG & DUMP cambiata, oppure la tabella flotte (i tipi
-            // treno noti, usati per riconoscere le cartelle). Orologio fermo quando nessuno lo vede.
+            // Variazioni dal bus (§6.1-quinquagies): LOG & DUMP cambiata (evento di Milano, che il bus consegna solo con
+            // Milano attivo), oppure la tabella flotte dei database condivisi (i tipi treno noti, usati per riconoscere le
+            // cartelle), che con un altro cantiere attivo aspetta il ritorno su Milano. Orologio fermo quando nessuno lo vede.
             var bus = EventBus.Predefinito;
             _sottoscrizioni.Add(bus.Sottoscrivi<LogDumpModificato>(_ => RicaricaDaEvento()));
-            _sottoscrizioni.Add(bus.Sottoscrivi<FlotteAggiornate>(_ => RicaricaDaEvento()));
-            _sottoscrizioni.Add(bus.Sottoscrivi<VisibilitaApplicazioneCambiata>(evento => AggiornaOrologioAttivo(evento.InVista)));
+            _sottoscrizioni.Add(bus.SottoscriviDiCantiere<FlotteAggiornate>(SiteId.Milano, _ => RicaricaDaEvento()));
+            _sottoscrizioni.Add(bus.Sottoscrivi<VisibilitaApplicazioneCambiata>(evento =>
+            {
+                _inVista = evento.InVista;
+                AggiornaOrologioAttivo();
+            }));
+            _sottoscrizioni.Add(bus.Sottoscrivi<CantiereCambiato>(OnCantiereCambiato));
+        }
+
+        private static bool MilanoAttivo() => CantiereManager.Corrente is not { } cantieri || cantieri.EAttivo(SiteId.Milano);
+
+        /// <summary>Ritorno su Milano: l'orologio riparte, e la prima lettura di LOG &amp; DUMP se era stata rinviata.</summary>
+        private void OnCantiereCambiato(CantiereCambiato cambio)
+        {
+            _diCantiereAttivo = cambio.A == SiteId.Milano;
+            AggiornaOrologioAttivo();
+
+            if (_diCantiereAttivo && _caricamentoRinviato)
+            {
+                _caricamentoRinviato = false;
+                _ = LoadPendingItemsAsync();
+            }
         }
 
         private void RicaricaDaEvento() => _ = _ricaricaDaEventi.Avvia(ReloadAndPreserveStateAsync);
 
         /// <summary>
-        /// Ferma l'orologio quando la finestra non è in vista; alla ripresa lo aggiorna subito, così l'utente
-        /// non vede mai l'ora vecchia per un secondo.
+        /// Ferma l'orologio quando la finestra non è in vista o è attivo un altro cantiere; alla ripresa lo aggiorna subito,
+        /// così l'utente non vede mai l'ora vecchia per un secondo.
         /// </summary>
-        private void AggiornaOrologioAttivo(bool inVista)
+        private void AggiornaOrologioAttivo()
         {
-            if (!inVista)
+            if (!_inVista || !_diCantiereAttivo)
             {
                 _timer.Stop();
                 return;
@@ -869,7 +905,7 @@ namespace PersonalAutomationTool.Modules.Home
                     riepilogo.Inviati.Count == 1 ? "1 ZIP inviato in rete" : $"{riepilogo.Inviati.Count} ZIP inviati in rete",
                     Path.GetFileName(path) + (errori == 0 ? " · nessun errore" : errori == 1 ? " · 1 non inviato" : $" · {errori} non inviati"),
                     IconeNotifica.InvioRete, errori == 0 ? TonoNotifica.Successo : TonoNotifica.Attenzione,
-                    new DestinazioneNotifica("interventi", path));
+                    new DestinazioneNotifica("interventi", path), cantiere: Core.Cantieri.SiteId.Milano);
             }
             MostraRiepilogoInvio(riepilogo, log.Percorso);
 

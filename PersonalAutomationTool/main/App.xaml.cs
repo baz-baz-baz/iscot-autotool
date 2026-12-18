@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Collections.Generic;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Notifiche;
 using PersonalAutomationTool.Core.Sorgenti;
@@ -228,17 +229,18 @@ public partial class App : Application
         _ = Task.Run(FlotteCache.EnsureIndices);
 
         // Le notifiche di VERIFICHE e del Realtime: eventi di IMC AV Milano, che il bus consegna solo mentre Milano è il
-        // cantiere attivo (DESIGN_CANTIERI.md §7.4). Il monitoraggio dei file VERIFICHE parte con i servizi di Milano.
+        // cantiere attivo (DESIGN_CANTIERI.md §7.4), con il prefisso del cantiere nel titolo (§7.9). Il monitoraggio dei file
+        // VERIFICHE parte con i servizi di Milano.
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificheAggiornate>(evento =>
         {
-            if (evento.DaNotificare is { } variazioni) OnVariazioniVerifiche(finestraPrincipale, variazioni);
+            if (evento.DaNotificare is { } variazioni) OnVariazioniVerifiche(finestraPrincipale, evento.SiteId, variazioni);
         }));
 
         // Treni con verifiche aperte appena entrati in cantiere secondo il tabulato REALTIME IMC
         // (§6.1-quinquagies-octies): stessa notifica cliccabile, stesso lampeggio in barra.
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<TreniConVerificheEntrati>(evento =>
         {
-            Notifica(evento.Titolo, evento.Testo, evento, IconeNotifica.Treno, TonoNotifica.Info);
+            Notifica(evento.SiteId, evento.Titolo, evento.Testo, evento, IconeNotifica.Treno, TonoNotifica.Info);
             finestraPrincipale.SegnalaInBarra();
         }));
 
@@ -246,7 +248,13 @@ public partial class App : Application
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificaRealtimeOutlookConclusa>(evento =>
         {
             if (evento.Esito.NuovaVersione)
-                Notifica("Realtime aggiornato", evento.Esito.Messaggio, evento, IconeNotifica.Aggiorna, TonoNotifica.Neutro);
+                Notifica(evento.SiteId, "Realtime aggiornato", evento.Esito.Messaggio, evento, IconeNotifica.Aggiorna, TonoNotifica.Neutro);
+        }));
+
+        // Il testo dell'icona accanto all'orologio segue il cantiere attivo, come il titolo della finestra.
+        _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<CantiereCambiato>(evento =>
+        {
+            if (CatalogoCantieri.Trova(evento.A) is { } cantiere) _trayIcon?.ImpostaTooltip(cantiere.TitoloFinestra);
         }));
     }
 
@@ -255,9 +263,9 @@ public partial class App : Application
     /// aprire) e lampeggio del pulsante in barra delle applicazioni finché l'utente non porta
     /// l'applicazione in primo piano.
     /// </summary>
-    private void OnVariazioniVerifiche(MainWindow finestraPrincipale, VerificheVariazioni variazioni)
+    private void OnVariazioniVerifiche(MainWindow finestraPrincipale, SiteId cantiere, VerificheVariazioni variazioni)
     {
-        Notifica(variazioni.Titolo, variazioni.Testo, variazioni, IconeNotifica.Verifiche, TonoNotifica.Primario);
+        Notifica(cantiere, variazioni.Titolo, variazioni.Testo, variazioni, IconeNotifica.Verifiche, TonoNotifica.Primario);
         finestraPrincipale.SegnalaInBarra();
     }
 
@@ -279,26 +287,38 @@ public partial class App : Application
 
     /// <summary>
     /// Notifica di Windows e, la stessa, nel centro notifiche della finestra (la campanella): l'avviso di Windows
-    /// sparisce dopo pochi secondi, la voce del centro resta per la sessione. Il contesto dice che cosa aprire al clic,
-    /// da una parte come dall'altra.
+    /// sparisce dopo pochi secondi, la voce del centro resta per la sessione. Il titolo ha il prefisso del cantiere
+    /// (es. <c>[IMC AV Milano]</c>, DESIGN_CANTIERI.md §7.9). L'avviso di Windows porta con sé la voce del centro: al clic
+    /// si sa da quale cantiere viene e che cosa aprire, da una parte come dall'altra.
     /// </summary>
-    private void Notifica(string titolo, string testo, object contesto, string icona, TonoNotifica tono)
+    private void Notifica(SiteId cantiere, string titolo, string testo, object contesto, string icona, TonoNotifica tono)
     {
-        CentroNotifiche.Predefinito.Aggiungi(titolo, testo, icona, tono, contesto);
-        _trayIcon?.MostraNotifica(titolo, testo, contesto: contesto);
+        var voce = CentroNotifiche.Predefinito.Aggiungi(titolo, testo, icona, tono, contesto, cantiere: cantiere);
+        _trayIcon?.MostraNotifica(voce.Titolo, testo, contesto: voce);
     }
 
     /// <summary>
     /// Clic su una notifica di Windows: la stessa voce del centro notifiche diventa letta, poi la finestra apre il punto
-    /// giusto (<see cref="MainWindow.ApriDaNotifica"/>) e torna in primo piano — in quest'ordine, così le evidenziazioni
-    /// di VERIFICHE partono nell'istante in cui la finestra diventa attiva, sotto gli occhi dell'utente. L'avviso
-    /// "ancora attivo" non ha contesto: riapre semplicemente la finestra.
+    /// giusto (<see cref="MainWindow.ApriDaNotificaAsync"/>, che prima passa al cantiere della notifica se è un altro) e
+    /// torna in primo piano — in quest'ordine, così le evidenziazioni di VERIFICHE partono nell'istante in cui la finestra
+    /// diventa attiva, sotto gli occhi dell'utente. L'avviso "ancora attivo" non ha contesto: riapre semplicemente la
+    /// finestra.
     /// </summary>
-    private static void OnNotificaCliccata(MainWindow finestraPrincipale, object? contesto)
+    private static async void OnNotificaCliccata(MainWindow finestraPrincipale, object? contesto)
     {
-        CentroNotifiche.Predefinito.SegnaLettaPerContesto(contesto);
-        finestraPrincipale.ApriDaNotifica(contesto);
-        finestraPrincipale.MostraInPrimoPiano();
+        try
+        {
+            if (contesto is Notifica notifica)
+            {
+                CentroNotifiche.Predefinito.SegnaLetta(notifica);
+                await finestraPrincipale.ApriDaNotificaAsync(notifica);
+            }
+            finestraPrincipale.MostraInPrimoPiano();
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.RegistraAnomalia("Clic su una notifica di Windows non gestito", ex);
+        }
     }
 
     /// <summary>
@@ -310,7 +330,8 @@ public partial class App : Application
     {
         try
         {
-            var icona = new TrayIcon(finestraPrincipale.Title, RisorsaIcona);
+            var cantiere = CantiereManager.Corrente?.Definizione ?? CatalogoCantieri.Predefinito;
+            var icona = new TrayIcon(cantiere.TitoloFinestra, RisorsaIcona);
             icona.AperturaRichiesta += (_, _) => finestraPrincipale.MostraInPrimoPiano();
             icona.UscitaRichiesta += (_, _) => EsciDefinitivamente();
             icona.NotificaCliccata += (_, e) => OnNotificaCliccata(finestraPrincipale, e.Contesto);

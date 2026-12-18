@@ -28,6 +28,12 @@ namespace PersonalAutomationTool.Core.Cantieri
 
         /// <summary>Prefisso dei titoli delle notifiche, es. <c>[IMC AV Milano]</c>.</summary>
         public string PrefissoNotifiche => $"[{Etichetta}]";
+
+        /// <summary>Il titolo della finestra principale e il testo dell'icona accanto all'orologio, es. <c>Personal Automation Tool — IMC Fiorenza</c>.</summary>
+        public string TitoloFinestra => $"Personal Automation Tool — {Etichetta}";
+
+        /// <summary>Gli orari dei turni in breve, per la scelta del cantiere: es. <c>09:00–18:00 · 22:00–06:00</c>.</summary>
+        public string RiepilogoTurni => string.Join(" · ", Turni.Select(t => t.Orario));
     }
 
     /// <summary>

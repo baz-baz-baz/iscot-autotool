@@ -1,0 +1,92 @@
+<UserControl x:Class="PersonalAutomationTool.Modules.Fiorenza.PanoramicaFiorenzaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BrushSfondo}">
+    <!-- Pagina d'apertura di IMC Fiorenza (DESIGN_CANTIERI.md §7.7): cantiere in allestimento, turni con quello in corso,
+         ciò che è in comune con IMC AV Milano. Il contesto è PanoramicaFiorenzaViewModel, impostato da MainWindow. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,24,28,32" MaxWidth="900" HorizontalAlignment="Left">
+
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Etichetta}" Style="{StaticResource TemaTitoloPagina}"/>
+                <Border Style="{StaticResource TemaBadge}" Background="{DynamicResource BrushAttenzioneTenue}"
+                        BorderBrush="{DynamicResource BrushAttenzioneBordo}" Margin="10,2,0,0">
+                    <TextBlock Text="In allestimento" Style="{StaticResource TemaTestoBadge}" Foreground="{DynamicResource BrushAttenzione}"/>
+                </Border>
+            </StackPanel>
+            <TextBlock Text="{Binding Sottotitolo}" Style="{StaticResource TemaSottotitoloPagina}" Margin="0,4,0,20"/>
+
+            <!-- ===== Cantiere in allestimento ===== -->
+            <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                <DockPanel>
+                    <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{DynamicResource BrushPrimarioTenue}"
+                            VerticalAlignment="Top" Margin="0,0,14,0">
+                        <TextBlock Text="&#xE822;" Style="{StaticResource TemaIcona}" FontSize="18" Foreground="{DynamicResource BrushPrimarioTesto}"
+                                   HorizontalAlignment="Center"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Cantiere in allestimento" Style="{StaticResource TemaTitoloCard}"/>
+                        <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
+                                   Text="Qui si lavora in modo diverso da IMC AV Milano: le sezioni di lavoro di IMC Fiorenza si aggiungeranno un po' alla volta, man mano che si definisce come si lavora in questo cantiere. Per ora IMC Fiorenza non sorveglia cartelle, non controlla la posta e non tiene nulla in background."/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== Turni ===== -->
+            <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Turni di lavoro" Style="{StaticResource TemaTitoloCard}"/>
+                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,10"
+                               Text="Il turno in corso compare anche sotto il tuo nome, in basso a sinistra."/>
+                    <ItemsControl ItemsSource="{Binding Turni}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="Riga" Style="{StaticResource TemaRiquadro}" Margin="0,0,0,8">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource TemaBadge}" Background="{DynamicResource BrushSuccessoTenue}"
+                                                BorderBrush="{DynamicResource BrushSuccessoBordo}"
+                                                Visibility="{Binding InCorso, Converter={StaticResource VisibileSeVero}}">
+                                            <TextBlock Text="In corso" Style="{StaticResource TemaTestoBadge}" Foreground="{DynamicResource BrushSuccesso}"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Nome}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"
+                                                   Width="90" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Orario}" FontSize="13.5" Foreground="{DynamicResource BrushTesto2}"
+                                                   FontFamily="{StaticResource CarattereMono}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding InCorso}" Value="True">
+                                        <Setter TargetName="Riga" Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"
+                               Visibility="{Binding FuoriTurno, Converter={StaticResource VisibileSeVero}}"
+                               Text="{Binding DescrizioneFuoriTurno}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== In comune con IMC AV Milano ===== -->
+            <Border Style="{StaticResource TemaCard}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{DynamicResource BrushSuperficie3}"
+                            VerticalAlignment="Top" Margin="0,0,14,0">
+                        <TextBlock Text="&#xE1D3;" Style="{StaticResource TemaIcona}" FontSize="18" Foreground="{DynamicResource BrushTesto2}"
+                                   HorizontalAlignment="Center"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="In comune con IMC AV Milano" Style="{StaticResource TemaTitoloCard}"/>
+                        <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
+                                   Text="Solo il tuo profilo (nome e cognome) e i database, che trovi in Sviluppo › Database. Tutto il resto è separato: cartelle, destinatari delle mail, impostazioni, notifiche. Niente passa da un cantiere all'altro."/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
