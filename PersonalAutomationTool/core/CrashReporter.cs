@@ -261,6 +261,7 @@ namespace PersonalAutomationTool.Core
                           $"{(Environment.Is64BitProcess ? 64 : 32)} bit, thread {Environment.CurrentManagedThreadId})");
             sb.AppendLine($"Sistema      : {RuntimeInformation.OSDescription} | {RuntimeInformation.FrameworkDescription}");
             sb.AppendLine($"Cartella dati: {ValoreOAssente(AppPaths.DataFolder)}");
+            sb.AppendLine($"Cantiere     : {ValoreOAssente(Cantieri.CantiereManager.Corrente?.Attivo.Id.Valore ?? string.Empty)}");
             // Il percorso senza verifica su disco: durante un crash non si crea nessuna cartella.
             sb.AppendLine($"LOG & DUMP   : {ValoreOAssente(LogDumpPathManager.Corrente?.CartellaLogDump ?? string.Empty)}");
             sb.AppendLine(new string('-', 100));

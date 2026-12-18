@@ -184,7 +184,8 @@ public partial class App : Application
             try
             {
                 MonitorDatabase.Avvia(AppPaths.DatabaseFolder, EventBus.Predefinito);
-                MonitorConfigurazione.Avvia(AppPaths.DataFolder, EventBus.Predefinito);
+                // I JSON di configurazione di Milano (destinatari, percorsi, paths_config) stanno nella sua cartella di cantiere.
+                MonitorConfigurazione.Avvia(Core.Cantieri.PercorsiCantiere.Milano.AssicuraCartella(), EventBus.Predefinito);
             }
             catch (Exception ex)
             {

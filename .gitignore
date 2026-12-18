@@ -130,3 +130,9 @@ network_upload*.log
 id_rsa*
 id_ed25519*
 LOG & DUMP/
+
+# Cantieri (DESIGN_CANTIERI.md): preferenze e cartelle locali dei cantieri vivono solo in %LOCALAPPDATA%\iscot-autotool.
+# Rete di sicurezza nel caso qualcuno le copi per errore dentro il repository.
+app_prefs*.json
+**/sites/imc_*/
+.migrazione.json

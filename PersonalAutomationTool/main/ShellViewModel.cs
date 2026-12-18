@@ -370,16 +370,11 @@ namespace PersonalAutomationTool
         }
 
         /// <summary>
-        /// Turno di lavoro dell'ora indicata, fra i tre a rotazione del rapportino (il Centrale si sovrappone al
-        /// 1° e al 2° e non si può dedurre dall'ora). Funzione pura, per i test.
+        /// Turno di lavoro dell'ora indicata, fra i tre a rotazione di IMC AV Milano (il Centrale si sovrappone al
+        /// 1° e al 2° e non si può dedurre dall'ora). I turni vengono dalla definizione del cantiere
+        /// (<see cref="Core.Cantieri.CatalogoCantieri"/>): stesso testo di prima. Funzione pura, per i test.
         /// </summary>
-        internal static string DescriviTurno(TimeOnly ora)
-        {
-            TurnoPredefinito turno = ora >= new TimeOnly(6, 0) && ora < new TimeOnly(14, 0) ? TurnoPredefinito.Primo
-                                   : ora >= new TimeOnly(14, 0) && ora < new TimeOnly(22, 0) ? TurnoPredefinito.Secondo
-                                   : TurnoPredefinito.Terzo;
-            return $"{turno.Nome} · {turno.OraInizio}–{turno.OraFine}";
-        }
+        internal static string DescriviTurno(TimeOnly ora) => Core.Cantieri.CatalogoCantieri.Milano.DescriviTurno(ora);
 
         internal static string FormattaVersione(Version? versione) =>
             versione is null ? string.Empty : $"v{versione.Major}.{versione.Minor}.{Math.Max(versione.Build, 0)}";
