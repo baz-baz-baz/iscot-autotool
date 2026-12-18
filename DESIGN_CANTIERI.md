@@ -1,9 +1,10 @@
 # DESIGN_CANTIERI.md — Blocco 1: audit e design dei cantieri `IMC AV Milano` / `IMC Fiorenza`
 
-> Stato: **revisione 2, confermata**. **Blocchi 2 e 3 realizzati** sul ramo `feature/cantieri` (§11, §12): fondamenta in
-> `core/Cantieri/`, migrazione di Milano, file di Milano in `sites\imc_av_milano\`, servizi di Milano accesi e spenti
-> dal cantiere attivo, barriera degli eventi nel bus. Nessuna modifica visibile nell'interfaccia: ComboBox e sezioni per
-> cantiere arrivano nel Blocco 4.
+> Stato: **revisione 2, confermata**. **Blocchi 2, 3 e 4 realizzati** sul ramo `feature/cantieri` (§11, §12, §13):
+> fondamenta in `core/Cantieri/`, migrazione di Milano, file di Milano in `sites\imc_av_milano\`, servizi di Milano
+> accesi e spenti dal cantiere attivo, barriera degli eventi nel bus, ComboBox del cantiere sotto il nome
+> dell'applicazione, sezioni, titolo, icona di sistema, barra di stato e notifiche del cantiere attivo, prime pagine di
+> IMC Fiorenza.
 >
 > Vincolo: i due cantieri **non condividono nulla, salvo i database** (`train_software.db`, `emails.db`).
 >
@@ -247,6 +248,9 @@ alla sospensione.
   riceve il cantiere da `MonitorConfigurazione`.
 - Restano senza `siteId` gli eventi dei DB e della finestra (`DatabaseModificato`, `FlotteAggiornate`,
   `VisibilitaApplicazioneCambiata`, `CantiereCambiato`).
+- **Viste di un cantiere ed eventi globali** (Blocco 4): `SottoscriviDiCantiere<T>(cantiere, …)` consegna subito mentre
+  quel cantiere è attivo; altrimenti tiene da parte l'ultimo evento e lo consegna una volta sola al ritorno. Lo usano
+  HOME e CARTELLE di Milano per `FlotteAggiornate`, che altrimenti farebbe rileggere LOG & DUMP con Fiorenza attiva.
 
 ### 7.5 Cambio dalla ComboBox
 
@@ -368,7 +372,7 @@ sincronizzazione aggiorna la rubrica condivisa e i destinatari del solo contesto
 | D10 | Notifiche del cantiere inattivo | Nessuna: servizi spenti |
 | D11 | LOG & DUMP di Fiorenza | Nessuna finché non esiste un modulo di Fiorenza che la usi |
 | **D12** | Dati di Fiorenza nei DB condivisi | **Da confermare**: tabelle proprie negli stessi file, mai in `flotte` (7.8) |
-| **D13** | Sezioni iniziali di Fiorenza | **Da confermare**: Panoramica "in allestimento", Impostazioni, Sviluppo (7.7) |
+| D13 | Sezioni iniziali di Fiorenza | **Confermata e realizzata** (§13): Panoramica "in allestimento", Impostazioni, Sviluppo (7.7) |
 | D14 | Turni di Fiorenza | **Decisa dal committente**: 1° 09:00–18:00, 2° 22:00–06:00; negli intervalli scoperti "Fuori turno" (7.10) |
 
 ---
@@ -381,7 +385,7 @@ sincronizzazione aggiorna la rubrica condivisa e i destinatari del solo contesto
   eventi con `siteId` e barriera nel bus, operazioni da non interrompere (§12).
 - **Blocco 4** — ComboBox nell'header, barra laterale/Ctrl+K/barra di stato per cantiere, titolo e tray, sezioni
   iniziali di Fiorenza, notifiche con prefisso, prove di cambio a caldo, controllo anti-leak prima del commit,
-  aggiornamento di PROJECT_MEMORY.md.
+  aggiornamento di PROJECT_MEMORY.md (§13).
 
 Lavoro su un ramo dedicato; build a 0 warning e suite verde (oggi 1530 test) alla fine di ogni blocco.
 
@@ -467,3 +471,74 @@ immediata ed eventi globali. Suite: 1622 test verdi.
 devono reagire agli eventi globali (`FlotteAggiornate`, `ProfiloUtenteCambiato`: oggi HOME e CARTELLE rileggerebbero
 LOG & DUMP); notifiche con il prefisso del cantiere e clic che riporta al cantiere giusto; turno della barra laterale
 dal cantiere attivo con un proprio orologio.
+
+---
+
+## 13. Blocco 4 — cosa è stato fatto
+
+**La ComboBox del cantiere** prende il posto della scritta fissa sotto "Personal Automation Tool" e mostra
+`<cantiere attivo> · Tecnico SSB`. Aperta elenca i due cantieri con i loro turni e la nota "In comune ci sono solo il tuo
+profilo e i database: tutto il resto è separato.". La regge `main/SelettoreCantiere.cs` (`ShellViewModel.Cantiere`):
+
+- durante un cambio la ComboBox è disattivata, e un secondo cambio è rifiutato con "È già in corso un cambio di cantiere.";
+- un cambio rifiutato (operazione in corso, §12) riporta la ComboBox al cantiere attivo e mostra il messaggio del gestore,
+  che nomina l'operazione;
+- un errore inatteso finisce in `crash.log`, con un messaggio che lo dice;
+- un cambio riuscito ma non salvato in `app_prefs.json` avvisa che al prossimo avvio potrebbe riaprirsi l'altro cantiere;
+- un cambio fatto da altrove (clic su una notifica, Ctrl+K) aggiorna la ComboBox tramite `CantiereCambiato`.
+
+**La cornice segue il cantiere attivo:**
+
+| Dove | Cosa |
+|---|---|
+| Titolo della finestra | `Personal Automation Tool — <cantiere>` (`DefinizioneCantiere.TitoloFinestra`) |
+| Icona di sistema | stesso testo nel tooltip, aggiornato a ogni cambio (`TrayIcon.ImpostaTooltip`, `NIM_MODIFY`) |
+| Barra laterale | sezioni di Milano (`SezioniMilano`) o di Fiorenza (`SezioniFiorenza`); i pallini di avviso su Impostazioni solo con Milano |
+| Turno in corso | dai turni del cantiere attivo, aggiornato dall'orologio della cornice (`core/OrologioCornice.cs`: una volta al minuto, allo scoccare, fermo a finestra nascosta) |
+| Barra di stato | prima voce il cantiere attivo (un clic apre la ComboBox); le voci di Milano solo con Milano; con Fiorenza "Nessun servizio in background"; il tooltip di "In background con la X" cita LOG & DUMP solo con Milano |
+| Ctrl+N | solo con Milano (Nuovo intervento è di Milano) |
+| Ctrl+K | con Fiorenza le sue pagine e "Passa a IMC AV Milano"; con Milano in più il gruppo CANTIERE con "Passa a IMC Fiorenza" |
+
+`SezioniShell.DisponibileIn(sezione, cantiere)` dice quali pagine esistono in quale cantiere: dopo un cambio, se la pagina
+aperta non esiste nel nuovo cantiere si apre la sua pagina iniziale (`SezioniShell.Iniziale`). Impostazioni e Sviluppo
+esistono in tutti e due e restano aperte. L'orologio dell'intestazione ora è quello della cornice; l'orologio di HOME
+gira solo con Milano attivo, perché serve solo alle pagine di Milano.
+
+**IMC Fiorenza** (`modules/fiorenza/`), come da 7.7:
+
+- **Panoramica** (`PanoramicaFiorenzaView`): "In allestimento", i due turni con quello in corso acceso, il "fuori turno"
+  ricavato dagli orari (06:00–09:00 e 18:00–22:00), una scheda con ciò che è in comune con Milano.
+- **Impostazioni**: profilo del tecnico e scheda Applicazione (tema). Le schede di Milano (LOG & DUMP, rete, percorsi
+  Hitachi) sono nascoste.
+- **Sviluppo**: Database (condiviso) e Destinatari mail del cantiere attivo: `DestinatariFiorenzaView` dice che non ce ne
+  sono ancora e non legge né scrive file.
+
+**Notifiche** (7.9): `CentroNotifiche.Aggiungi(…, cantiere:)` mette il prefisso `[IMC AV Milano]` / `[IMC Fiorenza]` nel
+titolo e ricorda il cantiere (`Notifica.Cantiere`); gli avvisi dell'applicazione restano senza prefisso. Le notifiche di
+Milano (verifiche, treni entrati, invio in rete, percorsi Hitachi) lo dichiarano. L'avviso di Windows porta con sé la
+voce della campanella. Un clic, dall'avviso o dalla campanella, passa da `MainWindow.ApriDaNotificaAsync`: se la notifica
+è dell'altro cantiere prima esegue il cambio (7.5), poi apre la pagina; se il cambio è rifiutato resta dov'è e lo spiega.
+
+**Viste di Milano in memoria con Fiorenza attiva.** HOME e CARTELLE ricevono `FlotteAggiornate` con
+`SottoscriviDiCantiere` (§7.4); HOME rinvia la prima lettura di LOG & DUMP finché Milano non è attivo (avvio su
+Fiorenza). `ProfiloUtenteCambiato` resta immediato: il profilo è unico per i due cantieri (D7) e chi lo ascolta
+aggiorna solo il nome precompilato, senza leggere file; accodarlo romperebbe il confronto fra nome precedente e nuovo.
+
+**Restano globali, per scelta:** il "Reset a fabbrica" (sposta l'intera cartella dati, §7.6); la lettura di
+`log_dump_path.json` di Milano in `AppConfig.Initialize` all'avvio (Blocco 2); tema, profilo, database e rubrica (§8).
+
+**Test nuovi:**
+
+- `Tests/Main/SelettoreCantiereTests.cs`: senza gestore; cambio riuscito e ricordato; rifiuto con ritorno della
+  ComboBox; cambio da altrove; ComboBox disattivata durante il cambio.
+- `Tests/Main/CorniceCantieriTests.cs`: pagine per cantiere; turno del cantiere attivo; file della rete di Milano mai
+  letto con Fiorenza; Impostazioni e Sviluppo per cantiere.
+- `Tests/Main/MainWindowCantieriTests.cs`: la finestra vera, mai mostrata. Avvio su Fiorenza, clic su una notifica di
+  Milano che cambia cantiere e apre la pagina, ritorno dalla ComboBox con la pagina di Milano sostituita.
+- `Tests/Core/Cantieri/EventiCantiereTests.cs`: eventi tenuti da parte e consegnati una volta.
+- `Tests/Core/OrologioCorniceTests.cs`: l'orologio della cornice.
+- `Tests/Modules/Fiorenza/PanoramicaFiorenzaTests.cs`: turni ai bordi, "fuori turno", pagine che si caricano.
+- Casi nuovi in `CentroNotificheTests` per i prefissi.
+
+Suite: 1665 test verdi, build a 0 warning di codice. La cartella dati vera non viene toccata: nessun `sites\` né
+`app_prefs.json` creati dai test. Nessun dato personale nei file modificati.

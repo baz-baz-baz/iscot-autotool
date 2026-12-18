@@ -141,7 +141,7 @@ internal static class ServiziCantieri
                 {
                     CentroNotifiche.Predefinito.Aggiungi("Percorsi Hitachi da controllare",
                         Modules.Home.StatoPercorsiHitachi.Descrivi(stato.Errori, stato.Avvisi) + ": i dettagli in Impostazioni › Percorsi Hitachi",
-                        IconeNotifica.Avviso, TonoNotifica.Attenzione, new DestinazioneNotifica("impostazioni"));
+                        IconeNotifica.Avviso, TonoNotifica.Attenzione, new DestinazioneNotifica("impostazioni"), cantiere: SiteId.Milano);
                 }
             }).Task.Unwrap().ConfigureAwait(false);
         }

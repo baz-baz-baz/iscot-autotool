@@ -52,6 +52,11 @@ namespace PersonalAutomationTool.Tests
                     var applicazione = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     foreach (string sorgente in Dizionari)
                         applicazione.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(sorgente) });
+
+                    // Lo stile delle finestre di App.xaml (core/Stili/FinestraApplicazione.xaml) imposta l'icona con un URI
+                    // relativo all'applicazione, che qui è l'host dei test: per costruire MainWindow basta uno stile vuoto
+                    // con la stessa chiave.
+                    applicazione.Resources["FinestraApplicazioneStyle"] = new Style(typeof(Window));
                     dispatcher = Dispatcher.CurrentDispatcher;
                 }
                 catch (Exception ex)

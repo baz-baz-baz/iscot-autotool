@@ -56,7 +56,7 @@ namespace PersonalAutomationTool.Core
         private const int MaxTitoloNotifica = 63;
         private const int MaxTestoNotifica = 255;
 
-        private readonly string _tooltip;
+        private string _tooltip;
         private readonly HwndSource _finestra;
         private readonly uint _wmTaskbarCreated;
         private IntPtr _hIcon;
@@ -129,6 +129,22 @@ namespace PersonalAutomationTool.Core
             dati.szInfo = Tronca(testo, MaxTestoNotifica);
             dati.dwInfoFlags = NativeMethods.NIIF_INFO | NativeMethods.NIIF_RESPECT_QUIET_TIME;
 
+            NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_MODIFY, ref dati);
+        }
+
+        /// <summary>
+        /// Cambia il testo mostrato passando il mouse sull'icona (troncato a 127 caratteri): segue il cantiere attivo, es.
+        /// <c>Personal Automation Tool — IMC Fiorenza</c> (DESIGN_CANTIERI.md §7.5). Vale anche per una nuova registrazione
+        /// dopo il riavvio della shell.
+        /// </summary>
+        public void ImpostaTooltip(string tooltip)
+        {
+            ArgumentNullException.ThrowIfNull(tooltip);
+            _tooltip = Tronca(tooltip, MaxTooltip);
+            if (_disposto || !_registrata) return;
+
+            var dati = NuoviDati(NativeMethods.NIF_TIP | NativeMethods.NIF_SHOWTIP);
+            dati.szTip = _tooltip;
             NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_MODIFY, ref dati);
         }
 

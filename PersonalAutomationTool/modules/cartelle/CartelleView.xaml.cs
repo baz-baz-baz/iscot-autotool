@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using PersonalAutomationTool.Core;
 using PersonalAutomationTool.Core.Attivita;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Profilo;
 
@@ -61,8 +62,9 @@ namespace PersonalAutomationTool.Modules.Cartelle
             _debounceTimer.Tick += DebounceTimer_Tick;
 
             // §6.1-quinquagies: un tipo aggiunto o rinominato in DATABASE (o con un altro programma) compare
-            // qui senza riaprire l'applicazione. Prima l'elenco era letto una volta sola, alla costruzione.
-            _sottoscrizioneFlotte = EventBus.Predefinito.Sottoscrivi<FlotteAggiornate>(evento => { _ = LoadTipiTrenoAsync(); });
+            // qui senza riaprire l'applicazione. Prima l'elenco era letto una volta sola, alla costruzione. Con un altro
+            // cantiere attivo la variazione aspetta il ritorno su IMC AV Milano (DESIGN_CANTIERI.md §7.4).
+            _sottoscrizioneFlotte = EventBus.Predefinito.SottoscriviDiCantiere<FlotteAggiornate>(SiteId.Milano, evento => { _ = LoadTipiTrenoAsync(); });
 
             this.Loaded += (s, e) =>
             {
