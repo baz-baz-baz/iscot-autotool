@@ -7859,7 +7859,7 @@ Il progetto completo, con l'audit e le decisioni, è in **`DESIGN_CANTIERI.md`**
 3. partono i servizi del nuovo e la scelta si salva in modo atomico;
 4. se la pagina aperta non esiste nel nuovo cantiere si apre la sua pagina iniziale.
 
-**Test.** Suite da 1530 a 1665, tutti verdi, build a 0 warning di codice. I test non toccano la cartella dati vera.
+**Test.** Suite da 1530 a 1666, tutti verdi, build a 0 warning di codice. I test non toccano la cartella dati vera.
 Alcuni casi:
 - cambio a caldo con la sorveglianza vera;
 - avvio su Fiorenza senza servizi di Milano;
@@ -7867,9 +7867,20 @@ Alcuni casi:
 Per costruire `MainWindow` nei test, `AmbienteWpfTest` registra uno stile vuoto con la chiave `FinestraApplicazioneStyle`:
 lo stile vero imposta un'icona con un URI che nei test punta all'host dei test.
 
+**Provato a schermo** (build Debug, cartella dati vera del PC di sviluppo):
+- migrazione al primo avvio: 7 file copiati in `sites\imc_av_milano\` con il marcatore, originali alla radice intatti;
+- cambio dalla ComboBox e dalla barra di stato, andata e ritorno, con titolo, sezioni, turno e voci di stato;
+- clic, con Fiorenza attiva, su una notifica `[IMC AV Milano]` della campanella: torna su Milano e apre Impostazioni;
+- scelta ricordata in `app_prefs.json`, nessun file creato per Fiorenza, `crash.log` senza errori.
+
+La prova ha trovato due difetti, che i test non vedevano:
+- **ComboBox ridotta a "I…"**: il ToggleButton del suo modello prendeva lo stile implicito di MaterialDesign, che lo
+  fissa a 34 px (§5.9: ogni pulsante nuovo vuole `Style="{x:Null}"` o uno stile `Tema*`, anche dentro un
+  `ControlTemplate`). Ora c'è un test che misura il testo con la finestra vera;
+- **turni di Milano tagliati nell'elenco**: ora vanno a capo.
+
 ⚠️ Non verificati:
-- a schermo, a mano: ComboBox, cambio a caldo con il programma vero, notifica di Windows cliccata con l'altro cantiere
-  attivo;
+- il clic sull'avviso di Windows (non sulla campanella) con l'altro cantiere attivo;
 - la migrazione sul PC di un tecnico (avviene al primo avvio della versione che la contiene).
 
 ### 6.2 Le 4 macro-aree della roadmap strategica

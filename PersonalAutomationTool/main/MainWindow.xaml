@@ -104,7 +104,8 @@
                                        Visibility="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ComboBoxItem}, Converter={StaticResource VisibileSeVero}}"/>
                             <StackPanel>
                                 <TextBlock Text="{Binding Etichetta}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
-                                <TextBlock FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" Margin="0,1,0,0">
+                                <!-- A capo: i tre turni di Milano non stanno su una riga dell'elenco. -->
+                                <TextBlock FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" Margin="0,1,0,0" TextWrapping="Wrap">
                                     <Run Text="Turni"/>
                                     <Run Text="{Binding RiepilogoTurni, Mode=OneWay}"/>
                                 </TextBlock>
@@ -117,7 +118,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
-                            <ToggleButton x:Name="Interruttore" Focusable="False" ClickMode="Press"
+                            <!-- Style nullo: lo stile implicito di MaterialDesign per i ToggleButton (un interruttore) li fissa a 34 px. -->
+                            <ToggleButton x:Name="Interruttore" Style="{x:Null}" Focusable="False" ClickMode="Press"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
@@ -177,8 +179,9 @@
             <DockPanel LastChildFill="False">
 
                 <!-- Marchio -->
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,14">
-                    <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource BrushPrimario}">
+                <!-- DockPanel e non StackPanel orizzontale: nome e cantiere prendono lo spazio rimasto della barra, senza sforarla. -->
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,0,14">
+                    <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="9" Background="{DynamicResource BrushPrimario}">
                         <TextBlock Text="&#xE7C0;" Style="{StaticResource TemaIcona}" Foreground="White" FontSize="17" HorizontalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
@@ -189,7 +192,7 @@
                                   AutomationProperties.Name="Cantiere attivo"
                                   ToolTip="Il cantiere su cui lavori. Ogni cantiere ha sezioni, impostazioni e notifiche proprie; in comune ci sono solo il tuo profilo e i database."/>
                     </StackPanel>
-                </StackPanel>
+                </DockPanel>
 
                 <!-- Le sezioni di IMC AV Milano: con un altro cantiere attivo non compaiono (DESIGN_CANTIERI.md §7.1). -->
                 <StackPanel DockPanel.Dock="Top" x:Name="SezioniMilano" Visibility="{Binding Cantiere.EMilano, Converter={StaticResource VisibileSeVero}}">

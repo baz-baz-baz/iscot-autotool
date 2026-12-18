@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Eventi;
@@ -142,6 +145,63 @@ namespace PersonalAutomationTool.Tests.Main
             finally
             {
                 AmbienteWpfTest.Esegui(() => finestra?.Close());
+            }
+        }
+
+        /// <summary>
+        /// Il cantiere sotto il nome dell'applicazione si legge per intero, con i due cantieri: lo stile implicito di
+        /// MaterialDesign per i ToggleButton (34 px) lo aveva ridotto a "I…", e la barra laterale non deve sforare.
+        /// </summary>
+        [Fact]
+        public async Task SottotitoloDelCantiere_NonTagliato()
+        {
+            var gestore = CreaGestore(SiteId.Fiorenza);
+            CantiereManager.ImpostaCorrentePerTest(gestore);
+
+            MainWindow? finestra = null;
+            AmbienteWpfTest.Esegui(() => finestra = new MainWindow());
+            try
+            {
+                AmbienteWpfTest.Esegui(() => VerificaSottotitolo(finestra!, "IMC Fiorenza · Tecnico SSB"));
+
+                Task<bool> cambio = Task.FromResult(false);
+                AmbienteWpfTest.Esegui(() => cambio = ((ShellViewModel)finestra!.DataContext).Cantiere.CambiaAsync(SiteId.Milano));
+                Assert.True(await cambio.WaitAsync(AttesaMassima));
+                AmbienteWpfTest.Esegui(() => VerificaSottotitolo(finestra!, "IMC AV Milano · Tecnico SSB"));
+            }
+            finally
+            {
+                AmbienteWpfTest.Esegui(() => finestra?.Close());
+            }
+        }
+
+        private static void VerificaSottotitolo(MainWindow finestra, string atteso)
+        {
+            SmaltisciCodaWpf();
+            var contenuto = (FrameworkElement)finestra.Content;
+            contenuto.Measure(new Size(1500, 800));
+            contenuto.Arrange(new Rect(0, 0, 1500, 800));
+            contenuto.UpdateLayout();
+
+            var testo = Discendenti(finestra.CmbCantiere).OfType<TextBlock>().Single(t => t.Text == atteso);
+            var perIntero = new TextBlock { Text = testo.Text, FontSize = testo.FontSize, FontFamily = testo.FontFamily, FontWeight = testo.FontWeight };
+            perIntero.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(testo.ActualWidth >= perIntero.DesiredSize.Width - 0.5,
+                $"'{atteso}' tagliato: {testo.ActualWidth:0.0} px su {perIntero.DesiredSize.Width:0.0}");
+
+            // Dentro la barra laterale: il bordo destro della ComboBox non oltrepassa la sua area utile.
+            var barra = (FrameworkElement)VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(finestra.SezioniMilano));
+            double destra = finestra.CmbCantiere.TransformToAncestor(barra).Transform(new Point(finestra.CmbCantiere.ActualWidth, 0)).X;
+            Assert.True(destra <= barra.ActualWidth - 12 + 0.5, $"La ComboBox sfora la barra laterale: {destra:0.0} px su {barra.ActualWidth:0.0}");
+        }
+
+        private static IEnumerable<DependencyObject> Discendenti(DependencyObject radice)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(radice); i++)
+            {
+                var figlio = VisualTreeHelper.GetChild(radice, i);
+                yield return figlio;
+                foreach (var discendente in Discendenti(figlio)) yield return discendente;
             }
         }
 

@@ -534,11 +534,12 @@ aggiorna solo il nome precompilato, senza leggere file; accodarlo romperebbe il 
 - `Tests/Main/CorniceCantieriTests.cs`: pagine per cantiere; turno del cantiere attivo; file della rete di Milano mai
   letto con Fiorenza; Impostazioni e Sviluppo per cantiere.
 - `Tests/Main/MainWindowCantieriTests.cs`: la finestra vera, mai mostrata. Avvio su Fiorenza, clic su una notifica di
-  Milano che cambia cantiere e apre la pagina, ritorno dalla ComboBox con la pagina di Milano sostituita.
+  Milano che cambia cantiere e apre la pagina, ritorno dalla ComboBox con la pagina di Milano sostituita. In più,
+  il cantiere sotto il nome dell'app si legge per intero e non sfora la barra laterale.
 - `Tests/Core/Cantieri/EventiCantiereTests.cs`: eventi tenuti da parte e consegnati una volta.
 - `Tests/Core/OrologioCorniceTests.cs`: l'orologio della cornice.
 - `Tests/Modules/Fiorenza/PanoramicaFiorenzaTests.cs`: turni ai bordi, "fuori turno", pagine che si caricano.
 - Casi nuovi in `CentroNotificheTests` per i prefissi.
 
-Suite: 1665 test verdi, build a 0 warning di codice. La cartella dati vera non viene toccata: nessun `sites\` né
+Suite: 1666 test verdi, build a 0 warning di codice. La cartella dati vera non viene toccata: nessun `sites\` né
 `app_prefs.json` creati dai test. Nessun dato personale nei file modificati.
