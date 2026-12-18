@@ -1,8 +1,9 @@
 # DESIGN_CANTIERI.md — Blocco 1: audit e design dei cantieri `IMC AV Milano` / `IMC Fiorenza`
 
-> Stato: **revisione 2, confermata**. **Blocco 2 realizzato** sul ramo `feature/cantieri` (vedi §11): fondamenta in
-> `core/Cantieri/`, migrazione di Milano, file di Milano in `sites\imc_av_milano\`. Nessuna modifica visibile
-> nell'interfaccia: ComboBox e sezioni per cantiere arrivano nei Blocchi 3–4.
+> Stato: **revisione 2, confermata**. **Blocchi 2 e 3 realizzati** sul ramo `feature/cantieri` (§11, §12): fondamenta in
+> `core/Cantieri/`, migrazione di Milano, file di Milano in `sites\imc_av_milano\`, servizi di Milano accesi e spenti
+> dal cantiere attivo, barriera degli eventi nel bus. Nessuna modifica visibile nell'interfaccia: ComboBox e sezioni per
+> cantiere arrivano nel Blocco 4.
 >
 > Vincolo: i due cantieri **non condividono nulla, salvo i database** (`train_software.db`, `emails.db`).
 >
@@ -237,9 +238,13 @@ alla sospensione.
 - Gli eventi di cantiere (`LogDumpModificato`, `CartellaLogDumpCambiata`, `ConfigurazioneModificata`,
   `TabulatoRealtimeImcAggiornato`, `VerificaRealtimeOutlookConclusa`, `VerificheAggiornate`, `TreniConVerificheEntrati`,
   `AttivitaRegistrata`) portano `SiteId`, valorizzato da chi li pubblica.
-- **Barriera**: `SottoscriviCantiere<T>` controlla `evento.SiteId == Attivo.Id` **al momento della consegna** sul thread
-  UI, così un evento di Milano accodato prima del cambio e consegnato dopo viene scartato. I servizi controllano il proprio
-  token prima di pubblicare.
+- **Barriera nel bus** (Blocco 3): `EventBus` non consegna un `IEventoDiCantiere` il cui cantiere non è quello attivo,
+  controllando sia alla pubblicazione sia **al momento della consegna** sul thread UI, così un evento di Milano accodato
+  prima del cambio e consegnato dopo viene scartato. Vale per tutte le sottoscrizioni esistenti senza toccarle.
+  `SottoscriviPer<T>` filtra in più per un cantiere preciso (per i tipi pubblicati da più cantieri, come
+  `ConfigurazioneModificata`). I servizi controllano il proprio token prima di pubblicare (`ContestoCantiere.Pubblica`).
+- Gli eventi dei moduli di Milano dichiarano `SiteId => SiteId.Milano` nel tipo stesso; `ConfigurazioneModificata`
+  riceve il cantiere da `MonitorConfigurazione`.
 - Restano senza `siteId` gli eventi dei DB e della finestra (`DatabaseModificato`, `FlotteAggiornate`,
   `VisibilitaApplicazioneCambiata`, `CantiereCambiato`).
 
@@ -372,8 +377,8 @@ sincronizzazione aggiorna la rubrica condivisa e i destinatari del solo contesto
 
 - **Blocco 2** — `SiteId`, `DefinizioneCantiere`, `PercorsiCantiere`, `AppPrefsStore` (default Milano, ultimo
   cantiere ricordato), `CantiereManager`, migrazione verificata di Milano.
-- **Blocco 3** — `ContestoMilano` (servizi e stato di oggi, resi istanza e spostati in `sites\imc_av_milano`, facciate
-  statiche), `ContestoFiorenza` vuoto, eventi con `siteId` e barriera, arresto/riavvio pulito dei servizi.
+- **Blocco 3** — servizi di Milano accesi e spenti dal cantiere attivo (`ServiziCantieri`), Fiorenza senza servizi,
+  eventi con `siteId` e barriera nel bus, operazioni da non interrompere (§12).
 - **Blocco 4** — ComboBox nell'header, barra laterale/Ctrl+K/barra di stato per cantiere, titolo e tray, sezioni
   iniziali di Fiorenza, notifiche con prefisso, prove di cambio a caldo, controllo anti-leak prima del commit,
   aggiornamento di PROJECT_MEMORY.md.
@@ -421,3 +426,44 @@ sezioni per cantiere, titolo, tray, turno del cantiere attivo con un proprio oro
 Fiorenza con "Fuori turno" 06:00–09:00 e 18:00–22:00), preferenze, percorsi, migrazione (anche file bloccato e
 ritentato), cambio a caldo, rifiuto con operazione in corso, doppio cambio, barriera su evento consegnato in ritardo,
 servizio che non parte, preferenza non scrivibile. Suite: 1614 test verdi; la cartella dati vera non viene toccata.
+
+---
+
+## 12. Blocco 3 — cosa è stato fatto
+
+**Servizi per cantiere.** `main/ServiziCantieri.cs` consegna a `CantiereManager` (tramite `AppConfig.Initialize`) i
+servizi di ciascun cantiere, creati di nuovo a ogni attivazione e fermati in ordine inverso quando lo si lascia:
+
+| Servizio di IMC AV Milano | Avvio | Arresto |
+|---|---|---|
+| sorveglianza della configurazione | `MonitorConfigurazione` sulla cartella del cantiere, eventi con il suo `SiteId` | `Ferma` |
+| sorveglianza di LOG & DUMP | `AppWatcher.Initialize`; al ritorno su Milano pubblica un `LogDumpModificato` per riallineare le viste | `AppWatcher.Stop` |
+| sorveglianza del tabulato REALTIME IMC | `MonitorRealtimeImc.Avvia`; un monitor nuovo non ripubblica il tabulato già letto in sessione | `SospendiIstanza` (attende la lettura in corso) + `Ferma` |
+| scaricamento del Realtime da Outlook | `ScaricatoreRealtimeImc.Avvia` (prima verifica dopo 20 s) | `SospendiIstanza` (attende la scrittura in corso) + `Ferma` |
+| sorveglianza dei file VERIFICHE | crea `VerificheViewModel` sul thread UI la prima volta, poi `Riprendi` | `SospendiAsync`: chiude i watcher, tiene in memoria l'ultima lettura |
+| controllo dei percorsi Hitachi | dopo 20 s, sul thread UI, annullato se si lascia il cantiere | il token |
+
+IMC Fiorenza non ha servizi: con Fiorenza attiva nessun watcher, timer o ricerca in Outlook di Milano. Restano globali in
+`App`: `MonitorDatabase`, `FlotteCache`, la rubrica da SharePoint. All'uscita `App.OnExit` rilascia i servizi di Milano
+direttamente (senza attese sul thread UI), poi ferma il cantiere attivo con un tempo massimo di 3 s.
+
+**VERIFICHE sospendibile.** `VerificheViewModel` distingue *fermato* (uscita, definitivo) da *sospeso* (cambio di
+cantiere, reversibile): da sospeso nessun watcher, nessuna lettura, nessun evento, anche per gli eventi globali
+(`FlotteAggiornate`, ripresa dallo standby, ritorno alla finestra). Creato mentre è attivo un altro cantiere nasce
+sospeso. Alla ripresa confronta con l'ultima lettura applicata: le notifiche riguardano solo ciò che è cambiato davvero.
+
+**Operazioni da non interrompere** (`CantiereManager.SegnaOperazione`): ZIP, invio in rete, rinomina del ticket e della
+data, annullamento dell'ultima rinomina, eliminazione di una cartella (HOME); scrittura, spostamento e ripristino del
+report (EXCEL); rinomina dei PDF; archiviazione di una verifica; spostamento di LOG & DUMP. Mentre una è in corso il
+cambio di cantiere viene rifiutato con un messaggio che la nomina.
+
+**Test nuovi** (`Tests/Core/Cantieri/CambioCantiereServiziMilanoTests.cs`, più casi in `CantiereManagerTests`): cambio a
+caldo con la sorveglianza vera di configurazione e LOG & DUMP (con Fiorenza attiva nessun evento e LOG & DUMP
+eliminabile; al ritorno riallineamento e sorveglianza ripartita), avvio su Fiorenza senza servizi di Milano, operazione
+in corso che blocca il cambio, VERIFICHE creata con Fiorenza attiva che non legge nulla, barriera con consegna
+immediata ed eventi globali. Suite: 1622 test verdi.
+
+**Per il Blocco 4**, oltre a quanto già previsto (§10): con Fiorenza attiva le viste di Milano rimaste in memoria non
+devono reagire agli eventi globali (`FlotteAggiornate`, `ProfiloUtenteCambiato`: oggi HOME e CARTELLE rileggerebbero
+LOG & DUMP); notifiche con il prefisso del cantiere e clic che riporta al cantiere giusto; turno della barra laterale
+dal cantiere attivo con un proprio orologio.

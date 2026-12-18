@@ -60,6 +60,9 @@ namespace PersonalAutomationTool.Core.Cantieri
 
             // All'avvio: l'ultimo cantiere scelto, oppure IMC AV Milano (primo avvio assoluto, file rovinato o sconosciuto).
             _attivo = Contesto(_preferenze.LeggiCantiereAttivo().Id);
+
+            // Da qui il bus consegna gli eventi di un cantiere solo mentre è quello attivo.
+            _bus.ImpostaBarrieraCantieri(EAttivo);
         }
 
         /// <summary>
@@ -163,6 +166,21 @@ namespace PersonalAutomationTool.Core.Cantieri
             {
                 _cambio.Release();
             }
+        }
+
+        /// <summary>
+        /// Segna un'operazione di <paramref name="cantiere"/> che un cambio di cantiere non deve interrompere (ZIP, invio
+        /// in rete, scrittura del report, rinomina, spostamento di LOG &amp; DUMP…): finché il risultato non viene rilasciato,
+        /// <see cref="CambiaAsync"/> rifiuta di lasciare il cantiere. Senza gestore dell'applicazione (test) non fa nulla.
+        /// Da usare con <c>using</c>.
+        /// </summary>
+        public static IDisposable SegnaOperazione(SiteId cantiere, string descrizione) =>
+            Corrente?.Contesto(cantiere).IniziaOperazione(descrizione) ?? NessunaOperazione.Istanza;
+
+        private sealed class NessunaOperazione : IDisposable
+        {
+            public static NessunaOperazione Istanza { get; } = new();
+            public void Dispose() { }
         }
 
         /// <summary>Solo per i test: sostituisce il gestore dell'applicazione.</summary>

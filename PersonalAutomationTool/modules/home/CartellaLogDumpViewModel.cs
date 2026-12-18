@@ -253,6 +253,8 @@ namespace PersonalAutomationTool.Modules.Home
                 "Sposta LOG & DUMP", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (conferma != MessageBoxResult.Yes) return;
 
+            // Lo spostamento di LOG & DUMP ferma e riavvia i servizi di Milano: nessun cambio di cantiere nel frattempo.
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "spostamento della cartella LOG & DUMP");
             _spostamentoInCorso = true;
             OnPropertyChanged(nameof(PuoApplicare));
             CommandManager.InvalidateRequerySuggested();

@@ -216,7 +216,8 @@ namespace PersonalAutomationTool.Tests.Core.Cantieri
         {
             var gestore = Crea();
             var ricevuti = new List<string>();
-            using var sottoscrizione = _bus.SottoscriviCantiere<EventoProva>(gestore, e => ricevuti.Add(e.Testo));
+            // Una sottoscrizione qualunque: la barriera è nel bus, nessun modulo deve ricordarsene.
+            using var sottoscrizione = _bus.Sottoscrivi<EventoProva>(e => ricevuti.Add(e.Testo));
 
             _bus.Pubblica(new EventoProva(SiteId.Milano, "milano prima del cambio"));
             await gestore.CambiaAsync(SiteId.Fiorenza);
@@ -225,6 +226,36 @@ namespace PersonalAutomationTool.Tests.Core.Cantieri
             SvuotaCodaUi();
 
             Assert.Equal(["fiorenza"], ricevuti);
+        }
+
+        [Fact]
+        public async Task Barriera_ConsegnaImmediataEdEventiGlobali()
+        {
+            var gestore = Crea();
+            var cantiere = new List<string>();
+            var globali = 0;
+            using var diCantiere = _bus.Sottoscrivi<EventoProva>(e => cantiere.Add(e.Testo), Consegna.Immediata);
+            using var globale = _bus.Sottoscrivi<FlotteAggiornate>(_ => globali++, Consegna.Immediata);
+
+            await gestore.CambiaAsync(SiteId.Fiorenza);
+            _bus.Pubblica(new EventoProva(SiteId.Milano, "milano"));
+            _bus.Pubblica(new FlotteAggiornate());
+            await gestore.CambiaAsync(SiteId.Milano);
+            _bus.Pubblica(new EventoProva(SiteId.Milano, "milano di nuovo"));
+
+            Assert.Equal(["milano di nuovo"], cantiere);
+            Assert.Equal(1, globali);
+        }
+
+        [Fact]
+        public void Barriera_EventiDiMilanoDichiaranoIlCantiere()
+        {
+            Assert.Equal(SiteId.Milano, new LogDumpModificato().SiteId);
+            Assert.Equal(SiteId.Milano, new CartellaLogDumpCambiata("a", "b").SiteId);
+            Assert.Equal(SiteId.Fiorenza, new ConfigurazioneModificata(SiteId.Fiorenza, "destinatari.json").SiteId);
+            Assert.IsNotAssignableFrom<IEventoDiCantiere>(new DatabaseModificato("train_software.db"));
+            Assert.IsNotAssignableFrom<IEventoDiCantiere>(new FlotteAggiornate());
+            Assert.IsNotAssignableFrom<IEventoDiCantiere>(new VisibilitaApplicazioneCambiata(true));
         }
 
         [Fact]

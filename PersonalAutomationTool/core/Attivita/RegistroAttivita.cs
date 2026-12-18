@@ -35,7 +35,11 @@ namespace PersonalAutomationTool.Core.Attivita
     /// Evento del bus: <see cref="RegistroAttivita"/> ha registrato una nuova attività. La Panoramica la aggiunge in
     /// cima ad "Attività recenti".
     /// </summary>
-    public sealed record AttivitaRegistrata(Attivita Attivita);
+    public sealed record AttivitaRegistrata(Attivita Attivita) : Cantieri.IEventoDiCantiere
+    {
+        /// <summary>Le attività registrate sono quelle dei moduli di IMC AV Milano.</summary>
+        public Cantieri.SiteId SiteId => Cantieri.SiteId.Milano;
+    }
 
     /// <summary>
     /// Le operazioni riuscite di questa sessione (§6.1-sexagies-septies di PROJECT_MEMORY.md), per "Attività recenti"

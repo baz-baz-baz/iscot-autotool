@@ -14,8 +14,12 @@ namespace PersonalAutomationTool.Modules.Verifiche
     /// Falso durante e subito dopo una "Verifica Eseguita" fatta da qui: la variazione è opera dell'utente
     /// stesso, che la vede comunque a video.
     /// </param>
-    public sealed record VerificheAggiornate(VerificheVariazioni Variazioni, bool Notificabile)
+    public sealed record VerificheAggiornate(VerificheVariazioni Variazioni, bool Notificabile) : Core.Cantieri.IEventoDiCantiere
     {
+        /// <summary>I file VERIFICHE sono di IMC AV Milano.</summary>
+        public Core.Cantieri.SiteId SiteId => Core.Cantieri.SiteId.Milano;
+
+
         /// <summary>Le variazioni da segnalare con una notifica di sistema, se ce ne sono.</summary>
         public VerificheVariazioni? DaNotificare => Notificabile ? Variazioni : null;
     }
