@@ -42,7 +42,7 @@ namespace PersonalAutomationTool.Core
 
         private static readonly string[] VariabiliOneDrive = ["OneDriveCommercial", "OneDrive", "OneDriveConsumer"];
 
-        private static string ConfigFilePath => AppPaths.DataFile("paths_config.json");
+        private static string ConfigFilePath => Cantieri.PercorsiCantiere.Milano.DataFile("paths_config.json");
 
         /// <summary>
         /// Risolve la radice <c>"Hitachi Group"</c> attiva su questa macchina, oppure

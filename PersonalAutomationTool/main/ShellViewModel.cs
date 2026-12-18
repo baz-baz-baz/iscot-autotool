@@ -7,6 +7,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows.Input;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Notifiche;
 using PersonalAutomationTool.Core.Profilo;
@@ -34,8 +35,14 @@ namespace PersonalAutomationTool
     ///
     /// <para>
     /// Non aggiunge sorgenti di dati: ascolta il bus (§6.1-quinquagies di PROJECT_MEMORY.md) e i ViewModel che
-    /// esistono già. L'orologio è quello di <see cref="HomeViewModel"/>, già fermo quando la finestra non è in
-    /// vista; nessun timer nuovo.
+    /// esistono già. Ha un proprio orologio (<see cref="OrologioCornice"/>, un risveglio al minuto, fermo quando la
+    /// finestra non è in vista), di nessun cantiere: prima l'ora veniva dalla HOME di IMC AV Milano.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Cantieri</b> (DESIGN_CANTIERI.md §7.5): <see cref="Cantiere"/> dice quale cantiere è attivo; il sottotitolo, il
+    /// titolo della finestra, il turno in corso e quali sezioni e voci di stato mostrare lo seguono. Le voci di stato di
+    /// IMC AV Milano (LOG &amp; DUMP, Verifiche, tabulato, rete) si leggono solo mentre Milano è attivo.
     /// </para>
     /// </summary>
     public sealed class ShellViewModel : ViewModelBase, IDisposable
@@ -47,14 +54,19 @@ namespace PersonalAutomationTool
 
         public ShellViewModel(HomeViewModel home)
             : this(home, ProfiloUtenteCorrente.Predefinito, EventBus.Predefinito,
-                   () => ConfigurazioneReteStore.Predefinito().Esiste)
+                   () => ConfigurazioneReteStore.Predefinito().Esiste, cantieri: CantiereManager.Corrente)
         {
         }
 
+        /// <param name="cantieri">Il gestore dei cantieri; nullo nei test che non ne hanno bisogno (resta IMC AV Milano).</param>
+        /// <param name="adesso">L'ora per l'orologio della cornice; nei test un orologio finto.</param>
         internal ShellViewModel(HomeViewModel home, ProfiloUtenteCorrente profilo, EventBus bus, Func<bool> reteConfigurata,
-                                CentroNotifiche? notifiche = null, StatoPercorsiHitachi? percorsiHitachi = null)
+                                CentroNotifiche? notifiche = null, StatoPercorsiHitachi? percorsiHitachi = null,
+                                CantiereManager? cantieri = null, Func<DateTime>? adesso = null, Action<string>? avvisa = null)
         {
             Home = home;
+            Cantiere = new SelettoreCantiere(cantieri, bus, avvisa);
+            Orologio = new OrologioCornice(bus, adesso);
             _profiloCorrente = profilo;
             _reteConfigurata = reteConfigurata;
 
@@ -72,7 +84,8 @@ namespace PersonalAutomationTool
 
             _profilo = _profiloCorrente.Profilo;
 
-            Home.PropertyChanged += OnHomeCambiato;
+            Orologio.PropertyChanged += OnOrologioCambiato;
+            Cantiere.AttivoCambiato += OnCantiereCambiato;
             Home.CartellaLogDump.PropertyChanged += OnCartellaLogDumpCambiata;
             Home.PendingItems.CollectionChanged += OnInterventiCambiati;
 
@@ -94,6 +107,12 @@ namespace PersonalAutomationTool
 
         /// <summary>L'ultima verifica dei percorsi Hitachi: il pallino di Impostazioni e la riga di stato della sua card.</summary>
         public StatoPercorsiHitachi PercorsiHitachi { get; }
+
+        /// <summary>Il cantiere attivo e la sua scelta, sotto il nome dell'applicazione.</summary>
+        public SelettoreCantiere Cantiere { get; }
+
+        /// <summary>L'ora dell'intestazione e del turno in corso.</summary>
+        public OrologioCornice Orologio { get; }
 
         /// <summary>Tema chiaro o scuro: il pulsante luna/sole dell'intestazione.</summary>
         public GestoreTema Tema => GestoreTema.Corrente;
@@ -125,6 +144,9 @@ namespace PersonalAutomationTool
         public bool HaPercorso => Percorso.Length > 0;
 
         private string _sezione = string.Empty;
+
+        /// <summary>La schermata a video, uno dei nomi di <see cref="SezioniShell"/>.</summary>
+        public string SezioneCorrente => _sezione;
 
         /// <summary>
         /// Chiamata da <see cref="MainWindow"/> a ogni cambio di schermata. Aprire VERIFICHE o PASSAGGIO CONSEGNE
@@ -170,7 +192,7 @@ namespace PersonalAutomationTool
         public string Iniziali => Profilo.IsVuoto ? "?" : Profilo.Iniziali;
 
         private string _turnoInCorso = string.Empty;
-        /// <summary>Turno che corrisponde all'ora attuale (es. "2° Turno · 14:00–22:00"), sotto il nome.</summary>
+        /// <summary>Turno del cantiere attivo che corrisponde all'ora attuale (es. "2° Turno · 14:00–22:00", o "Fuori turno"), sotto il nome.</summary>
         public string TurnoInCorso
         {
             get => _turnoInCorso;
@@ -347,10 +369,13 @@ namespace PersonalAutomationTool
         /// <summary>
         /// Rilegge se la connessione "LOG e DUMP in rete" è configurata: un solo <c>File.Exists</c> nella
         /// cartella dati locale. <see cref="MainWindow"/> la chiama al ritorno da un dialog e a ogni cambio di
-        /// schermata, perché il file non è sorvegliato da alcun watcher.
+        /// schermata, perché il file non è sorvegliato da alcun watcher. È un file di IMC AV Milano: con un altro cantiere
+        /// attivo non si legge, e si rilegge al ritorno su Milano.
         /// </summary>
         public void AggiornaStatoRete()
         {
+            if (!Cantiere.EMilano) return;
+
             bool configurata;
             try { configurata = _reteConfigurata(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { configurata = false; }
@@ -370,31 +395,34 @@ namespace PersonalAutomationTool
         }
 
         /// <summary>
-        /// Turno di lavoro dell'ora indicata, fra i tre a rotazione del rapportino (il Centrale si sovrappone al
-        /// 1° e al 2° e non si può dedurre dall'ora). Funzione pura, per i test.
+        /// Turno di lavoro dell'ora indicata, fra i tre a rotazione di IMC AV Milano (il Centrale si sovrappone al
+        /// 1° e al 2° e non si può dedurre dall'ora). I turni vengono dalla definizione del cantiere
+        /// (<see cref="CatalogoCantieri"/>): stesso testo di prima. Funzione pura, per i test. La barra laterale mostra il
+        /// turno del cantiere attivo (<see cref="TurnoInCorso"/>).
         /// </summary>
-        internal static string DescriviTurno(TimeOnly ora)
-        {
-            TurnoPredefinito turno = ora >= new TimeOnly(6, 0) && ora < new TimeOnly(14, 0) ? TurnoPredefinito.Primo
-                                   : ora >= new TimeOnly(14, 0) && ora < new TimeOnly(22, 0) ? TurnoPredefinito.Secondo
-                                   : TurnoPredefinito.Terzo;
-            return $"{turno.Nome} · {turno.OraInizio}–{turno.OraFine}";
-        }
+        internal static string DescriviTurno(TimeOnly ora) => CatalogoCantieri.Milano.DescriviTurno(ora);
 
         internal static string FormattaVersione(Version? versione) =>
             versione is null ? string.Empty : $"v{versione.Major}.{versione.Minor}.{Math.Max(versione.Build, 0)}";
 
-        private void AggiornaTurno() => TurnoInCorso = DescriviTurno(TimeOnly.FromDateTime(DateTime.Now));
+        private void AggiornaTurno() => TurnoInCorso = Cantiere.Attivo.DescriviTurno(TimeOnly.FromDateTime(Orologio.Adesso));
 
-        private void OnHomeCambiato(object? sender, PropertyChangedEventArgs e)
+        private void OnOrologioCambiato(object? sender, PropertyChangedEventArgs e)
         {
-            // L'orologio della HOME cambia testo una volta al minuto: il momento giusto per il turno e per il
-            // passaggio della mezzanotte del tabulato ("oggi" → "del gg/MM").
-            if (e.PropertyName == nameof(HomeViewModel.CurrentTime))
+            // L'orologio della cornice cambia una volta al minuto: il momento giusto per il turno e per il passaggio della
+            // mezzanotte del tabulato ("oggi" → "del gg/MM").
+            if (e.PropertyName == nameof(OrologioCornice.Ora))
             {
                 AggiornaTurno();
                 AggiornaStatoTabulato();
             }
+        }
+
+        /// <summary>Altro cantiere: i suoi turni, e le voci di stato di Milano rilette al ritorno su Milano.</summary>
+        private void OnCantiereCambiato(object? sender, EventArgs e)
+        {
+            AggiornaTurno();
+            AggiornaStatoRete();
         }
 
         private void OnCartellaLogDumpCambiata(object? sender, PropertyChangedEventArgs e)
@@ -405,7 +433,10 @@ namespace PersonalAutomationTool
 
         public void Dispose()
         {
-            Home.PropertyChanged -= OnHomeCambiato;
+            Orologio.PropertyChanged -= OnOrologioCambiato;
+            Cantiere.AttivoCambiato -= OnCantiereCambiato;
+            Orologio.Dispose();
+            Cantiere.Dispose();
             Home.CartellaLogDump.PropertyChanged -= OnCartellaLogDumpCambiata;
             Home.PendingItems.CollectionChanged -= OnInterventiCambiati;
             foreach (var s in _sottoscrizioni) s.Dispose();
@@ -413,7 +444,11 @@ namespace PersonalAutomationTool
         }
     }
 
-    /// <summary>Nomi delle schermate per <see cref="ShellViewModel.ImpostaSezione"/>.</summary>
+    /// <summary>
+    /// Nomi delle schermate per <see cref="ShellViewModel.ImpostaSezione"/>, e di quale cantiere sono (DESIGN_CANTIERI.md
+    /// §7.1, §7.7): Impostazioni e Sviluppo ci sono in tutti e due, con il contenuto del cantiere attivo; le altre sono di un
+    /// cantiere solo.
+    /// </summary>
     public static class SezioniShell
     {
         public const string Panoramica = "panoramica";
@@ -423,5 +458,20 @@ namespace PersonalAutomationTool
         public const string PassaggioConsegne = "consegne";
         public const string Impostazioni = "impostazioni";
         public const string Sviluppo = "sviluppo";
+
+        /// <summary>La pagina d'apertura di IMC Fiorenza.</summary>
+        public const string PanoramicaFiorenza = "fiorenza.panoramica";
+
+        /// <summary>Vero se la schermata <paramref name="sezione"/> esiste nel cantiere <paramref name="cantiere"/>.</summary>
+        public static bool DisponibileIn(string sezione, SiteId cantiere) => sezione switch
+        {
+            Impostazioni or Sviluppo => true,
+            Panoramica or NuovoIntervento or Interventi or Verifiche or PassaggioConsegne => cantiere == SiteId.Milano,
+            PanoramicaFiorenza => cantiere == SiteId.Fiorenza,
+            _ => false,
+        };
+
+        /// <summary>La schermata che si apre entrando nel cantiere <paramref name="cantiere"/>.</summary>
+        public static string Iniziale(SiteId cantiere) => cantiere == SiteId.Fiorenza ? PanoramicaFiorenza : Panoramica;
     }
 }

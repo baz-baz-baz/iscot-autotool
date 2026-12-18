@@ -45,6 +45,9 @@
                     </DockPanel>
                 </Border>
 
+                <!-- Le impostazioni di IMC AV Milano: con un altro cantiere attivo non compaiono (DESIGN_CANTIERI.md §7.7). -->
+                <StackPanel x:Name="ImpostazioniMilano" Visibility="{Binding Cantiere.EMilano, Converter={StaticResource VisibileSeVero}}">
+
                 <!-- ===== Cartella LOG & DUMP (era il riquadro in alto a sinistra della HOME) ===== -->
                 <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14" DataContext="{Binding Home.CartellaLogDump}">
                     <StackPanel>
@@ -215,6 +218,7 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+                </StackPanel>
 
                 <!-- ===== Applicazione ===== -->
                 <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
@@ -232,7 +236,11 @@
                                 <Run Text="{Binding Versione, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
                             </TextBlock>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
+                                       Visibility="{Binding Cantiere.EMilano, Converter={StaticResource VisibileSeVero}}"
                                        Text="La X nasconde la finestra vicino all'orologio: il programma continua a sorvegliare LOG &amp; DUMP e le verifiche, e si riapre con un clic sulla sua icona. Gli aggiornamenti si installano da soli all'avvio."/>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
+                                       Visibility="{Binding Cantiere.EMilano, Converter={StaticResource NascostoSeVero}}"
+                                       Text="La X nasconde la finestra vicino all'orologio: il programma resta aperto e si riapre con un clic sulla sua icona. Gli aggiornamenti si installano da soli all'avvio."/>
                         </StackPanel>
                     </DockPanel>
                 </Border>

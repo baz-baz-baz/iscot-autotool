@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using PersonalAutomationTool.Core.Cantieri;
 
 namespace PersonalAutomationTool.Core.Notifiche
 {
@@ -31,19 +32,28 @@ namespace PersonalAutomationTool.Core.Notifiche
         public const string Avviso = "\uE7BA";
     }
 
-    /// <summary>Una voce del centro notifiche: ciò che è comparso, o sarebbe comparso, come avviso di Windows.</summary>
+    /// <summary>
+    /// Una voce del centro notifiche: ciò che è comparso, o sarebbe comparso, come avviso di Windows. Una notifica di un
+    /// cantiere (DESIGN_CANTIERI.md §7.9) ha il titolo con il prefisso del cantiere, es. <c>[IMC AV Milano] Verifiche
+    /// aggiornate</c>, e il clic la apre in quel cantiere.
+    /// </summary>
     public sealed class Notifica : ViewModelBase
     {
-        public Notifica(string titolo, string testo, string icona, TonoNotifica tono, DateTime ora, object? contesto)
+        /// <param name="cantiere">Il cantiere da cui viene; <see langword="null"/> per un avviso dell'applicazione.</param>
+        public Notifica(string titolo, string testo, string icona, TonoNotifica tono, DateTime ora, object? contesto, SiteId? cantiere = null)
         {
-            Titolo = titolo;
+            Titolo = cantiere is { } id && CatalogoCantieri.Trova(id) is { } definizione
+                ? $"{definizione.PrefissoNotifiche} {titolo}"
+                : titolo;
             Testo = testo;
             Icona = icona;
             Tono = tono;
             Ora = ora;
             Contesto = contesto;
+            Cantiere = cantiere;
         }
 
+        /// <summary>Con il prefisso del cantiere, se ne ha uno.</summary>
         public string Titolo { get; }
         public string Testo { get; }
 
@@ -55,6 +65,9 @@ namespace PersonalAutomationTool.Core.Notifiche
 
         /// <summary>Che cosa aprire al clic: l'evento del bus che l'ha fatta nascere, o una <see cref="DestinazioneNotifica"/>.</summary>
         public object? Contesto { get; }
+
+        /// <summary>Il cantiere da cui viene: il clic, con un altro cantiere attivo, porta prima lì.</summary>
+        public SiteId? Cantiere { get; }
 
         /// <summary>"14:05" se è di oggi, "ieri 14:05", altrimenti "03/12 14:05".</summary>
         public string OraTesto => DescriviOra(Ora, DateTime.Now);
@@ -110,9 +123,11 @@ namespace PersonalAutomationTool.Core.Notifiche
 
         public bool Vuoto => Voci.Count == 0;
 
-        public Notifica Aggiungi(string titolo, string testo, string icona, TonoNotifica tono, object? contesto = null, DateTime? ora = null)
+        /// <param name="cantiere">Il cantiere da cui viene la notifica (prefisso nel titolo); nullo per un avviso dell'applicazione.</param>
+        public Notifica Aggiungi(string titolo, string testo, string icona, TonoNotifica tono, object? contesto = null, DateTime? ora = null,
+                                 SiteId? cantiere = null)
         {
-            var notifica = new Notifica(titolo, testo, icona, tono, ora ?? DateTime.Now, contesto);
+            var notifica = new Notifica(titolo, testo, icona, tono, ora ?? DateTime.Now, contesto, cantiere);
             Voci.Insert(0, notifica);
             while (Voci.Count > Massimo) Voci.RemoveAt(Voci.Count - 1);
             AggiornaConteggi();
@@ -124,13 +139,6 @@ namespace PersonalAutomationTool.Core.Notifiche
             if (notifica.Letta) return;
             notifica.Letta = true;
             AggiornaConteggi();
-        }
-
-        /// <summary>Clic sull'avviso di Windows: la stessa notifica, qui, risulta letta.</summary>
-        public void SegnaLettaPerContesto(object? contesto)
-        {
-            if (contesto is null) return;
-            if (Voci.FirstOrDefault(v => ReferenceEquals(v.Contesto, contesto)) is { } notifica) SegnaLetta(notifica);
         }
 
         public void SegnaTutteLette()

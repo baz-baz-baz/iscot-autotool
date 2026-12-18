@@ -1,3 +1,4 @@
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Core.Eventi
@@ -35,6 +36,14 @@ namespace PersonalAutomationTool.Core.Eventi
     /// <item><term><c>Profilo.ProfiloUtenteCambiato</c></term>
     /// <description><c>ProfiloUtenteCorrente</c> → cornice, CARTELLE, PASSAGGIO CONSEGNE, PANORAMICA (saluto).</description></item>
     /// </list>
+    ///
+    /// <para>
+    /// <b>Cantieri (DESIGN_CANTIERI.md §7.4).</b> Gli eventi che nascono dallo stato di un cantiere implementano
+    /// <see cref="IEventoDiCantiere"/>: il bus non li consegna più quando il loro cantiere non è quello attivo, nemmeno se
+    /// erano già in coda al dispatcher. Quelli dei moduli di IMC AV Milano (LOG &amp; DUMP, Realtime, Verifiche, attività)
+    /// appartengono a Milano per definizione; <see cref="ConfigurazioneModificata"/> dice da quale cartella di cantiere
+    /// viene. Restano di tutti gli eventi dei database condivisi e della finestra.
+    /// </para>
     /// </summary>
     public static class EventiApplicazione
     {
@@ -44,7 +53,11 @@ namespace PersonalAutomationTool.Core.Eventi
     /// Il contenuto della cartella LOG &amp; DUMP è cambiato (cartelle o file creati, rinominati,
     /// cancellati, a qualunque profondità). Una raffica di modifiche arriva come un evento solo.
     /// </summary>
-    public sealed record LogDumpModificato;
+    public sealed record LogDumpModificato : IEventoDiCantiere
+    {
+        /// <summary>La cartella LOG &amp; DUMP sorvegliata è quella di IMC AV Milano.</summary>
+        public SiteId SiteId => SiteId.Milano;
+    }
 
     /// <summary>
     /// La cartella LOG &amp; DUMP è stata spostata dall'utente (riquadro in HOME): il contenuto è già
@@ -52,7 +65,10 @@ namespace PersonalAutomationTool.Core.Eventi
     /// percorsi completi sotto la vecchia cartella deve riallinearli. Viene sempre seguito da un
     /// <see cref="LogDumpModificato"/>, così chi ricarica soltanto non deve sottoscrivere anche questo.
     /// </summary>
-    public sealed record CartellaLogDumpCambiata(string VecchiaCartella, string NuovaCartella);
+    public sealed record CartellaLogDumpCambiata(string VecchiaCartella, string NuovaCartella) : IEventoDiCantiere
+    {
+        public SiteId SiteId => SiteId.Milano;
+    }
 
     /// <summary>
     /// Un database SQLite dell'applicazione è stato modificato — da questa applicazione o da un altro
@@ -69,18 +85,23 @@ namespace PersonalAutomationTool.Core.Eventi
     public sealed record FlotteAggiornate;
 
     /// <summary>
-    /// Un file di configurazione JSON della cartella dati è cambiato nel contenuto — salvato da
-    /// un'altra schermata, modificato a mano, sostituito, creato o cancellato.
+    /// Un file di configurazione JSON della cartella di un cantiere è cambiato nel contenuto — salvato da
+    /// un'altra schermata, modificato a mano, sostituito, creato o cancellato. Chi lo riceve controlla anche
+    /// <paramref name="SiteId"/>: due cantieri possono avere un file con lo stesso nome (<c>destinatari.json</c>).
     /// </summary>
+    /// <param name="SiteId">Il cantiere della cartella sorvegliata.</param>
     /// <param name="NomeFile">Nome del file, es. <c>destinatari.json</c>.</param>
-    public sealed record ConfigurazioneModificata(string NomeFile);
+    public sealed record ConfigurazioneModificata(SiteId SiteId, string NomeFile) : IEventoDiCantiere;
 
     /// <summary>
     /// È stata letta una nuova versione di <c>LOG &amp; DUMP\REALTIME IMC AV Milano.pdf</c>. Pubblicato solo
     /// se il contenuto è cambiato (impronta SHA-256 diversa dall'ultima letta), da un thread del pool.
     /// Lo stesso tabulato è in <see cref="StatoRealtimeImc.Ultimo"/> per chi si collega più tardi.
     /// </summary>
-    public sealed record TabulatoRealtimeImcAggiornato(TabulatoRealtimeImc Tabulato);
+    public sealed record TabulatoRealtimeImcAggiornato(TabulatoRealtimeImc Tabulato) : IEventoDiCantiere
+    {
+        public SiteId SiteId => SiteId.Milano;
+    }
 
     /// <summary>
     /// Conclusa una verifica su Outlook di <c>ScaricatoreRealtimeImc</c> (automatica, ogni 30 minuti e dopo
@@ -88,7 +109,10 @@ namespace PersonalAutomationTool.Core.Eventi
     /// in LOG &amp; DUMP: la lettura e <see cref="TabulatoRealtimeImcAggiornato"/> arrivano dal monitor, come sempre.
     /// Pubblicato da un thread del pool.
     /// </summary>
-    public sealed record VerificaRealtimeOutlookConclusa(EsitoVerificaRealtimeOutlook Esito);
+    public sealed record VerificaRealtimeOutlookConclusa(EsitoVerificaRealtimeOutlook Esito) : IEventoDiCantiere
+    {
+        public SiteId SiteId => SiteId.Milano;
+    }
 
     /// <summary>
     /// La finestra principale è diventata visibile all'utente (<paramref name="InVista"/> vero) oppure è

@@ -237,7 +237,7 @@ namespace PersonalAutomationTool.Tests.Core
 
     /// <summary>
     /// <see cref="HitachiPathResolver.LeggiOverrideManuale"/> tocca il file
-    /// <c>paths_config.json</c> sotto <c>AppPaths.DataFolder</c> — stessa cartella di
+    /// <c>paths_config.json</c> nella cartella di Milano (<c>sites\imc_av_milano</c>) sotto <c>AppPaths.DataFolder</c> — stessa cartella di
     /// <c>hitachi_paths.json</c> — quindi nella stessa collection di <c>HitachiPathsManagerTests</c> per
     /// lo stesso motivo lì documentato: serializzare l'accesso allo stato condiviso della cartella dati
     /// fra classi di test eseguite in parallelo. Nei test quella cartella è la temporanea di
@@ -251,7 +251,7 @@ namespace PersonalAutomationTool.Tests.Core
         public HitachiPathResolverOverrideTests()
         {
             AppPaths.Initialize();
-            _configPath = AppPaths.DataFile("paths_config.json");
+            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("paths_config.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
         }

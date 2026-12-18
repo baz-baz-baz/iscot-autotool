@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Collections.Generic;
 using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Eventi;
 using PersonalAutomationTool.Core.Notifiche;
 using PersonalAutomationTool.Core.Sorgenti;
@@ -36,6 +37,9 @@ public partial class App : Application
     private bool _avvisoBackgroundMostrato;
 
     private static readonly Uri RisorsaIcona = new("pack://application:,,,/Resources/app_icon.ico");
+
+    /// <summary>All'uscita, il tempo massimo concesso ai servizi del cantiere attivo per chiudersi (di solito istantaneo).</summary>
+    private static readonly TimeSpan AttesaMassimaChiusuraCantiere = TimeSpan.FromSeconds(3);
 
     /// <summary>Sottoscrizioni al bus tenute dall'applicazione stessa, rilasciate in <see cref="OnExit"/>.</summary>
     private readonly List<IDisposable> _sottoscrizioni = [];
@@ -117,8 +121,9 @@ public partial class App : Application
         try
         {
             // 1. Cartelle dati e LOG & DUMP: prima di QUALUNQUE altra cosa (§5.8) e, soprattutto, prima
-            //    di qualsiasi await — dopo il primo await l'ordine non sarebbe più garantito.
-            AppConfig.Initialize();
+            //    di qualsiasi await — dopo il primo await l'ordine non sarebbe più garantito. Qui anche la
+            //    migrazione dei file di Milano e il cantiere da aprire (DESIGN_CANTIERI.md §7.5–7.6).
+            AppConfig.Initialize(ServiziCantieri.Crea);
 
             // 2. Motore SQLite nativo, con un fallimento visibile invece che inghiottito più tardi.
             InizializzaSqliteNativo();
@@ -173,45 +178,24 @@ public partial class App : Application
 
         MouseWheelScrollBehavior.InitializeGlobalMouseWheelHandler();
 
-        // Sorgenti di variazione (§6.1-quinquagies di PROJECT_MEMORY.md), tutte prima di MainWindow: HOME ed
-        // EXCEL si sottoscrivono già nei loro costruttori. FlotteCache ascolta il database e annuncia le
-        // variazioni della tabella flotte; i monitor sorvegliano database, configurazione e il tabulato
-        // REALTIME IMC in LOG & DUMP. Il loro avvio legge dal disco: in background, mai sul thread UI.
-        AppWatcher.Initialize();
+        // Sorgenti di variazione (§6.1-quinquagies di PROJECT_MEMORY.md), prima di MainWindow: HOME ed EXCEL si
+        // sottoscrivono già nei loro costruttori. Di tutti i cantieri: FlotteCache, che ascolta il database e annuncia le
+        // variazioni della tabella flotte, e la sorveglianza dei database condivisi. Del solo cantiere attivo: i suoi
+        // servizi (per Milano configurazione, LOG & DUMP, tabulato REALTIME IMC, Outlook, VERIFICHE, percorsi Hitachi —
+        // ServiziCantieri), che si fermano quando lo si lascia. L'avvio legge dal disco: in background, mai sul thread UI.
         _sottoscrizioni.Add(FlotteCache.Collega(EventBus.Predefinito));
         _ = Task.Run(() =>
         {
             try
             {
                 MonitorDatabase.Avvia(AppPaths.DatabaseFolder, EventBus.Predefinito);
-                MonitorConfigurazione.Avvia(AppPaths.DataFolder, EventBus.Predefinito);
             }
             catch (Exception ex)
             {
-                CrashReporter.RegistraAnomalia("Avvio della sorveglianza di database e configurazione non riuscito", ex);
-            }
-
-            // Tabulato REALTIME IMC in LOG & DUMP: se il file c'è già viene letto subito.
-            try
-            {
-                Core.RealtimeImc.MonitorRealtimeImc.Avvia(EventBus.Predefinito);
-            }
-            catch (Exception ex)
-            {
-                CrashReporter.RegistraAnomalia("Avvio della sorveglianza del tabulato REALTIME IMC non riuscito", ex);
-            }
-
-            // Lo stesso tabulato preso da Outlook ogni 30 minuti (§6.1-sexagies-ter): la prima verifica è fra 20 secondi,
-            // a finestra aperta. Scrive il PDF in LOG & DUMP, dove lo legge il monitor appena avviato.
-            try
-            {
-                Core.RealtimeImc.ScaricatoreRealtimeImc.Avvia(EventBus.Predefinito);
-            }
-            catch (Exception ex)
-            {
-                CrashReporter.RegistraAnomalia("Avvio dello scaricamento del Realtime da Outlook non riuscito", ex);
+                CrashReporter.RegistraAnomalia("Avvio della sorveglianza dei database non riuscito", ex);
             }
         });
+        _ = AvviaCantiereAttivoAsync();
 
         // Il tema dell'ultima volta (chiaro o scuro) prima che esista una finestra: nessun lampo di bianco all'apertura.
         GestoreTema.Corrente.ApplicaPreferenza();
@@ -244,25 +228,19 @@ public partial class App : Application
         // l'apertura della finestra principale.
         _ = Task.Run(FlotteCache.EnsureIndices);
 
-        // Monitoraggio dei file VERIFICHE dall'avvio, non dalla prima apertura della scheda
-        // (§6.1-quadragies-novies di PROJECT_MEMORY.md): le variazioni devono arrivare anche con
-        // l'applicazione nascosta nell'area di notifica. Il costruttore non tocca il disco sul thread UI:
-        // lettura e watcher partono in background.
-        _ = VerificheViewModel.Corrente;
-
-        // Percorsi Hitachi verificati una volta, poco dopo l'avvio e senza fretta: il pallino di Impostazioni li segnala
-        // prima che servano a Report Excel o a Verifiche (§6.1-septuagies-quater).
-        _ = ControllaPercorsiHitachiAsync();
+        // Le notifiche di VERIFICHE e del Realtime: eventi di IMC AV Milano, che il bus consegna solo mentre Milano è il
+        // cantiere attivo (DESIGN_CANTIERI.md §7.4), con il prefisso del cantiere nel titolo (§7.9). Il monitoraggio dei file
+        // VERIFICHE parte con i servizi di Milano.
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificheAggiornate>(evento =>
         {
-            if (evento.DaNotificare is { } variazioni) OnVariazioniVerifiche(finestraPrincipale, variazioni);
+            if (evento.DaNotificare is { } variazioni) OnVariazioniVerifiche(finestraPrincipale, evento.SiteId, variazioni);
         }));
 
         // Treni con verifiche aperte appena entrati in cantiere secondo il tabulato REALTIME IMC
         // (§6.1-quinquagies-octies): stessa notifica cliccabile, stesso lampeggio in barra.
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<TreniConVerificheEntrati>(evento =>
         {
-            Notifica(evento.Titolo, evento.Testo, evento, IconeNotifica.Treno, TonoNotifica.Info);
+            Notifica(evento.SiteId, evento.Titolo, evento.Testo, evento, IconeNotifica.Treno, TonoNotifica.Info);
             finestraPrincipale.SegnalaInBarra();
         }));
 
@@ -270,7 +248,13 @@ public partial class App : Application
         _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<VerificaRealtimeOutlookConclusa>(evento =>
         {
             if (evento.Esito.NuovaVersione)
-                Notifica("Realtime aggiornato", evento.Esito.Messaggio, evento, IconeNotifica.Aggiorna, TonoNotifica.Neutro);
+                Notifica(evento.SiteId, "Realtime aggiornato", evento.Esito.Messaggio, evento, IconeNotifica.Aggiorna, TonoNotifica.Neutro);
+        }));
+
+        // Il testo dell'icona accanto all'orologio segue il cantiere attivo, come il titolo della finestra.
+        _sottoscrizioni.Add(EventBus.Predefinito.Sottoscrivi<CantiereCambiato>(evento =>
+        {
+            if (CatalogoCantieri.Trova(evento.A) is { } cantiere) _trayIcon?.ImpostaTooltip(cantiere.TitoloFinestra);
         }));
     }
 
@@ -279,51 +263,62 @@ public partial class App : Application
     /// aprire) e lampeggio del pulsante in barra delle applicazioni finché l'utente non porta
     /// l'applicazione in primo piano.
     /// </summary>
-    private void OnVariazioniVerifiche(MainWindow finestraPrincipale, VerificheVariazioni variazioni)
+    private void OnVariazioniVerifiche(MainWindow finestraPrincipale, SiteId cantiere, VerificheVariazioni variazioni)
     {
-        Notifica(variazioni.Titolo, variazioni.Testo, variazioni, IconeNotifica.Verifiche, TonoNotifica.Primario);
+        Notifica(cantiere, variazioni.Titolo, variazioni.Testo, variazioni, IconeNotifica.Verifiche, TonoNotifica.Primario);
         finestraPrincipale.SegnalaInBarra();
     }
 
     /// <summary>
-    /// La verifica dei percorsi Hitachi dell'avvio (in sola lettura, fuori dal thread UI): aspetta che l'avvio si sia
-    /// assestato, poi aggiorna il pallino di Impostazioni. Problemi nuovi vanno anche nel centro notifiche, non in un
-    /// avviso di Windows: non sono urgenti, e all'avvio l'utente è davanti al programma.
+    /// Avvia i servizi del cantiere aperto (l'ultimo scelto, o IMC AV Milano al primo avvio). Ogni servizio parte fuori
+    /// dal thread UI e un servizio che non parte non ferma gli altri: l'errore va in <c>crash.log</c>.
     /// </summary>
-    private static async Task ControllaPercorsiHitachiAsync()
+    private static async Task AvviaCantiereAttivoAsync()
     {
-        await Task.Delay(TimeSpan.FromSeconds(20));
-        var stato = Modules.Home.StatoPercorsiHitachi.Predefinito;
-        if (await stato.ControllaAsync())
+        try
         {
-            CentroNotifiche.Predefinito.Aggiungi("Percorsi Hitachi da controllare",
-                Modules.Home.StatoPercorsiHitachi.Descrivi(stato.Errori, stato.Avvisi) + ": i dettagli in Impostazioni › Percorsi Hitachi",
-                IconeNotifica.Avviso, TonoNotifica.Attenzione, new DestinazioneNotifica("impostazioni"));
+            if (Core.Cantieri.CantiereManager.Corrente is { } cantieri) await cantieri.AvviaAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.RegistraAnomalia("Avvio dei servizi del cantiere non riuscito", ex);
         }
     }
 
     /// <summary>
     /// Notifica di Windows e, la stessa, nel centro notifiche della finestra (la campanella): l'avviso di Windows
-    /// sparisce dopo pochi secondi, la voce del centro resta per la sessione. Il contesto dice che cosa aprire al clic,
-    /// da una parte come dall'altra.
+    /// sparisce dopo pochi secondi, la voce del centro resta per la sessione. Il titolo ha il prefisso del cantiere
+    /// (es. <c>[IMC AV Milano]</c>, DESIGN_CANTIERI.md §7.9). L'avviso di Windows porta con sé la voce del centro: al clic
+    /// si sa da quale cantiere viene e che cosa aprire, da una parte come dall'altra.
     /// </summary>
-    private void Notifica(string titolo, string testo, object contesto, string icona, TonoNotifica tono)
+    private void Notifica(SiteId cantiere, string titolo, string testo, object contesto, string icona, TonoNotifica tono)
     {
-        CentroNotifiche.Predefinito.Aggiungi(titolo, testo, icona, tono, contesto);
-        _trayIcon?.MostraNotifica(titolo, testo, contesto: contesto);
+        var voce = CentroNotifiche.Predefinito.Aggiungi(titolo, testo, icona, tono, contesto, cantiere: cantiere);
+        _trayIcon?.MostraNotifica(voce.Titolo, testo, contesto: voce);
     }
 
     /// <summary>
     /// Clic su una notifica di Windows: la stessa voce del centro notifiche diventa letta, poi la finestra apre il punto
-    /// giusto (<see cref="MainWindow.ApriDaNotifica"/>) e torna in primo piano — in quest'ordine, così le evidenziazioni
-    /// di VERIFICHE partono nell'istante in cui la finestra diventa attiva, sotto gli occhi dell'utente. L'avviso
-    /// "ancora attivo" non ha contesto: riapre semplicemente la finestra.
+    /// giusto (<see cref="MainWindow.ApriDaNotificaAsync"/>, che prima passa al cantiere della notifica se è un altro) e
+    /// torna in primo piano — in quest'ordine, così le evidenziazioni di VERIFICHE partono nell'istante in cui la finestra
+    /// diventa attiva, sotto gli occhi dell'utente. L'avviso "ancora attivo" non ha contesto: riapre semplicemente la
+    /// finestra.
     /// </summary>
-    private static void OnNotificaCliccata(MainWindow finestraPrincipale, object? contesto)
+    private static async void OnNotificaCliccata(MainWindow finestraPrincipale, object? contesto)
     {
-        CentroNotifiche.Predefinito.SegnaLettaPerContesto(contesto);
-        finestraPrincipale.ApriDaNotifica(contesto);
-        finestraPrincipale.MostraInPrimoPiano();
+        try
+        {
+            if (contesto is Notifica notifica)
+            {
+                CentroNotifiche.Predefinito.SegnaLetta(notifica);
+                await finestraPrincipale.ApriDaNotificaAsync(notifica);
+            }
+            finestraPrincipale.MostraInPrimoPiano();
+        }
+        catch (Exception ex)
+        {
+            CrashReporter.RegistraAnomalia("Clic su una notifica di Windows non gestito", ex);
+        }
     }
 
     /// <summary>
@@ -335,7 +330,8 @@ public partial class App : Application
     {
         try
         {
-            var icona = new TrayIcon(finestraPrincipale.Title, RisorsaIcona);
+            var cantiere = CantiereManager.Corrente?.Definizione ?? CatalogoCantieri.Predefinito;
+            var icona = new TrayIcon(cantiere.TitoloFinestra, RisorsaIcona);
             icona.AperturaRichiesta += (_, _) => finestraPrincipale.MostraInPrimoPiano();
             icona.UscitaRichiesta += (_, _) => EsciDefinitivamente();
             icona.NotificaCliccata += (_, e) => OnNotificaCliccata(finestraPrincipale, e.Contesto);
@@ -415,12 +411,20 @@ public partial class App : Application
             foreach (var sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
             _sottoscrizioni.Clear();
         });
+        // I servizi di Milano si rilasciano qui direttamente, senza attese: all'uscita non c'è nulla da riprendere e il
+        // thread UI non deve restare bloccato. Sono tutti idempotenti, anche se Milano era già sospeso per un cambio.
         EseguiPassoDiChiusura("sorveglianza dei file VERIFICHE", () => VerificheViewModel.Instance?.FermaMonitoraggio());
         EseguiPassoDiChiusura("sorveglianza dei database", MonitorDatabase.Ferma);
         EseguiPassoDiChiusura("sorveglianza della configurazione", MonitorConfigurazione.Ferma);
         EseguiPassoDiChiusura("scaricamento del Realtime da Outlook", Core.RealtimeImc.ScaricatoreRealtimeImc.Ferma);
         EseguiPassoDiChiusura("sorveglianza del tabulato REALTIME IMC", Core.RealtimeImc.MonitorRealtimeImc.Ferma);
         EseguiPassoDiChiusura("sorveglianza di LOG & DUMP", AppWatcher.Stop);
+        // Poi il cantiere attivo: annulla i lavori in corso (es. il controllo dei percorsi Hitachi) e chiude ciò che resta.
+        EseguiPassoDiChiusura("servizi del cantiere attivo", () =>
+        {
+            if (Core.Cantieri.CantiereManager.Corrente is { } cantieri)
+                Task.Run(cantieri.FermaAsync).Wait(AttesaMassimaChiusuraCantiere);
+        });
         EseguiPassoDiChiusura("connessioni SQLite", Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools);
 
         base.OnExit(e);

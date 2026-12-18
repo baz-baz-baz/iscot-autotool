@@ -69,6 +69,12 @@ namespace PersonalAutomationTool.Core.Eventi
 
         private readonly Action<Action> _eseguiSuThreadUi;
 
+        /// <summary>
+        /// La barriera anti-contaminazione dei cantieri (DESIGN_CANTIERI.md §7.4): vero se il cantiere è quello attivo.
+        /// Nulla finché nessun <see cref="Cantieri.CantiereManager"/> la imposta (bus dei test): tutto viene consegnato.
+        /// </summary>
+        private volatile Func<Cantieri.SiteId, bool>? _eCantiereAttivo;
+
         /// <param name="eseguiSuThreadUi">
         /// Come portare un'azione sul thread UI. Il valore predefinito usa il dispatcher dell'applicazione
         /// (e, senza applicazione — nei test — esegue subito). I test lo sostituiscono per non dipendere da WPF.
@@ -118,6 +124,9 @@ namespace PersonalAutomationTool.Core.Eventi
 
             if (gestori == null || gestori.Length == 0) return;
 
+            // Un evento di un cantiere che non è (più) quello attivo non arriva a nessuno.
+            if (DiCantiereInattivo(evento)) return;
+
             List<Sottoscrizione>? perThreadUi = null;
             foreach (var sottoscrizione in gestori)
             {
@@ -136,9 +145,22 @@ namespace PersonalAutomationTool.Core.Eventi
             // Un solo passaggio dal dispatcher per tutti i gestori UI dello stesso evento.
             _eseguiSuThreadUi(() =>
             {
+                // Di nuovo al momento della consegna: un evento di Milano accodato un attimo prima del passaggio a
+                // Fiorenza arriva al dispatcher dopo, e qui viene scartato.
+                if (DiCantiereInattivo(evento)) return;
                 foreach (var sottoscrizione in perThreadUi) sottoscrizione.Invoca(evento);
             });
         }
+
+        /// <summary>
+        /// Attiva la barriera dei cantieri: da qui in poi un <see cref="Cantieri.IEventoDiCantiere"/> viene consegnato solo
+        /// se <paramref name="eCantiereAttivo"/> dice che il suo cantiere è quello attivo, controllato sia alla
+        /// pubblicazione sia alla consegna sul thread UI. La imposta <see cref="Cantieri.CantiereManager"/>.
+        /// </summary>
+        internal void ImpostaBarrieraCantieri(Func<Cantieri.SiteId, bool>? eCantiereAttivo) => _eCantiereAttivo = eCantiereAttivo;
+
+        private bool DiCantiereInattivo(object evento) =>
+            evento is Cantieri.IEventoDiCantiere diCantiere && _eCantiereAttivo is { } eAttivo && !eAttivo(diCantiere.SiteId);
 
         /// <summary>Numero di gestori registrati per <typeparamref name="T"/>: per i test e la diagnostica delle perdite.</summary>
         internal int ContaSottoscrizioni<T>() where T : class

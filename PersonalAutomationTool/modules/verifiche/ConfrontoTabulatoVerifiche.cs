@@ -124,8 +124,11 @@ namespace PersonalAutomationTool.Modules.Verifiche
     /// Evento del bus: treni con verifiche aperte appena entrati in cantiere. <c>App</c> ne fa una notifica di
     /// sistema che, cliccata, apre VERIFICHE.
     /// </summary>
-    public sealed record TreniConVerificheEntrati(IReadOnlyList<IngressoTrenoConVerifiche> Ingressi)
+    public sealed record TreniConVerificheEntrati(IReadOnlyList<IngressoTrenoConVerifiche> Ingressi) : Core.Cantieri.IEventoDiCantiere
     {
+        /// <summary>Le verifiche e il tabulato sono di IMC AV Milano.</summary>
+        public Core.Cantieri.SiteId SiteId => Core.Cantieri.SiteId.Milano;
+
         public string Titolo => Ingressi.Count == 1
             ? Tronca($"{Ingressi[0].Treno} con verifiche è entrato in cantiere", VerificheVariazioni.MaxTitolo)
             : $"{Ingressi.Count} treni con verifiche entrati in cantiere";

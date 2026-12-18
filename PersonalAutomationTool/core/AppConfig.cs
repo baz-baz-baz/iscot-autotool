@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace PersonalAutomationTool.Core
@@ -13,7 +14,11 @@ namespace PersonalAutomationTool.Core
         /// </summary>
         public static string LogAndDumpFolder => LogDumpPathManager.Corrente?.GetLogDumpDirectory() ?? string.Empty;
 
-        public static void Initialize()
+        /// <param name="creaServizi">
+        /// I servizi in background di ciascun cantiere (DESIGN_CANTIERI.md §7.3), avviati da <c>CantiereManager</c> quando il
+        /// cantiere diventa attivo e fermati quando lo si lascia. Li fornisce l'applicazione; senza, nessun servizio.
+        /// </param>
+        public static void Initialize(Func<Cantieri.ContestoCantiere, IReadOnlyList<Cantieri.IServizioCantiere>>? creaServizi = null)
         {
             // Prima di ogni altra cosa: prepara la cartella dati (%LOCALAPPDATA%\iscot-autotool) e vi
             // trasferisce lo stato della 2.0.0 o rimasto accanto all'eseguibile. Deve precedere qualunque
@@ -21,8 +26,16 @@ namespace PersonalAutomationTool.Core
             // passano da AppPaths.
             AppPaths.Initialize();
 
-            // La posizione di LOG & DUMP scelta dall'utente (o il Desktop, se non l'ha mai cambiata).
-            LogDumpPathManager.Initialize(AppPaths.DataFile(LogDumpPathManager.NomeFileConfigurazione));
+            // Cantieri (DESIGN_CANTIERI.md §7.6): lo stato di sempre passa nella cartella di IMC AV Milano, con copia
+            // verificata e senza cancellare nulla. Un file che non si copia resta in uso alla radice per questa sessione.
+            var migrazione = Cantieri.MigrazioneCantieri.Esegui(AppPaths.DataFolder);
+            Cantieri.PercorsiCantiere.ImpostaRimastiInRadice(Cantieri.SiteId.Milano, migrazione.RimastiInRadice);
+
+            // L'ultimo cantiere scelto (o IMC AV Milano al primo avvio). I servizi partono più avanti, in App.AvviaAsync.
+            Cantieri.CantiereManager.Inizializza(Cantieri.AppPrefsStore.Predefinito(), Eventi.EventBus.Predefinito, creaServizi);
+
+            // La posizione di LOG & DUMP di Milano scelta dall'utente (o il Desktop, se non l'ha mai cambiata).
+            LogDumpPathManager.Initialize(Cantieri.PercorsiCantiere.Milano.DataFile(LogDumpPathManager.NomeFileConfigurazione));
             LogDumpPathManager.Corrente!.GetLogDumpDirectory();
         }
 

@@ -55,7 +55,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
         public AzioneDestinatariTests()
         {
             AppPaths.Initialize();
-            _configPath = AppPaths.DataFile("destinatari.json");
+            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("destinatari.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
 

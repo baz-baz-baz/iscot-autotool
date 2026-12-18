@@ -228,6 +228,9 @@ namespace PersonalAutomationTool.Modules.Excel
 
         private async void ExecuteSpostaReport(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "spostamento del report");
+
             // Stessa guardia di "Riporta report": anche qui si copia e si sposta il file del report
             // fra una cartella sincronizzata e LOG & DUMP, quindi un ricaricamento concorrente
             // scatenato da AppWatcher lo terrebbe aperto durante lo spostamento.
@@ -1315,6 +1318,9 @@ namespace PersonalAutomationTool.Modules.Excel
 
         private async void ExecuteScriviReport(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "scrittura del report");
+
             if (string.IsNullOrEmpty(ReportCorrente) || !File.Exists(ReportCorrente))
             {
                 MessageBox.Show("Nessun file Excel caricato.", "Errore", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1406,6 +1412,9 @@ namespace PersonalAutomationTool.Modules.Excel
 
         private async void ExecuteRiportaReport(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "ripristino del report");
+
             try
             {
                 if (string.IsNullOrEmpty(ReportCorrente) || !File.Exists(ReportCorrente))

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using PersonalAutomationTool.Core.Cantieri;
 using PersonalAutomationTool.Core.Notifiche;
 using Xunit;
 
@@ -55,14 +56,13 @@ namespace PersonalAutomationTool.Tests.Core
         [Fact]
         public void IlClicSullAvvisoDiWindows_SegnaLettaLaStessaVoce()
         {
+            // L'avviso di Windows porta con sé la voce del centro (App.Notifica): il clic segna letta proprio quella.
             var centro = new CentroNotifiche();
-            var evento = new object();
-            var altra = Aggiungi(centro, "altra", new object());
-            var stessa = Aggiungi(centro, "stessa", evento);
+            var altra = Aggiungi(centro, "altra");
+            var stessa = Aggiungi(centro, "stessa");
 
-            centro.SegnaLettaPerContesto(evento);
-            centro.SegnaLettaPerContesto(null);
-            centro.SegnaLettaPerContesto(new object());
+            centro.SegnaLetta(stessa);
+            centro.SegnaLetta(stessa);
 
             Assert.True(stessa.Letta);
             Assert.False(altra.Letta);
@@ -99,6 +99,41 @@ namespace PersonalAutomationTool.Tests.Core
             Assert.True(centro.Vuoto);
             Assert.Equal("0", centro.TestoNonLette);
             Assert.False(centro.HaNonLette);
+        }
+
+        /// <summary>DESIGN_CANTIERI.md §7.9: la notifica di un cantiere lo dice nel titolo e se lo ricorda per il clic.</summary>
+        [Fact]
+        public void NotificaDiCantiere_TitoloConPrefissoECantiere()
+        {
+            var centro = new CentroNotifiche();
+
+            var milano = centro.Aggiungi("Verifiche aggiornate", "ETR700: 1 nuova", IconeNotifica.Verifiche, TonoNotifica.Primario, cantiere: SiteId.Milano);
+            var fiorenza = centro.Aggiungi("Prova", "testo", IconeNotifica.Avviso, TonoNotifica.Neutro, cantiere: SiteId.Fiorenza);
+
+            Assert.Equal("[IMC AV Milano] Verifiche aggiornate", milano.Titolo);
+            Assert.Equal(SiteId.Milano, milano.Cantiere);
+            Assert.Equal("[IMC Fiorenza] Prova", fiorenza.Titolo);
+            Assert.Equal(SiteId.Fiorenza, fiorenza.Cantiere);
+        }
+
+        [Fact]
+        public void AvvisoDellApplicazione_SenzaPrefisso()
+        {
+            var notifica = Aggiungi(new CentroNotifiche(), "Personal Automation Tool è ancora attivo");
+
+            Assert.Equal("Personal Automation Tool è ancora attivo", notifica.Titolo);
+            Assert.Null(notifica.Cantiere);
+        }
+
+        [Fact]
+        public void CantiereFuoriCatalogo_NessunPrefissoInventato()
+        {
+            Assert.True(SiteId.TryParse("imc_altro", out var sconosciuto));
+
+            var notifica = new CentroNotifiche().Aggiungi("Titolo", "testo", IconeNotifica.Avviso, TonoNotifica.Neutro, cantiere: sconosciuto);
+
+            Assert.Equal("Titolo", notifica.Titolo);
+            Assert.Equal(sconosciuto, notifica.Cantiere);
         }
     }
 }
