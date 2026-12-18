@@ -489,6 +489,9 @@ namespace PersonalAutomationTool.Modules.Home
 
         private async void OnAggiornaTicket(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "rinomina del ticket di una cartella");
+
             if (SelectedItem == null)
                 return;
 
@@ -583,6 +586,9 @@ namespace PersonalAutomationTool.Modules.Home
 
         private async void OnAggiornaData(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "rinomina della data di una cartella");
+
             if (SelectedItem == null)
                 return;
 
@@ -647,6 +653,9 @@ namespace PersonalAutomationTool.Modules.Home
 
         private async void OnAnnullaRinomina(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "annullamento dell'ultima rinomina");
+
             RenameUndoResult result;
             try
             {
@@ -684,6 +693,9 @@ namespace PersonalAutomationTool.Modules.Home
 
         private async void OnZip(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "archiviazione in ZIP");
+
             if (SelectedItem == null)
                 return;
 
@@ -751,6 +763,9 @@ namespace PersonalAutomationTool.Modules.Home
         /// </summary>
         private async void OnLogDumpRete(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "invio dei LOG e DUMP in rete");
+
             if (SelectedItem == null)
                 return;
 
@@ -1019,6 +1034,9 @@ namespace PersonalAutomationTool.Modules.Home
 
         private async void OnElimina(object? parameter)
         {
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "eliminazione di una cartella");
+
             if (SelectedItem == null)
                 return;
 

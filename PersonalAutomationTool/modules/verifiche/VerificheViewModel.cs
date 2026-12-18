@@ -157,6 +157,15 @@ namespace PersonalAutomationTool.Modules.Verifiche
         private DateTime _notificheSilenziateFinoA = DateTime.MinValue;
         private volatile bool _fermato;
 
+        /// <summary>
+        /// Vero mentre IMC AV Milano non è il cantiere attivo (<see cref="Sospendi"/>): nessun watcher, nessuna lettura dei
+        /// file, nessun evento. A differenza di <see cref="_fermato"/> è reversibile (<see cref="Riprendi"/>).
+        /// </summary>
+        private volatile bool _sospeso;
+
+        /// <summary>Fermato all'uscita o sospeso per il cambio di cantiere: in entrambi i casi non si tocca nulla.</summary>
+        private bool Inattivo => _fermato || _sospeso;
+
         private bool _isBusy;
         /// <summary>Vero durante l'archiviazione di una verifica: la vista mostra l'overlay di attesa.</summary>
         public bool IsBusy
@@ -203,6 +212,10 @@ namespace PersonalAutomationTool.Modules.Verifiche
         public VerificheViewModel()
         {
             Instance = this;
+
+            // Creato mentre è attivo un altro cantiere (una vista di Milano costruita in anticipo): nasce sospeso, senza
+            // leggere nulla, e parte quando IMC AV Milano diventa attivo (Riprendi).
+            _sospeso = Core.Cantieri.CantiereManager.Corrente is { } cantieri && !cantieri.EAttivo(Core.Cantieri.SiteId.Milano);
             _statoFlotte = CartellePerFlotta.ToDictionary(c => c.Flotta, _ => new StatoFlotta());
 
             VerificaEseguitaCommand = new RelayCommand(
@@ -242,7 +255,8 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 evento => { _ = RicaricaSenzaEccezioniAsync(); }, Consegna.Immediata));
             _sottoscrizioni.Add(_bus.Sottoscrivi<ConfigurazioneModificata>(evento =>
             {
-                if (evento.NomeFile.Equals(ConfigurazioneRadice, StringComparison.OrdinalIgnoreCase)) Riconfigura();
+                if (evento.SiteId == Core.Cantieri.SiteId.Milano &&
+                    evento.NomeFile.Equals(ConfigurazioneRadice, StringComparison.OrdinalIgnoreCase)) Riconfigura();
             }, Consegna.Immediata));
             _sottoscrizioni.Add(_bus.Sottoscrivi<VisibilitaApplicazioneCambiata>(evento =>
             {
@@ -274,7 +288,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// </summary>
         private void ApplicaTabulato(TabulatoRealtimeImc nuovo)
         {
-            if (_fermato) return;
+            if (Inattivo) return;
 
             var precedente = _tabulato;
             if (precedente is not null && string.Equals(precedente.Impronta, nuovo.Impronta, StringComparison.Ordinal)) return;
@@ -309,7 +323,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// </summary>
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
-            if (e.Mode != PowerModes.Resume || _fermato) return;
+            if (e.Mode != PowerModes.Resume || Inattivo) return;
 
             _ = Task.Run(() =>
             {
@@ -324,7 +338,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// </summary>
         private void Riconfigura()
         {
-            if (_fermato) return;
+            if (Inattivo) return;
 
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var desiderate = new HashSet<string>(CartelleDaSorvegliare(userProfile), StringComparer.OrdinalIgnoreCase);
@@ -432,6 +446,8 @@ namespace PersonalAutomationTool.Modules.Verifiche
             var momento = DateTime.Now;
 
             _archiviazioniInCorso++;
+            // Finché la riga non è archiviata e riletta, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "archiviazione di una verifica");
             try
             {
                 ArchiviazioneEsito esito;
@@ -485,20 +501,24 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// </summary>
         public async Task ReloadAllDataAsync()
         {
-            if (_fermato) return;
+            if (Inattivo) return;
 
             await _unaRicaricaAllaVolta.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (_fermato) return;
+                if (Inattivo) return;
 
                 List<LetturaFlotta> letture = await Task.Run(
                     () => CartellePerFlotta.Select(c => LeggiFlotta(c.Flotta)).ToList()).ConfigureAwait(false);
 
                 Dispatcher? dispatcher = Application.Current?.Dispatcher;
-                if (dispatcher == null || dispatcher.HasShutdownStarted || _fermato) return;
+                if (dispatcher == null || dispatcher.HasShutdownStarted || Inattivo) return;
 
-                await dispatcher.InvokeAsync(() => ApplicaLetture(letture));
+                // Di nuovo sul thread UI: nel frattempo il cantiere può essere stato lasciato.
+                await dispatcher.InvokeAsync(() =>
+                {
+                    if (!Inattivo) ApplicaLetture(letture);
+                });
             }
             finally
             {
@@ -661,7 +681,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
         /// </summary>
         private void AssicuraWatchers()
         {
-            if (_fermato) return;
+            if (Inattivo) return;
 
             AssicuraWatcherRadice();
 
@@ -670,7 +690,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
             {
                 lock (_lockWatcher)
                 {
-                    if (_fermato || _watchers.ContainsKey(cartella)) continue;
+                    if (Inattivo || _watchers.ContainsKey(cartella)) continue;
                 }
 
                 if (!Directory.Exists(cartella)) continue;
@@ -696,7 +716,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
 
                     lock (_lockWatcher)
                     {
-                        if (_fermato || !_watchers.TryAdd(cartella, watcher))
+                        if (Inattivo || !_watchers.TryAdd(cartella, watcher))
                         {
                             watcher.Dispose();
                         }
@@ -720,7 +740,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
 
             lock (_lockWatcher)
             {
-                if (_fermato || _watcherRadice != null) return;
+                if (Inattivo || _watcherRadice != null) return;
             }
 
             try
@@ -742,7 +762,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
 
                 lock (_lockWatcher)
                 {
-                    if (_fermato || _watcherRadice != null)
+                    if (Inattivo || _watcherRadice != null)
                     {
                         watcher.Dispose();
                         return;
@@ -787,7 +807,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
                 try
                 {
                     watcher.EnableRaisingEvents = false;
-                    watcher.EnableRaisingEvents = !_fermato;
+                    watcher.EnableRaisingEvents = !Inattivo;
                 }
                 catch (Exception ex) when (ex is IOException or ObjectDisposedException or UnauthorizedAccessException or ArgumentException)
                 {
@@ -821,6 +841,68 @@ namespace PersonalAutomationTool.Modules.Verifiche
         }
 
         /// <summary>
+        /// Si passa a un altro cantiere (DESIGN_CANTIERI.md §7.3): chiude tutti i watcher e smette di leggere i file, ma
+        /// tiene in memoria elenchi e ultimo confronto, così al ritorno su IMC AV Milano le notifiche riguardano solo ciò che
+        /// è cambiato davvero nel frattempo. Attende al massimo qualche secondo la fine di una lettura già in corso.
+        /// Qualunque thread. Idempotente.
+        /// </summary>
+        public async Task SospendiAsync()
+        {
+            if (_fermato || _sospeso) return;
+            _sospeso = true;
+
+            ChiudiTuttiIWatcher();
+
+            // Una ricarica già partita vede la sospensione prima di applicare il risultato; qui se ne attende la fine.
+            if (await _unaRicaricaAllaVolta.WaitAsync(AttesaMassimaSospensione).ConfigureAwait(false))
+                _unaRicaricaAllaVolta.Release();
+        }
+
+        /// <summary>
+        /// Si torna su IMC AV Milano: ricrea i watcher e rilegge i file, confrontandoli con l'ultima lettura applicata prima
+        /// della sospensione, e confronta l'ultimo tabulato REALTIME IMC (che il monitor non ripubblica se è lo stesso).
+        /// Thread UI; il disco si tocca fuori dal thread UI. Idempotente.
+        /// </summary>
+        public void Riprendi()
+        {
+            if (_fermato || !_sospeso) return;
+            _sospeso = false;
+
+            if (StatoRealtimeImc.Predefinito.Ultimo is { } ultimo) ApplicaTabulato(ultimo);
+
+            _ = Task.Run(() =>
+            {
+                AssicuraWatchers();
+                return RicaricaSenzaEccezioniAsync();
+            });
+        }
+
+        /// <summary>Vero mentre il modulo è sospeso per il cambio di cantiere. Per la diagnostica e i test.</summary>
+        internal bool Sospeso => _sospeso;
+
+        /// <summary>Quanti watcher sono aperti in questo momento. Per i test della sospensione.</summary>
+        internal int WatcherAperti
+        {
+            get { lock (_lockWatcher) return _watchers.Count + (_watcherRadice is null ? 0 : 1); }
+        }
+
+        private static readonly TimeSpan AttesaMassimaSospensione = TimeSpan.FromSeconds(10);
+
+        private void ChiudiTuttiIWatcher()
+        {
+            List<FileSystemWatcher> daChiudere;
+            lock (_lockWatcher)
+            {
+                daChiudere = [.. _watchers.Values];
+                _watchers.Clear();
+                if (_watcherRadice != null) daChiudere.Add(_watcherRadice);
+                _watcherRadice = null;
+            }
+
+            foreach (var watcher in daChiudere) ChiudiWatcher(watcher);
+        }
+
+        /// <summary>
         /// Ferma watcher, debounce e sottoscrizioni. Chiamata da <c>App.OnExit</c>; dopo, nessuna ricarica
         /// parte più e nessun evento di sistema tiene in vita questa istanza. Idempotente.
         /// </summary>
@@ -836,16 +918,7 @@ namespace PersonalAutomationTool.Modules.Verifiche
             _sottoscrizioni.Clear();
             _debouncer.Dispose();
 
-            List<FileSystemWatcher> daChiudere;
-            lock (_lockWatcher)
-            {
-                daChiudere = [.. _watchers.Values];
-                _watchers.Clear();
-                if (_watcherRadice != null) daChiudere.Add(_watcherRadice);
-                _watcherRadice = null;
-            }
-
-            foreach (var watcher in daChiudere) ChiudiWatcher(watcher);
+            ChiudiTuttiIWatcher();
         }
 
         // ------------------------------------------------------------------------------------------

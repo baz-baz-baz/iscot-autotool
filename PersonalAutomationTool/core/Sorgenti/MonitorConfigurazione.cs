@@ -6,7 +6,8 @@ using PersonalAutomationTool.Core.Eventi;
 namespace PersonalAutomationTool.Core.Sorgenti
 {
     /// <summary>
-    /// Rileva in tempo reale le modifiche ai file di configurazione JSON della cartella dati
+    /// Rileva in tempo reale le modifiche ai file di configurazione JSON della cartella di un cantiere (oggi quella di
+    /// IMC AV Milano, <c>sites\imc_av_milano</c>)
     /// (<c>destinatari.json</c>, <c>shortcuts.json</c>, <c>hitachi_paths.json</c>, <c>verifiche_paths.json</c>,
     /// <c>paths_config.json</c>) e le pubblica come <see cref="ConfigurazioneModificata"/> (§6.1-quinquagies di
     /// PROJECT_MEMORY.md).
@@ -26,8 +27,11 @@ namespace PersonalAutomationTool.Core.Sorgenti
         private static readonly object _lock = new();
         private static SorveglianzaConFirma? _sorveglianza;
 
-        /// <summary>Avvia la sorveglianza di <paramref name="cartella"/>. Tocca il disco: fuori dal thread UI.</summary>
-        public static void Avvia(string cartella, EventBus bus)
+        /// <summary>
+        /// Avvia la sorveglianza di <paramref name="cartella"/>, la cartella di <paramref name="cantiere"/>: ogni evento porta
+        /// quel cantiere. Tocca il disco: fuori dal thread UI.
+        /// </summary>
+        public static void Avvia(string cartella, Cantieri.SiteId cantiere, EventBus bus)
         {
             ArgumentNullException.ThrowIfNull(bus);
 
@@ -35,7 +39,7 @@ namespace PersonalAutomationTool.Core.Sorgenti
                 cartella,
                 ChiaveLogica,
                 nome => Firma(Path.Combine(cartella, nome)),
-                nome => bus.Pubblica(new ConfigurazioneModificata(nome)),
+                nome => bus.Pubblica(new ConfigurazioneModificata(cantiere, nome)),
                 Ritardo,
                 "Sorveglianza configurazione");
 

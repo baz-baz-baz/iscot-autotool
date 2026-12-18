@@ -174,6 +174,10 @@ namespace PersonalAutomationTool.Core.RealtimeImc
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _stato = stato ?? throw new ArgumentNullException(nameof(stato));
             _opzioni = opzioni ?? new OpzioniMonitorRealtimeImc();
+
+            // L'ultimo tabulato già pubblicato in questa sessione, da un monitor precedente: un nuovo monitor (per esempio al
+            // ritorno su IMC AV Milano dopo un cambio di cantiere) non ripubblica lo stesso file, solo una versione diversa.
+            _ultimaImpronta = _stato.Ultimo?.Impronta;
             _debouncer = new Debouncer(_opzioni.Ritardo, AvviaElaborazione,
                 ex => CrashReporter.RegistraAnomalia("REALTIME IMC: avvio della lettura non riuscito", ex));
         }

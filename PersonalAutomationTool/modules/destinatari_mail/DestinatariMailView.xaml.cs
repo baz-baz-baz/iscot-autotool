@@ -41,7 +41,9 @@ namespace PersonalAutomationTool.Modules.DestinatariMail
 
             _sottoscrizione = EventBus.Predefinito.Sottoscrivi<ConfigurazioneModificata>(evento =>
             {
-                if (evento.NomeFile.Equals(NomeFileConfigurazione, StringComparison.OrdinalIgnoreCase)) AllineaAlFile();
+                // destinatari.json di IMC AV Milano: Fiorenza avrà il suo, con altri treni.
+                if (evento.SiteId == Core.Cantieri.SiteId.Milano &&
+                    evento.NomeFile.Equals(NomeFileConfigurazione, StringComparison.OrdinalIgnoreCase)) AllineaAlFile();
             });
         }
 

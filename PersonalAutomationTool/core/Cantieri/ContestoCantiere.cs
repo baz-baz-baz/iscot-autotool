@@ -45,6 +45,7 @@ namespace PersonalAutomationTool.Core.Cantieri
 
         private CancellationTokenSource? _arresto;
         private IReadOnlyList<IServizioCantiere> _serviziAvviati = [];
+        private int _attivazioni;
 
         /// <param name="creaServizi">
         /// I servizi del cantiere, creati di nuovo a ogni attivazione (un servizio fermato non si riavvia). Elenco vuoto
@@ -82,6 +83,12 @@ namespace PersonalAutomationTool.Core.Cantieri
             get { lock (_lock) return _arresto?.Token ?? new CancellationToken(canceled: true); }
         }
 
+        /// <summary>
+        /// Quante volte il cantiere è stato attivato in questa sessione: 1 al primo ingresso, di più a ogni ritorno. Un
+        /// servizio che riparte dopo una sospensione lo usa per riallineare le viste rimaste in memoria.
+        /// </summary>
+        public int Attivazioni => Volatile.Read(ref _attivazioni);
+
         /// <summary>I nomi dei servizi avviati, nell'ordine di avvio. Per la diagnostica e i test.</summary>
         public IReadOnlyList<string> ServiziAvviati
         {
@@ -111,7 +118,7 @@ namespace PersonalAutomationTool.Core.Cantieri
 
         /// <summary>
         /// Pubblica un evento del cantiere, ma solo se il cantiere è ancora attivo: un risultato arrivato dopo il cambio
-        /// viene scartato qui, prima ancora della barriera dei sottoscrittori (<see cref="EventiCantiere"/>).
+        /// viene scartato qui, prima ancora della barriera del bus (<see cref="EventBus.ImpostaBarrieraCantieri"/>).
         /// </summary>
         public bool Pubblica<T>(T evento) where T : class, IEventoDiCantiere
         {
@@ -133,6 +140,7 @@ namespace PersonalAutomationTool.Core.Cantieri
                 if (_arresto is not null) return;
                 arresto = new CancellationTokenSource();
                 _arresto = arresto;
+                _attivazioni++;
             }
 
             IReadOnlyList<IServizioCantiere> servizi;

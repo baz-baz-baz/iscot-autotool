@@ -51,6 +51,9 @@ namespace PersonalAutomationTool.Modules.Pdf
             ArgumentNullException.ThrowIfNull(piano);
             if (piano.Outcome != PdfRenameOutcome.Ready) return;
 
+            // Operazione su file di IMC AV Milano: finché non finisce, il cantiere non si cambia (DESIGN_CANTIERI.md §7.5).
+            using var operazione = Core.Cantieri.CantiereManager.SegnaOperazione(Core.Cantieri.SiteId.Milano, "rinomina dei PDF");
+
             var tempOps = new List<(string Old, string Temp, string New)>();
             foreach (var (oldPath, newPath) in piano.MoveOperations)
             {
