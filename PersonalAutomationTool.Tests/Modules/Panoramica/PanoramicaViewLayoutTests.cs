@@ -4,9 +4,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using PersonalAutomationTool.Core.Attivita;
-using PersonalAutomationTool.Core.Profilo;
-using PersonalAutomationTool.Modules.Panoramica;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Attivita;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Panoramica;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Panoramica

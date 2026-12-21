@@ -19,6 +19,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PersonalAutomationTool\PersonalAutomationTool.csproj" />
+    <ProjectReference Include="..\PersonalAutomationTool.Shell\PersonalAutomationTool.Shell.csproj" />
+    <ProjectReference Include="..\PersonalAutomationTool.Sites.ImcAvMilano\PersonalAutomationTool.Sites.ImcAvMilano.csproj" />
+    <ProjectReference Include="..\PersonalAutomationTool.Sites.ImcFiorenza\PersonalAutomationTool.Sites.ImcFiorenza.csproj" />
   </ItemGroup>
 
 </Project>

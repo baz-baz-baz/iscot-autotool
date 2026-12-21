@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Xunit;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {

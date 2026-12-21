@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using PdfSharp.Pdf.IO;
-using PersonalAutomationTool.Modules.PassaggioConsegne;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.PassaggioConsegne;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne

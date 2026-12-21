@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using PersonalAutomationTool.Core.Naming;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Naming;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Core.Naming

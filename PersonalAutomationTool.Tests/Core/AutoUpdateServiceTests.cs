@@ -1,6 +1,7 @@
 using System;
 using Xunit;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {

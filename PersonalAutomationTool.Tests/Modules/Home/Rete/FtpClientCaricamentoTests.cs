@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
-using PersonalAutomationTool.Modules.Home.Rete;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete;
 using Xunit;
 using Xunit.Abstractions;
 

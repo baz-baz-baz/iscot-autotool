@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PersonalAutomationTool"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
-    <!-- Nessuno StartupUri: MainWindow viene creata da App.AvviaAsync solo dopo AppConfig.Initialize().
+    <!-- Nessuno StartupUri: MainWindow viene creata da App.AvviaAsync solo dopo la cartella dati e la migrazione dei siti.
          Con StartupUri WPF la apriva al primo await di un async OnStartup, prima dell'inizializzazione
          (difetto della 2.0.0, §6.1-tricies-semel di PROJECT_MEMORY.md). Non reintrodurlo. -->
     <Application.Resources>
@@ -14,9 +14,9 @@
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Primary/MaterialDesignColor.DeepPurple.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Accent/MaterialDesignColor.Lime.xaml" />
                 <!-- Tema del redesign: colori, caratteri, componenti; sostituisce il viola di MaterialDesign con il blu. -->
-                <ResourceDictionary Source="pack://application:,,,/core/Stili/Tema.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/PersonalAutomationTool.Shell;component/Stili/Tema.xaml" />
                 <!-- Dopo MaterialDesign e il tema: stile delle finestre (MainWindow, UpdateSplashWindow). -->
-                <ResourceDictionary Source="pack://application:,,,/core/Stili/FinestraApplicazione.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/PersonalAutomationTool.Shell;component/Stili/FinestraApplicazione.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

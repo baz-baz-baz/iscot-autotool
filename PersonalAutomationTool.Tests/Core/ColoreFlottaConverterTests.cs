@@ -1,4 +1,4 @@
-using PersonalAutomationTool.Core.Converters;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Converters;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Core

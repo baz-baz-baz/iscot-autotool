@@ -1,9 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core.RealtimeImc
 {

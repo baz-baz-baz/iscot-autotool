@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Modules.Excel;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Excel;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Modules.Excel
 {
@@ -250,8 +252,8 @@ namespace PersonalAutomationTool.Tests.Modules.Excel
         /// scrivendo i propri report nella stessa cartella temporanea.
         /// </summary>
         private static string[] WorkingCopiesOf(string reportPath) =>
-            Directory.Exists(AppPaths.TempFolder)
-                ? Directory.GetFiles(AppPaths.TempFolder, ReportInterventiWriter.WorkingCopyPrefix(reportPath) + "_*")
+            Directory.Exists(PercorsiMilano.TempFolder)
+                ? Directory.GetFiles(PercorsiMilano.TempFolder, ReportInterventiWriter.WorkingCopyPrefix(reportPath) + "_*")
                 : [];
 
         /// <summary>

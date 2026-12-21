@@ -1,8 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Modules.Database;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Core

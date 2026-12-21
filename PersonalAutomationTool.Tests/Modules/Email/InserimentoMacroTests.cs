@@ -1,4 +1,4 @@
-using PersonalAutomationTool.Modules.Email.Dialogs;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email.Dialogs;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Email

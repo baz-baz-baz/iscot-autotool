@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using PersonalAutomationTool.Core.Profilo;
-using PersonalAutomationTool.Core.RealtimeImc;
-using PersonalAutomationTool.Modules.Panoramica;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Panoramica;
 using Xunit;
 using static PersonalAutomationTool.Tests.Core.RealtimeImc.PresenzaTrenoTests;
+using PersonalAutomationTool.Tests.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Tests.Modules.Panoramica
 {

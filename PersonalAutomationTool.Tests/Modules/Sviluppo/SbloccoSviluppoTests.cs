@@ -2,8 +2,9 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Windows.Controls;
-using PersonalAutomationTool.Modules.Sviluppo;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Sviluppo;
 using Xunit;
+using PersonalAutomationTool.Shell.Finestra;
 
 namespace PersonalAutomationTool.Tests.Modules.Sviluppo
 {

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using PersonalAutomationTool.Core.RealtimeImc;
-using PersonalAutomationTool.Modules.PassaggioConsegne;
-using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.PassaggioConsegne;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using Xunit;
 using T = PersonalAutomationTool.Tests.Core.RealtimeImc.PresenzaTrenoTests;
+using PersonalAutomationTool.Tests.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
 {

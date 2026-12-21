@@ -6,9 +6,10 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core.Eventi
 {

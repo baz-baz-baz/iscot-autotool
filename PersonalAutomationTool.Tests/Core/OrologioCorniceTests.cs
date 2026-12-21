@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using Xunit;
+using PersonalAutomationTool.Shell.Finestra;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {
     /// <summary>
-    /// L'orologio della cornice (DESIGN_CANTIERI.md §7.10): si sveglia allo scoccare del minuto, notifica solo quando il
+    /// L'orologio della cornice (AUDIT_SITI.md §7.2): si sveglia allo scoccare del minuto, notifica solo quando il
     /// minuto cambia (la data solo quando cambia il giorno) e resta fermo mentre la finestra non è in vista.
     /// </summary>
     public sealed class OrologioCorniceTests
@@ -29,8 +31,7 @@ namespace PersonalAutomationTool.Tests.Core
             AmbienteWpfTest.Esegui(() =>
             {
                 var adesso = new DateTime(2026, 12, 18, 23, 58, 10);
-                var bus = new EventBus(azione => azione());
-                using var orologio = new OrologioCornice(bus, () => adesso);
+                using var orologio = new OrologioCornice(() => adesso);
                 var notificate = new List<string?>();
                 orologio.PropertyChanged += (_, e) => notificate.Add(e.PropertyName);
 
@@ -60,15 +61,14 @@ namespace PersonalAutomationTool.Tests.Core
             AmbienteWpfTest.Esegui(() =>
             {
                 var adesso = new DateTime(2026, 12, 18, 9, 0, 0);
-                var bus = new EventBus(azione => azione());
-                using var orologio = new OrologioCornice(bus, () => adesso);
+                using var orologio = new OrologioCornice(() => adesso);
                 Assert.True(orologio.Acceso);
 
-                bus.Pubblica(new VisibilitaApplicazioneCambiata(InVista: false));
+                orologio.ImpostaInVista(false);
                 Assert.False(orologio.Acceso);
 
                 adesso = new DateTime(2026, 12, 18, 11, 30, 0);
-                bus.Pubblica(new VisibilitaApplicazioneCambiata(InVista: true));
+                orologio.ImpostaInVista(true);
                 Assert.True(orologio.Acceso);
                 Assert.Equal("11:30", orologio.Ora);
             });

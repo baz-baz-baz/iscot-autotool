@@ -1,0 +1,182 @@
+# Architettura dei siti
+
+Guida stabile per chi aggiunge codice a Personal Automation Tool. La storia delle scelte e la migrazione sono in
+`AUDIT_SITI.md`; lo stato del progetto in `PROJECT_MEMORY.md`.
+
+## 1. La regola
+
+I siti (cantieri) **non condividono nulla**. Né database o tabelle, né logica di business, né stati in memoria, né bus
+degli eventi. Nemmeno configurazioni, cartelle locali, thread o watcher.
+
+Ogni sito vive in un assembly suo e la shell li ospita uno alla volta. Fra copiare dieci righe e condividerle, si
+copiano: **l'isolamento batte il DRY**. Si condivide solo il codice neutro della shell (finestra, infrastruttura,
+stili). Lo stato non si condivide mai.
+
+Oggi i siti sono due:
+
+| Sito | Id | Progetto |
+|---|---|---|
+| IMC AV Milano | `imc_av_milano` | `PersonalAutomationTool.Sites.ImcAvMilano` |
+| IMC Fiorenza | `imc_fiorenza` | `PersonalAutomationTool.Sites.ImcFiorenza` |
+
+## 2. Progetti e dipendenze
+
+```
+PersonalAutomationTool (eseguibile)
+├─► PersonalAutomationTool.Shell
+├─► PersonalAutomationTool.Sites.ImcAvMilano ─► Shell
+└─► PersonalAutomationTool.Sites.ImcFiorenza ─► Shell
+```
+
+- **Shell**: libreria WPF neutra. Finestra principale, selettore del sito, impostazioni generali, notifiche, tema e
+  infrastruttura (`CrashReporter`, `RegistroAnomalie`, `CacheViste`, `EventBus`, `CartellaDati`…). Non conosce nessun
+  sito e nessun dominio: niente flotte, treni, cartelle di lavoro o SQL.
+- **Un sito**: referenzia solo la shell. Non vede l'altro sito, e il compilatore lo impedisce.
+- **Eseguibile**: compone. Nomina i siti in tre punti soltanto:
+  - `Composizione/SiteRegistry.cs`, l'elenco dei siti;
+  - `Composizione/MigrazioneSiti.cs`, la migrazione dei file all'avvio;
+  - il suo `.csproj`.
+
+## 3. Dove va un file nuovo
+
+| Che cosa | Dove |
+|---|---|
+| Una pagina, un servizio o un dato di un sito | Nel progetto di quel sito |
+| La stessa cosa per tutti e due i siti | Una copia per sito. In comune solo se è neutra e senza stato: allora nella shell |
+| Un controllo, un convertitore o uno stile senza dominio | `Shell/Controlli`, `Shell/Convertitori`, `Shell/Stili` |
+| Un colore o uno stile che parla di flotte, treni o sezioni di lavoro | Nel sito (es. `ColoriFlotte` di Milano) |
+| Infrastruttura senza stato (file, log, retry, comandi) | `Shell/Infrastruttura` |
+| Un tipo del contratto fra shell e siti | `Shell/Siti` |
+| Un nuovo sito | Un progetto nuovo (§9) |
+| Test | `PersonalAutomationTool.Tests`, nella cartella del sito (`Siti/ImcAvMilano`, `Siti/ImcFiorenza`) o della shell (`Shell`) |
+
+Dentro i siti:
+- **Milano**: `core/` per dominio e servizi, `modules/<sezione>/` per le pagine.
+- **Fiorenza**: `Dati/`, `Pagine/`, `Turni/`.
+
+## 4. Il contratto
+
+Un sito è un `ISiteModule` (`Shell/Siti/ISiteModule.cs`). La shell ne crea uno **nuovo a ogni attivazione** e lo usa
+solo fra `AttivaAsync` e `DisattivaAsync`.
+
+| Il sito dà alla shell | Membri |
+|---|---|
+| Identità e turni | `Descrittore` |
+| Navigazione | `VociNavigazione`, `VoceIniziale`, `ApriPagina`, `PaginaMostrata`, `VociRicerca`, `SegnapostoRicerca` |
+| Cornice | `VociBarraStato`, `ContatoreBadge`, `AvvisiImpostazioni`, `Profilo` |
+| Impostazioni e Sviluppo | `CreaSezioneImpostazioni`, `CreaPaginaSviluppo`, `Sviluppo` |
+| Cambio e uscita | `OperazioneInCorso`, `ModificheNonSalvate`, `LavoroInBackground`, `AvvisoUscita` |
+| Eventi della finestra | `GestisciClicNotifica`, `VisibilitaCambiata` |
+
+La shell dà al sito un `ISiteHost`:
+- `CartellaSito`: l'unico posto in cui il sito scrive;
+- `Dispatcher` e `FinestraInVista`;
+- `Notifica`, con il prefisso del sito aggiunto dalla shell;
+- `Naviga`, `StatoCambiato`, `SegnalaInBarra`.
+
+Dopo `DisattivaAsync` l'host ignora ogni chiamata, così un lavoro del sito finito in ritardo non tocca il sito
+successivo.
+
+**Servizi in background** (watcher, timer, Outlook): ogni servizio è un `IServizioSito` registrato in un
+`ContestoServizi` dell'attivazione. Partono fuori dal thread UI e si fermano in ordine inverso, ciascuno con un tempo
+massimo. Un sito senza servizi non ha thread, watcher né timer, e la CPU resta a riposo.
+
+## 5. Il cambio a caldo
+
+`GestoreSiti.CambiaAsync`, uno alla volta:
+
+1. rifiuto se il sito ha un'`OperazioneInCorso`;
+2. conferma se ci sono `ModificheNonSalvate`. Con «No» non cambia nulla, bozza e Sviluppo compresi;
+3. Sviluppo si blocca, poi `DisattivaAsync` e `DisposeAsync` del sito lasciato;
+4. `global_prefs.json` ricorda il sito scelto;
+5. un modulo nuovo del sito scelto e la sua `AttivaAsync`;
+6. la finestra si ricostruisce: barra laterale, titolo, scorciatoie, pagina iniziale. Nessuna pagina del sito lasciato
+   sopravvive.
+
+Mentre Sviluppo è a video, il titolo della finestra dice di quale sito è: `Personal Automation Tool — Sviluppo — <sito>`.
+Ogni sito ha la sua password di Sviluppo, che è un blocco contro le modifiche accidentali, non una misura di sicurezza.
+
+## 6. Disco
+
+```
+%LOCALAPPDATA%\iscot-autotool\
+├─ global_prefs.json            SchemaVersion, ActiveSiteId, Tema: nient'altro
+├─ crash.log                    crash del processo, anomalie della shell, migrazione all'avvio
+├─ archivio_pre_siti\<data>\    originali della vecchia struttura, mai cancellati in automatico
+└─ sites\
+   ├─ imc_av_milano\            database\, configurazioni, logs\anomalie.log, temp\
+   └─ imc_fiorenza\             database\imc_fiorenza.db, profilo_utente.json, logs\anomalie.log
+```
+
+- Un sito conosce solo la propria cartella (`ISiteHost.CartellaSito`), mai quella dell'altro.
+- **Log**: le anomalie gestite e le tracce diagnostiche di un sito attivo vanno in `sites\<id>\logs\anomalie.log`, con
+  un `RegistroAnomalie` creato dal sito sulla propria cartella. In `crash.log` restano:
+  - i crash del processo;
+  - ciò che succede prima che un sito sia attivo;
+  - le anomalie della shell.
+
+  Se il log del sito non è scrivibile, la voce va in `crash.log`.
+- Il «reset a fabbrica» è della shell e sposta l'intera cartella dati, tutti i siti.
+
+## 7. Stato statico
+
+Uno statico modificabile vive solo nell'assembly del suo sito. Nella disattivazione torna com'era prima della prima
+attivazione.
+- **Milano**: `StatoMilano.Azzera()`, ultimo passo di `DisattivaAsync`. Uno statico nuovo di Milano va aggiunto lì e a
+  `StatoMilanoTests`.
+- **Fiorenza**: non ha statici modificabili. Un test di architettura lo verifica.
+
+La shell non tiene stato di un sito: niente cache, bus o istanze uniche condivise.
+
+## 8. Database
+
+Ogni sito ha i suoi file in `sites\<id>\database\`. Nessuna tabella è in comune e i treni di un sito non entrano mai
+nelle tabelle dell'altro.
+
+- **Milano**: `train_software.db` (allineato al seed incorporato nell'eseguibile) ed `emails.db`.
+- **Fiorenza**: `imc_fiorenza.db`, creato vuoto alla prima attivazione.
+  - Lo schema è in `DatabaseFiorenza.Schema`: passi numerati, versione in `PRAGMA user_version`.
+  - Per una tabella o una colonna nuova si aggiunge un passo in fondo; un passo già distribuito non si modifica.
+  - Ogni passo gira in transazione con l'aggiornamento della versione.
+  - Le connessioni sono senza pool e con le chiavi esterne attive.
+  - Un file a una versione più recente, o che non è un database, non si tocca.
+
+## 9. Aggiungere un sito
+
+1. Un progetto `PersonalAutomationTool.Sites.<Nome>`: libreria WPF che referenzia solo la shell, con
+   `InternalsVisibleTo` verso i test.
+2. Un descrittore (`SiteDescriptor`: `SiteId.Da("<id>")`, nome, ruolo, turni, dati locali) e un `ISiteModule`.
+3. La registrazione in `Composizione/SiteRegistry.cs` e il riferimento nel `.csproj` dell'eseguibile e dei test.
+4. I test di architettura per il sito nuovo, sul modello di quelli di Fiorenza: progetti, assembly e termini vietati.
+5. Una riga nella tabella del §1.
+
+## 10. Le guardie
+
+| Guardia | Dove |
+|---|---|
+| Riferimenti fra progetti | Il compilatore |
+| Progetti, assembly, termini vietati nel codice, statici di Fiorenza, watcher e timer di Fiorenza | `Tests/Architettura/ArchitetturaSitiTests.cs` |
+| Statici di Milano azzerati | `Tests/Siti/ImcAvMilano/StatoMilanoTests.cs` |
+| Servizi di Milano fermi dopo la sospensione | `Tests/Siti/ImcAvMilano/ServiziMilanoTests.cs` |
+| Cambio a caldo con Sviluppo sbloccato e una bozza | `Tests/Shell/MainWindowSitiTests.cs` |
+
+I termini vietati:
+- **Milano** non nomina Fiorenza, in nessuna forma.
+- **Fiorenza** non usa namespace, tipi, cartella o file di Milano. Il nome a video «IMC AV Milano» è ammesso nei testi
+  che spiegano all'utente che cosa è separato.
+- **Shell**: nessun nome o id di sito, nessuna flotta, treno, sezione o cartella di lavoro, niente SQL.
+- **Eseguibile**: nomina i siti solo nei tre punti del §2.
+
+Se una guardia fallisce, si sposta il codice nel progetto giusto (§3) invece di aggiungere un'eccezione.
+
+## 11. Repository pubblico
+
+Il repository è pubblico. Nei file tracciati:
+- nessun indirizzo IP;
+- nessuna credenziale;
+- nessun percorso personale (negli esempi `C:\Users\tecnico`);
+- nessun indirizzo email reale (negli esempi `@example.com`);
+- nessun database operativo.
+
+L'unico database tracciato è il seed di Milano, dati di prodotto senza dati personali. Il `.gitignore` fa da rete di
+sicurezza per la cartella dati, i database, le configurazioni dei siti, i log e le impostazioni locali di Claude Code.

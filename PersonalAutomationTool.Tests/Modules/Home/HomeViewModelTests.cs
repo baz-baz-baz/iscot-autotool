@@ -1,4 +1,4 @@
-using PersonalAutomationTool.Modules.Home;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Home

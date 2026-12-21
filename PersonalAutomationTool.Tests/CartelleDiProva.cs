@@ -2,23 +2,22 @@ using System;
 using System.IO;
 using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests
 {
     /// <summary>
     /// Dirotta su una cartella temporanea, per tutto il processo dei test, le cartelle di
-    /// <see cref="AppPaths"/> che sulla macchina vera sono <c>%LOCALAPPDATA%\iscot-autotool</c> (dati,
+    /// <see cref="CartellaDati"/> che sulla macchina vera sono <c>%LOCALAPPDATA%\iscot-autotool</c> (dati,
     /// temporanei, <c>crash.log</c>) e <c>%APPDATA%\PersonalAutomationTool</c> (la cartella della 2.0.0,
     /// origine della migrazione). Nessun test deve poter leggere o scrivere la configurazione
     /// dell'utente che fa girare la suite.
     ///
     /// <para>
     /// <b>Perché un inizializzatore di modulo e non un'impostazione in ogni classe.</b>
-    /// <see cref="AppPaths.DataFolder"/> è statico: basta che una classe chiami
-    /// <see cref="AppPaths.Initialize"/> perché da quel momento ogni <c>AppPaths.DataFile</c> della
-    /// suite, compresi quelli raggiunti indirettamente da codice che il test non sa di chiamare, punti
-    /// alla stessa cartella. Fino alla 2.0.15 era quella vera: <c>HitachiPathsManagerTests</c>,
+    /// <see cref="CartellaDati.Radice"/> è statica: ogni percorso della suite che ne deriva (la cartella
+    /// dei siti, <c>PercorsiMilano</c>, <c>global_prefs.json</c>), compresi quelli raggiunti indirettamente da
+    /// codice che il test non sa di chiamare, punta alla stessa cartella. Fino alla 2.0.15 era quella vera: <c>HitachiPathsManagerTests</c>,
     /// <c>HitachiPathResolverOverrideTests</c>, <c>ShortcutsManagerEtr1001FhTests</c> e le tre suite su
     /// <c>destinatari.json</c> ne mettevano da parte i file, li cancellavano e li riscrivevano a fine
     /// test. L'inizializzatore di modulo gira prima di qualunque codice di questo assembly, quindi
@@ -37,7 +36,7 @@ namespace PersonalAutomationTool.Tests
         [ModuleInitializer]
         internal static void Attiva()
         {
-            AppPaths.RadiceSostitutiva = Radice;
+            CartellaDati.RadiceSostitutiva = Radice;
             AppDomain.CurrentDomain.ProcessExit += (_, _) => Rimuovi();
         }
 

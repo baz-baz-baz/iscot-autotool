@@ -1,7 +1,8 @@
 using System;
 using System.IO;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {
@@ -43,8 +44,8 @@ namespace PersonalAutomationTool.Tests.Core
         public void CartellaResettabile_AccettaLaCartellaDatiReale()
         {
             // Solo il percorso: la guardia confronta stringhe, la cartella vera non viene toccata.
-            Assert.True(FactoryResetService.CartellaResettabile(AppPaths.CartellaDatiDiSistema));
-            Assert.True(FactoryResetService.CartellaResettabile(AppPaths.CartellaDatiPredefinita));
+            Assert.True(FactoryResetService.CartellaResettabile(CartellaDati.DiSistema));
+            Assert.True(FactoryResetService.CartellaResettabile(CartellaDati.Predefinita));
         }
 
         [Theory]
@@ -74,7 +75,7 @@ namespace PersonalAutomationTool.Tests.Core
         [Fact]
         public void CartellaResettabile_AccettaQualunqueRadicePurcheLUltimoSegmentoSiaQuelloApplicativo()
         {
-            string atteso = Path.GetFileName(AppPaths.CartellaDatiPredefinita);
+            string atteso = Path.GetFileName(CartellaDati.Predefinita);
 
             Assert.True(FactoryResetService.CartellaResettabile(Path.Combine(@"D:\altro\profilo", atteso)));
             Assert.True(FactoryResetService.CartellaResettabile(Path.Combine(@"D:\altro\profilo", atteso) + Path.DirectorySeparatorChar));

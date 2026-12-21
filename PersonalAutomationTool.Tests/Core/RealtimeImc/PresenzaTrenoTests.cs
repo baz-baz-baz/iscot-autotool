@@ -1,6 +1,6 @@
 using System;
 using System.Linq;
-using PersonalAutomationTool.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Core.RealtimeImc

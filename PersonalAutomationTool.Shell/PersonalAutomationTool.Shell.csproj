@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    La shell neutra (AUDIT_SITI.md §7.1): finestra principale, scelta del sito, preferenze globali, contratto dei siti
+    (ISiteModule) e strumenti tecnici puri. Non contiene logica di dominio di nessun cantiere e non referenzia nessun
+    progetto dei siti: li conosce solo l'eseguibile, in SiteRegistry.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>PersonalAutomationTool.Shell</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- GestoreTema passa anche il tema base di MaterialDesign da chiaro a scuro. -->
+    <PackageReference Include="MaterialDesignThemes" Version="4.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PersonalAutomationTool.Tests" />
+  </ItemGroup>
+
+</Project>

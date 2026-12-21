@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
-using PersonalAutomationTool.Modules.Email;
-using PersonalAutomationTool.Modules.Email.Dialogs;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email.Dialogs;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Email

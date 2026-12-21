@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using PersonalAutomationTool.Modules.Home;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Home
@@ -12,7 +12,7 @@ namespace PersonalAutomationTool.Tests.Modules.Home
     /// raggruppava le sottocartelle per il ticket <b>attualmente scritto nel nome</b>: quando tutte e
     /// quattro condividevano lo stesso ticket segnaposto ("SRX"), quel raggruppamento produceva un solo
     /// gruppo e il secondo campo ticket veniva silenziosamente ignorato. Questi test usano la loco
-    /// (estratta da <see cref="PersonalAutomationTool.Core.Naming.LogDumpFolderName"/>), non il ticket
+    /// (estratta da <see cref="PersonalAutomationTool.Sites.ImcAvMilano.Core.Naming.LogDumpFolderName"/>), non il ticket
     /// corrente, per decidere quale ticket assegnare a quale cartella.
     /// </summary>
     public sealed class HomeTicketRenamePlannerTests : IDisposable

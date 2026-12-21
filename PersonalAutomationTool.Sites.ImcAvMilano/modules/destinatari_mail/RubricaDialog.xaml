@@ -1,0 +1,89 @@
+<Window x:Class="PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail.RubricaDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Seleziona dalla Rubrica" Height="480" Width="680"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BrushSfondo}"
+        FontFamily="{StaticResource CarattereTesto}">
+    <!-- Tema del redesign (§6.1-septuagies-ter): ricerca come campo TemaCampo con lente, elenco in una card
+         (TemaGriglia), pulsanti Tema*. Nomi e gestori invariati. -->
+    <Grid Margin="22,20,22,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                <TextBlock Text="Rubrica indirizzi" Style="{StaticResource TemaTitoloPagina}" FontSize="20"/>
+                <TextBlock Text="Seleziona i contatti da aggiungere." Style="{StaticResource TemaSottotitoloPagina}"/>
+            </StackPanel>
+
+            <!-- Ricerca: la lente e il segnaposto stanno sopra al campo, che ha il margine sinistro per non coprirli. -->
+            <Grid Grid.Column="1" Width="250" VerticalAlignment="Center">
+                <TextBox x:Name="SearchTextBox" Style="{StaticResource TemaCampo}" Padding="30,6,8,6"
+                         TextChanged="SearchTextBox_TextChanged"/>
+                <TextBlock Text="&#xE721;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushTesto3}"
+                           Margin="11,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+                <TextBlock Text="Cerca contatto..." Foreground="{DynamicResource BrushTesto3}" FontSize="13.5" IsHitTestVisible="False"
+                           Margin="33,0,0,0" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Hidden"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text.Length, ElementName=SearchTextBox}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="1" Style="{StaticResource TemaCard}" Padding="0">
+            <DataGrid x:Name="ContactsGrid" Style="{StaticResource TemaGriglia}" AutoGenerateColumns="False" CanUserAddRows="False"
+                      MinRowHeight="34" Margin="0,0,0,8">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Width="50">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          Style="{StaticResource TemaCasella}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Nome" Binding="{Binding Nome}" Width="1.5*" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="2*" IsReadOnly="True">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
+                                <Setter Property="FontSize" Value="12.5"/>
+                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Categoria" Binding="{Binding Categoria}" Width="*" IsReadOnly="True">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="Annulla" Click="BtnAnnulla_Click" Style="{StaticResource TemaPulsante}" MinWidth="100" Margin="0,0,10,0"/>
+            <Button Content="Conferma" Click="BtnConferma_Click" Style="{StaticResource TemaPulsantePrimario}" MinWidth="120"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -77,8 +77,8 @@ PersonalAutomationTool/build_last.txt
 PersonalAutomationTool/build_out.txt
 
 # Configurazioni generate a runtime nella cartella di output.
-# NOTA: train_software.db sotto modules/database/ è un dato sorgente e va tenuto sotto
-# controllo di versione — non aggiungere una regola *.db globale. emails.db no: vedi sotto.
+# NOTA: il seed train_software.db di Milano è un dato sorgente (AUDIT_SITI.md §8, Z5) e resta tracciato grazie
+# all'eccezione «!» nella sezione dei siti, in fondo; ogni altro .db è ignorato.
 **/[Bb]in/**/destinatari.json
 **/[Bb]in/**/shortcuts.json
 **/[Bb]in/**/data/
@@ -105,8 +105,8 @@ log_dump_path*.json
 # Indirizzi email reali (§6.1-sexagies-quater/quinquies): rubrica e destinatari predefiniti vivono nella cartella
 # SharePoint condivisa, non nel repository né nell'eseguibile; eventuali copie locali qui non vanno mai committate.
 # Il formato dei destinatari è in destinatari_predefiniti.esempio.json.
-PersonalAutomationTool/modules/database/emails.db
-PersonalAutomationTool/modules/destinatari_mail/destinatari_predefiniti.json
+PersonalAutomationTool.Sites.ImcAvMilano/modules/database/emails.db
+PersonalAutomationTool.Sites.ImcAvMilano/modules/destinatari_mail/destinatari_predefiniti.json
 # L'eseguibile di release pubblicato nella radice per `gh release create`: un binario da 100 MB, mai nel repository.
 /PersonalAutomationTool.exe
 # SQLite in modalità WAL: file di lavoro, mai dati sorgente.
@@ -131,8 +131,29 @@ id_rsa*
 id_ed25519*
 LOG & DUMP/
 
-# Cantieri (DESIGN_CANTIERI.md): preferenze e cartelle locali dei cantieri vivono solo in %LOCALAPPDATA%\iscot-autotool.
-# Rete di sicurezza nel caso qualcuno le copi per errore dentro il repository.
+# ── Siti a «zero condivisione» (AUDIT_SITI.md §6, ARCHITECTURE_SITES.md) ──
+# Preferenze, database, configurazioni e log dei siti vivono solo in %LOCALAPPDATA%\iscot-autotool. Rete di
+# sicurezza nel caso qualcuno copi per errore la cartella dati, o un suo file, dentro il repository.
+global_prefs*.json
 app_prefs*.json
+/sites/
 **/sites/imc_*/
+archivio_pre_siti/
 .migrazione.json
+# Configurazioni di Milano con percorsi personali o indirizzi email.
+destinatari.json
+shortcuts.json
+hitachi_paths*.json
+verifiche_paths*.json
+paths_config*.json
+# Ogni database SQLite è un dato operativo (imc_fiorenza.db, emails.db, copie e backup), tranne il seed di Milano
+# incorporato nell'eseguibile: dati di prodotto senza dati personali (AUDIT_SITI.md §8, Z5).
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+!/PersonalAutomationTool.Sites.ImcAvMilano/modules/database/train_software.db
+
+# ── Claude Code: impostazioni locali e worktree di chi sviluppa, mai nel repository ──
+.claude/settings.local.json
+.claude/worktrees/

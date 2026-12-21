@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Core.Attivita;
-using PersonalAutomationTool.Core.Eventi;
-using PersonalAutomationTool.Core.Profilo;
-using PersonalAutomationTool.Core.RealtimeImc;
-using PersonalAutomationTool.Modules.Panoramica;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Attivita;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Panoramica;
 using static PersonalAutomationTool.Tests.Core.RealtimeImc.PresenzaTrenoTests;
+using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Tests.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Tests.Modules.Panoramica
 {

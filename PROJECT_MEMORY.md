@@ -348,29 +348,35 @@ pulsante "Aggiorna da VERIFICHE".
 
 ### 2.6 Persistenza
 
-> ⚠️ **Dallo Sprint 16 (§6.1-duodevicies) tutti i percorsi scrivibili passano da `Core.AppPaths`, non
-> più da `AppDomain.CurrentDomain.BaseDirectory`.** La cartella dati è
-> **`%LOCALAPPDATA%\iscot-autotool\`** (`AppPaths.DataFolder`, dalla 2.0.1 — fino alla 2.0.0 era
-> `%APPDATA%\PersonalAutomationTool\`, migrata in automatico e lasciata intatta: §6.1-tricies-semel), i database stanno in
-> `AppPaths.DatabaseFolder`. Non ricomporre a mano un percorso di configurazione o di database: in
+> ⚠️ **Dal Blocco 3 dei siti (§5.11, §6.1-septuagies-octies) i file di Milano passano da `PercorsiMilano`**
+> (progetto `PersonalAutomationTool.Sites.ImcAvMilano`), quelli della shell da `CartellaDati`. Fino ad allora c'era
+> `Core.AppPaths` (dallo Sprint 16, §6.1-duodevicies), che aveva tolto di mezzo `AppDomain.CurrentDomain.BaseDirectory`.
+> La cartella dati è **`%LOCALAPPDATA%\iscot-autotool\`** (`CartellaDati.Radice`, dalla 2.0.1 — fino alla 2.0.0 era
+> `%APPDATA%\PersonalAutomationTool\`, migrata in automatico e lasciata intatta: §6.1-tricies-semel). I file di Milano
+> stanno in `sites\imc_av_milano\` (`PercorsiMilano.Cartella`), i suoi database in `sites\imc_av_milano\database\`
+> (`PercorsiMilano.DatabaseFolder`). Nella radice restano solo `global_prefs.json`, `crash.log`, `sites\` e
+> `archivio_pre_siti\`. Non ricomporre a mano un percorso di configurazione o di database: in
 > pubblicazione **single-file** `BaseDirectory` è la cartella temporanea di estrazione del bundle, che
 > cambia a ogni release, e usarla significa perdere i dati dei tecnici in silenzio. Il motivo completo,
 > con la verifica a runtime, è in §6.1-duodevicies.
 
 | Store | Percorso | Contenuto |
 |---|---|---|
-| `train_software.db` | `AppPaths.DatabaseFolder` (`%LOCALAPPDATA%\iscot-autotool\modules\database\`) | tabella `flotte(tipo, treno, loco, software)` — mappa loco → treno e versione SW. Contiene anche `renamer_log` |
+| `train_software.db` | `PercorsiMilano.DatabaseFolder` (`%LOCALAPPDATA%\iscot-autotool\sites\imc_av_milano\database\`) | tabella `flotte(tipo, treno, loco, software)` — mappa loco → treno e versione SW. Contiene anche `renamer_log` |
 | `emails.db` | idem | `indirizzi_email(id, nome, email, categoria)` — rubrica. Copia locale della rubrica nella cartella SharePoint condivisa, aggiornata all'avvio per `user_version` (§6.1-sexagies-quinquies) |
-| `destinatari.json` | `AppPaths.DataFolder` | destinatari To/Cc per **treno × azione**; auto-generato al primo avvio (struttura nel codice, indirizzi da `destinatari_predefiniti.json` su SharePoint; non creato finché non arrivano: §6.1-sexagies-quinquies) |
-| `shortcuts.json` | `AppPaths.DataFolder` | macro-testi "Nulla Riscontrato", "SIM-GIT", … per treno |
+| `destinatari.json` | `PercorsiMilano.Cartella` | destinatari To/Cc per **treno × azione**; auto-generato al primo avvio (struttura nel codice, indirizzi da `destinatari_predefiniti.json` su SharePoint; non creato finché non arrivano: §6.1-sexagies-quinquies) |
+| `shortcuts.json` | `PercorsiMilano.Cartella` | macro-testi "Nulla Riscontrato", "SIM-GIT", … per treno |
 | ~~`data\passaggio_consegne.json`~~ | `{BaseDirectory}\data\` | **non più usato da alcun codice.** Il modulo riscritto ha stato **volatile** per richiesta esplicita del committente: riparte vuoto a ogni avvio e non salva nulla su disco (§6.1-quaterdecies). Un file residuo da versioni precedenti è inerte e può essere cancellato |
 | `info_ticket.json` | dentro ogni cartella madre di `LOG & DUMP` | avvisi/avarie/interventi per locomotore |
-| `hitachi_paths.json` | `AppPaths.DataFolder` | cartella Hitachi base per treno, usata da `ExcelViewModel` (Sposta/Riporta Report); auto-generato al primo avvio — vedi §6.1 |
-| `verifiche_paths.json` | `AppPaths.DataFolder` | cartelle principale/OLD per flotta del modulo VERIFICHE (§6.1-quindecies); auto-generato al primo avvio |
-| `crash.log` | `AppPaths.DataFolder` (`CrashReporter.PercorsoLog`) | log degli errori di `Core.CrashReporter`: eccezioni non gestite con stack trace completo e "anomalie gestite" (es. watcher non avviabile); ruotato in `crash.old.log` oltre 1 MB. **È la prima cosa da chiedere al committente dopo un crash** (§6.1-tricies-semel) |
-| `log_dump_path.json` | `AppPaths.DataFolder` (`LogDumpPathManager`) | cartella **base** scelta per `LOG & DUMP` dal riquadro della HOME; assente = Desktop (§6.1-quinquagies-quater) |
-| `network_config.dat` | `AppPaths.DataFolder` (`ConfigurazioneReteStore`) | configurazione di "LOG e DUMP in rete" (protocollo, host, porta, utente, password, impronta del server), **cifrata per intero con DPAPI** (utente Windows corrente). Mai nel repository (`.gitignore`) |
-| `network_upload.log` | `AppPaths.DataFolder` (`CaricamentoReteLog`) | registro degli invii in rete, senza host, utente né password; ruotato in `network_upload.log.1` oltre 1 MB |
+| `hitachi_paths.json` | `PercorsiMilano.Cartella` | cartella Hitachi base per treno, usata da `ExcelViewModel` (Sposta/Riporta Report); auto-generato al primo avvio — vedi §6.1 |
+| `verifiche_paths.json` | `PercorsiMilano.Cartella` | cartelle principale/OLD per flotta del modulo VERIFICHE (§6.1-quindecies); auto-generato al primo avvio |
+| `crash.log` | `CartellaDati.Radice` (`CrashReporter.PercorsoLog`), unico per l'app | log degli errori di `CrashReporter`: eccezioni non gestite con stack trace completo, anomalie della shell e della migrazione all'avvio, anomalie di un sito il cui log non è scrivibile; ruotato in `crash.old.log` oltre 1 MB. **È la prima cosa da chiedere al committente dopo un crash** (§6.1-tricies-semel) |
+| `logs\anomalie.log` (di ogni sito) | `sites\<id>\logs\` (`RegistroAnomalie`; Milano: `AnomalieMilano`) | anomalie gestite e tracce `DIAGNOSTICA` del sito mentre è attivo (es. dove ha scritto il Report Interventi), stesso formato di `crash.log`; ruotato in `anomalie.old.log` oltre 1 MB. Nasce con la prima voce. **Dopo un problema in un cantiere, si chiede questo insieme a `crash.log`** (§5.11) |
+| `log_dump_path.json` | `PercorsiMilano.Cartella` (`LogDumpPathManager`) | cartella **base** scelta per `LOG & DUMP` dal riquadro della HOME; assente = Desktop (§6.1-quinquagies-quater) |
+| `network_config.dat` | `PercorsiMilano.Cartella` (`ConfigurazioneReteStore`) | configurazione di "LOG e DUMP in rete" (protocollo, host, porta, utente, password, impronta del server), **cifrata per intero con DPAPI** (utente Windows corrente). Mai nel repository (`.gitignore`) |
+| `network_upload.log` | `PercorsiMilano.Cartella` (`CaricamentoReteLog`) | registro degli invii in rete, senza host, utente né password; ruotato in `network_upload.log.1` oltre 1 MB |
+| `imc_fiorenza.db` | `sites\imc_fiorenza\database\` (`DatabaseFiorenza`, progetto di Fiorenza) | **solo di IMC Fiorenza**: `flotte(id, nome, descrizione)`, `treni(id, flotta_id, numero, note)`, `indirizzi_email(id, nome, email, categoria)`. Nasce vuoto alla prima attivazione di Fiorenza, senza seed; versione dello schema in `PRAGMA user_version` (§5.11, §6.1-septuagies-novies) |
+| `profilo_utente.json` (Fiorenza) | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | nome e cognome del tecnico per IMC Fiorenza, indipendente da quello di Milano |
 
 `DatabaseManager` incapsula SQLite (`Microsoft.Data.Sqlite`) e serializza gli accessi con un `lock`
 **per istanza** (era statico e condiviso fra tutte le istanze fino al §6.1-bis: si veda lì per il
@@ -813,23 +819,63 @@ nulla.
 > `AppPaths.TrasferisciFileMancanti`): i destinatari di "Chiusura Ticket" per E404P vanno aggiornati
 > lì manualmente o dalla schermata Destinatari Mail dell'app.
 
-### 5.11 Cantieri — `IMC AV Milano` e `IMC Fiorenza` non condividono nulla, salvo i database
+### 5.11 Siti — `IMC AV Milano` e `IMC Fiorenza` non condividono nulla
 
-Decisione del committente (DESIGN_CANTIERI.md, rev2): a Fiorenza si lavora in modo diverso, con altri treni e altri
-destinatari; si costruisce un pezzo alla volta. In comune ci sono **solo** `train_software.db` ed `emails.db`, più ciò che
-è del processo: profilo del tecnico (`profilo_utente.json`), tema, `crash.log`, aggiornamenti, rubrica da SharePoint.
-- Ogni file di un cantiere sta in `%LOCALAPPDATA%\iscot-autotool\sites\<id>\` (`PercorsiCantiere`): mai alla radice,
-  mai letto da un cantiere per conto dell'altro. Fiorenza **non** ha fallback sui file di Milano.
-- Ogni servizio in background di un cantiere si registra in `main/ServiziCantieri.cs` e gira solo con quel cantiere
-  attivo; un'operazione che non va interrotta si segna con `CantiereManager.SegnaOperazione`.
-- Un evento che riguarda un cantiere implementa `IEventoDiCantiere`: il bus scarta quelli del cantiere non attivo. Una
-  vista di un cantiere che ascolta un evento globale usa `SottoscriviDiCantiere`. Una notifica di un cantiere passa
-  `cantiere:` a `CentroNotifiche.Aggiungi` (prefisso nel titolo, clic che riporta al cantiere giusto).
-- Una pagina nuova va dichiarata in `SezioniShell.DisponibileIn`, nel cantiere a cui appartiene.
-- **I treni di Fiorenza non vanno nella tabella `flotte`**: Milano legge tutti i suoi `tipo` e il seed sync la riscrive.
-  Tabelle proprie negli stessi file (proposta D12, da confermare quando servirà).
-- Nei test: gestore con un `EventBus` proprio e `AppPrefsStore`/`PercorsiCantiere` in una cartella temporanea; chi imposta
-  `CantiereManager.ImpostaCorrentePerTest` sta nella collezione `CollezioneStatoGlobaleLogDump`.
+Decisione del committente (`AUDIT_SITI.md`, 18/12/2026, supera la rev2 di `DESIGN_CANTIERI.md`): né database, né
+tabelle, né logica, né stato in memoria, né Event Bus, né configurazioni, né cartelle, né thread o watcher. Isolamento
+prima del riuso: se Fiorenza ha bisogno di qualcosa che Milano ha già, se ne fa una copia nel suo sito.
+- **La shell** (`PersonalAutomationTool.Shell`) è neutra: finestra, ComboBox, `GestoreSiti`, contratto `ISiteModule`/
+  `ISiteHost`, `global_prefs.json`, tema, centro notifiche, icona di sistema, istanza singola, helper tecnici. Non
+  conosce flotte, treni, tabulati né cartelle di un sito. Non importa mai un sito.
+- **Un sito** è un `ISiteModule` registrato in `Composizione/SiteRegistry.cs`, che ne crea uno nuovo a ogni
+  attivazione. Milano è il progetto `PersonalAutomationTool.Sites.ImcAvMilano` (namespace
+  `PersonalAutomationTool.Sites.ImcAvMilano.*`); Fiorenza è il progetto `PersonalAutomationTool.Sites.ImcFiorenza`
+  (`Dati/`, `Pagine/`, `Turni/`). I due referenziano solo la shell e non si importano a vicenda; l'host li nomina solo in
+  `SiteRegistry` e `MigrazioneSiti`. Ogni oggetto di runtime
+  (servizi, orologio, viste, profilo) nasce in `AttivaAsync` e muore in `DisattivaAsync`/`DisposeAsync`.
+- **Cambio di sito** (`GestoreSiti.CambiaAsync`), in quest'ordine: rifiuto se c'è `OperazioneInCorso` → conferma se
+  `ModificheNonSalvate()` → `DisattivaAsync` e `DisposeAsync` del vecchio → `global_prefs.json` → `AttivaAsync`
+  del nuovo → finestra. Nessuna pagina sopravvive al cambio.
+- **Servizi in background di Milano**: si registrano in `ServiziMilano.Crea` (un `ContestoServizi` per attivazione).
+  Un'operazione che non va interrotta si segna con `OperazioniMilano.Segna("…")`.
+- **Notifiche**: un sito chiama `ISiteHost.Notifica`; il prefisso `[IMC AV Milano]`/`[IMC Fiorenza]` lo mette la shell.
+- **File**: ogni file di un sito sta in `%LOCALAPPDATA%\iscot-autotool\sites\<id>\` (`ISiteHost.CartellaSito`).
+  `global_prefs.json` contiene solo `SchemaVersion`, `ActiveSiteId` e `Tema`.
+- **Database**: `train_software.db` ed `emails.db` stanno in `sites\imc_av_milano\database\` (Blocco 3). Fiorenza ha
+  `sites\imc_fiorenza\database\imc_fiorenza.db` (Blocco 4), creato vuoto alla sua prima attivazione. I treni di Fiorenza
+  non vanno mai nella tabella `flotte` di Milano.
+- **Schema di Fiorenza**: `DatabaseFiorenza.Schema` è un elenco di passi numerati (`PassoSchema`), la versione sta in
+  `PRAGMA user_version`. Per una colonna o una tabella nuova si aggiunge un passo in fondo, **mai** si modifica un passo
+  già distribuito. Ogni passo gira in una transazione con l'aggiornamento della versione. Le connessioni sono senza
+  pool e con le chiavi esterne attive (`DatabaseFiorenza.ApriConnessione`). Un file a una versione più recente, o che
+  non è un database, non si tocca: Fiorenza parte lo stesso e lo dice nelle Impostazioni. Seed e rubrica
+  SharePoint partono solo con Milano, nella sua `AttivaAsync`.
+- **Migrazione** (`Composizione/MigrazioneSiti`, all'avvio, prima di attivare un sito): `MigrazioneMilano` copia e
+  verifica (SHA-256 per i file, API di backup di SQLite + `integrity_check` + righe per tabella per i database),
+  `MigrazioneFiorenza` copia il profilo. Gli originali vanno in `archivio_pre_siti\<data>\` solo se entrambe riescono:
+  mai cancellati. Se una copia non riesce, Milano usa l'originale nella radice per quella sessione
+  (`PercorsiMilano.FileRimastiInRadice`) e riprova al prossimo avvio. Il marcatore è `sites\imc_av_milano\.migrazione.json`
+  (versione 2).
+- **Statici di Milano**: `StatoMilano.Azzera()` in `DisattivaAsync` (bus e registro attività nuovi, singleton e cache a
+  null). Uno statico nuovo di Milano va aggiunto lì e al suo test (`StatoMilanoTests`). Fiorenza non ha statici
+  modificabili.
+- **Log di un sito** (Blocco 5, Z4): le anomalie e le tracce diagnostiche di un sito attivo vanno in
+  `sites\<id>\logs\anomalie.log`, con un `RegistroAnomalie` della shell creato sulla cartella del sito. Nel codice di
+  Milano si scrive `AnomalieMilano.Registra(...)` / `RegistraDiagnostica(...)`, **non** `CrashReporter.RegistraAnomalia`:
+  acceso per primo in `AttivaAsync`, spento per ultimo in `StatoMilano.Azzera`, fuori da un'attivazione scrive in
+  `crash.log`. Fiorenza usa il suo `_anomalie`. In `crash.log` restano i crash del processo, la shell e la migrazione
+  all'avvio (`MigrazioneMilano` chiama `CrashReporter` di proposito: gira prima che un sito sia attivo).
+- **Sviluppo**: una pagina per sito con la sua password. Mentre è a video il titolo della finestra è
+  `Personal Automation Tool — Sviluppo — <sito>`; al cambio di sito la shell la blocca prima di `DisattivaAsync`.
+- **Dove va un file nuovo** e come aggiungere un sito: `ARCHITECTURE_SITES.md`. Le guardie sono in
+  `Tests/Architettura/ArchitetturaSitiTests.cs`: riferimenti fra progetti e assembly, termini vietati (Milano non
+  nomina Fiorenza; Fiorenza non usa namespace, tipi, cartella o file di Milano; la shell non nomina siti né dominio;
+  l'eseguibile nomina i siti solo in `SiteRegistry`, `MigrazioneSiti` e nel suo `.csproj`), statici, watcher e timer di
+  Fiorenza. Se una fallisce si sposta il codice, non si aggiunge un'eccezione.
+- **Colori delle flotte**: `ColoriFlotte` di Milano (pennelli congelati), non il tema della shell.
+- **Nei test**: siti finti in `Tests/Shell/SitiDiProva.cs`. La cartella dati è sempre quella temporanea di
+  `CartelleDiProva` (`CartellaDati.RadiceSostitutiva`). Un test che sostituisce il bus di `AppWatcher` usa
+  `AppWatcher.BusSostitutivo` e lo rimette a `null`. Chi tocca gli statici di Milano sta nella collezione `CollezioneStatoGlobaleLogDump`.
 
 ---
 
@@ -7883,6 +7929,134 @@ La prova ha trovato due difetti, che i test non vedevano:
 - il clic sull'avviso di Windows (non sulla campanella) con l'altro cantiere attivo;
 - la migrazione sul PC di un tecnico (avviene al primo avvio della versione che la contiene).
 
+### 6.1-septuagies-septies Siti a «zero condivisione»: Blocchi 1–2 (ramo `feature/cantieri`) ⭐⭐⭐
+
+**Richiesta.** `IMC AV Milano` e `IMC Fiorenza` non devono condividere nulla (§5.11): una shell neutra e un sito per
+cartella, con database, profilo, configurazioni, Event Bus e servizi propri. Supera la «separazione salvo i database» della
+voce precedente. Audit, albero dei progetti, decisioni e piano dei blocchi sono in **`AUDIT_SITI.md`**; qui solo il
+riassunto.
+
+**Blocco 1 (audit).** Decisioni del committente:
+- database di Fiorenza nuovo e minimo (`flotte`, `treni`, `indirizzi_email`);
+- un profilo per sito, copiato una volta alla migrazione.
+
+**Blocco 2 (shell e contratto, `AUDIT_SITI.md` §10).**
+- Nuovo progetto `PersonalAutomationTool.Shell`:
+  - `ISiteModule`, `ISiteHost`, `GestoreSiti`, `ContestoServizi`;
+  - `global_prefs.json`, finestra, ComboBox, notifiche, tema, helper tecnici.
+- Nell'host:
+  - `Composizione/SiteRegistry.cs`;
+  - `siti/imc_av_milano/`: il modulo di Milano, con i 7 servizi in background tolti da `App`;
+  - `siti/imc_fiorenza/`.
+- Eliminati `CantiereManager`, `AppPrefsStore`, la barriera degli eventi e `main/ServiziCantieri.cs`.
+
+**Test.** Da 1666 a 1662, tutti verdi, build a 0 warning di codice. Due test resi stabili sotto carico:
+- `MainWindowSitiTests.CambioRifiutato_TuttoComEra` falliva 2 volte su 3 con la suite intera e mai da solo. Ora, come
+  nell'app vera, la scelta nella ComboBox arriva dopo che la coda WPF lasciata dall'avvio si è svuotata. In caso di errore
+  il messaggio descrive ComboBox, selettore e diario del sito;
+- `DebouncerTests.UnaRafficaDiSegnaliProduceUnaSolaEsecuzione` ora misura le pause vere fra i segnali.
+
+**Provato a schermo** (build Debug, cartella dati vera del PC di sviluppo):
+- avvio su Milano con tutte le sue pagine;
+- passaggio a Fiorenza dalla ricerca rapida: sola Panoramica con i due turni, profilo vuoto e suo, nessun servizio in
+  background, Impostazioni senza le sezioni di Milano, Sviluppo con titolo «Sviluppo — IMC Fiorenza» e password propria;
+- ritorno su Milano dalla ComboBox: pagine riaperte dai file, servizi riaccesi, Sviluppo chiuso dal cambio;
+- notifica `[IMC AV Milano] Percorsi Hitachi da controllare` nella campanella;
+- «Esci definitivamente»: uscita pulita;
+- `global_prefs.json` con i soli `SchemaVersion`/`ActiveSiteId`, cartella `sites\imc_fiorenza\` vuota, `crash.log` intatto.
+
+**Prossimi blocchi.**
+- **3**: progetto di Milano, i suoi database in `sites\imc_av_milano\` con migrazione verificata, seed e rubrica
+  SharePoint solo con Milano, statici azzerati.
+- **4**: database di Fiorenza.
+- **5**: Sviluppo per sito, test di architettura, `.gitignore`, `ARCHITECTURE_SITES.md`.
+
+### 6.1-septuagies-octies Siti a «zero condivisione»: Blocco 3, Milano in un progetto suo (ramo `feature/cantieri`) ⭐⭐⭐
+
+Dettagli e differenze dal progetto in **`AUDIT_SITI.md` §11**; qui il riassunto.
+
+**Che cosa cambia.**
+- Nuovo progetto `PersonalAutomationTool.Sites.ImcAvMilano`: tutto il codice di Milano (`modules/`, dominio di `core/`,
+  modulo del sito), namespace `PersonalAutomationTool.Sites.ImcAvMilano.*`. L'host lo nomina solo in `SiteRegistry` e
+  `MigrazioneSiti`.
+- `AppPaths` eliminato. Radice della shell: `CartellaDati`. File di Milano: `PercorsiMilano` (`sites\imc_av_milano\`,
+  database in `database\`, temporanei in `temp\`). La tabella di §2.6 è aggiornata.
+- Seed dei database, cartella LOG & DUMP e rubrica SharePoint partono nell'`AttivaAsync` di Milano, non più in `App`.
+- `StatoMilano.Azzera()` alla fine di `DisattivaAsync`: bus e registro attività nuovi, singleton e cache azzerati.
+- Migrazione all'avvio (`Composizione/MigrazioneSiti`):
+  - copie verificate: SHA-256 per i file; per i database API di backup di SQLite, `integrity_check` e righe per
+    tabella;
+  - originali in `archivio_pre_siti\<data>\` solo a copia riuscita, mai cancellati;
+  - se una copia fallisce, Milano usa l'originale per quella sessione, avvisa e riprova al prossimo avvio.
+
+**Verifica.**
+- Suite 1663/1663 due volte, build a 0 warning di codice.
+- Migrazione provata su copie della cartella dati del PC di sviluppo: nessuna riga persa (`train_software.db` 279,
+  `emails.db` 23, backup identici byte per byte).
+- Provati a schermo l'avvio di Milano dalle cartelle nuove e il cambio Milano → Fiorenza → Milano dalla ComboBox, con
+  `crash.log` pulito.
+
+**Da sapere per le prove a schermo.**
+- Un programma avviato dall'app desktop di Claude vede `%LOCALAPPDATA%` virtualizzato: legge la cartella vera ma scrive
+  in una copia privata del pacchetto.
+- Quindi la migrazione provata così non tocca la cartella vera, che migra al primo avvio normale.
+- Spostando un file della copia privata, ricompare quello vero sottostante, con le date vecchie. Non è un difetto
+  dell'app.
+
+**Prossimi blocchi.**
+- **4**: progetto `Sites.ImcFiorenza` e il suo database.
+- **5**: Sviluppo per sito, test di architettura e del cambio a caldo, `.gitignore`, `ARCHITECTURE_SITES.md`.
+
+### 6.1-septuagies-novies Siti a «zero condivisione»: Blocco 4, Fiorenza in un progetto suo con il suo database (ramo `feature/cantieri`) ⭐⭐
+
+Dettagli in **`AUDIT_SITI.md` §12**; qui il riassunto.
+
+**Che cosa cambia.**
+- Nuovo progetto `PersonalAutomationTool.Sites.ImcFiorenza`: modulo, profilo, migrazione del profilo, `Dati/`, `Pagine/`,
+  `Turni/`. L'host non ha più la cartella `siti/`. Adesso i due siti sono due assembly che referenziano solo la shell.
+- Database `sites\imc_fiorenza\database\imc_fiorenza.db`:
+  - schema minimo del §7.8 (`flotte`, `treni`, `indirizzi_email`), creato vuoto alla prima attivazione;
+  - versione in `PRAGMA user_version`, passi numerati applicati in transazione;
+  - connessioni senza pool e con le chiavi esterne attive.
+  Le regole per cambiarlo sono in §5.11.
+- Impostazioni di Fiorenza: la sezione «Database di IMC Fiorenza». Se il database non è disponibile, Fiorenza parte lo
+  stesso e lo dice lì.
+- `SQLitePCLRaw.bundle_e_sqlite3` 3.0.3 fissato anche nei progetti dei siti: toglie il NU1903 della 2.1.11 transitiva
+  (anche per Milano).
+- Due test resi stabili sotto carico: `DatabaseSeedSyncServiceTests` nella collezione del log;
+  `DebouncerTests.UnaRafficaDiSegnaliProduceUnaSolaEsecuzione` aspetta la prima esecuzione invece di un tempo fisso.
+
+**Verifica.**
+- Suite 1686/1686 più volte di fila, build a 0 warning di codice.
+- A schermo, con Fiorenza attiva:
+  - database pronto, alla versione 1 e vuoto;
+  - CPU a 0 ms in 20 s;
+  - nessun handle sul file;
+  - Sviluppo e ritorno su Milano senza errori.
+
+**Prossimo blocco.**
+- **5**: Sviluppo per sito, test di architettura e del cambio a caldo, `.gitignore` (anche `.claude/settings.local.json` e
+  `.claude/worktrees/`), `ARCHITECTURE_SITES.md`; da decidere i `logs\` per sito (Z4).
+
+### 6.1-octogies Siti a «zero condivisione»: Blocco 5, log per sito, guardie e guida (ramo `feature/cantieri`) ⭐⭐
+
+Ultimo blocco del programma. Dettagli in **`AUDIT_SITI.md` §13**; la guida stabile è **`ARCHITECTURE_SITES.md`**.
+
+**Che cosa cambia.**
+- **Log per sito** (Z4): `RegistroAnomalie` nella shell, un file `sites\<id>\logs\anomalie.log` per sito (§2.6, §5.11).
+  Le 38 chiamate di Milano passano da `AnomalieMilano`; i servizi di un sito registrano nel suo log
+  (`ContestoServizi`, parametro `anomalie`). Il testo d'errore del database di Fiorenza indica il file vero.
+- **Sviluppo per sito**: titolo della finestra `… — Sviluppo — <sito>` mentre è aperto; la shell lo blocca prima di
+  disattivare il sito, anche se il sito se ne dimentica.
+- **Shell senza dominio**: i colori delle flotte vanno in `ColoriFlotte` di Milano; dai commenti della shell spariscono
+  gli esempi di Milano.
+- **Guardie**: `Tests/Architettura/ArchitetturaSitiTests.cs` (progetti, assembly, termini vietati, statici, watcher).
+  Nuovi test del cambio a caldo con una bozza e Sviluppo sbloccato, del registro e dei log dei siti.
+- **`.gitignore`**: `*.db` con l'eccezione del seed, `global_prefs.json`, le configurazioni di Milano con percorsi o
+  indirizzi, `/sites/`, `archivio_pre_siti/`, `.claude/settings.local.json`, `.claude/worktrees/`.
+
+**Verifica.** Suite verde più volte di fila, build a 0 warning di codice; prova a schermo in `AUDIT_SITI.md` §13.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
@@ -8553,10 +8727,11 @@ non può proteggerle. Ogni modifica al parsing va verificata su casi reali presi
     "Scrivi report" **mentre OneDrive sta sincronizzando** quel file (icona di sync in movimento). Esiti
     ammessi: il salvataggio riesce dopo qualche secondo di riprove, **oppure** compare un errore — ma in
     ogni caso il report deve **restare nella cartella**, apribile in Excel. Non deve mai sparire.
-    **(d)** Se un salvataggio fallisce, verificare che in `%LOCALAPPDATA%\iscot-autotool\temp` resti un
+    **(d)** Se un salvataggio fallisce, verificare che in `%LOCALAPPDATA%\iscot-autotool\sites\imc_av_milano\temp` resti un
     file `report_temp_<nome del report>_*.xlsx` apribile in Excel e contenente la riga appena inserita:
     è la copia di recupero. A salvataggio riuscito, invece, quella cartella non deve accumulare nulla.
-    **(e)** Dopo qualche "Scrivi report", aprire `%LOCALAPPDATA%\iscot-autotool\crash.log` e controllare
+    **(e)** Dopo qualche "Scrivi report", aprire `%LOCALAPPDATA%\iscot-autotool\sites\imc_av_milano\logs\anomalie.log` (prima del
+    Blocco 5 dei siti: `crash.log`) e controllare
     che per ogni salvataggio ci sia una voce `DIAGNOSTICA` con foglio, riga, "riga già occupata" e i
     valori prima/dopo: è la traccia che permette di diagnosticare dal campo senza forensics sul file.
     **(f) "Riporta report"** su ETR500: al termine il file deve trovarsi nella cartella Hitachi **e non

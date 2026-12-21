@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete;
 
 namespace PersonalAutomationTool.Tests.Modules.Home.Rete
 {
@@ -38,7 +39,7 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
                 cartella = cartella.Parent;
 
             Assert.NotNull(cartella);
-            return Path.Combine(cartella!.FullName, "PersonalAutomationTool", "modules", "home", "rete");
+            return Path.Combine(cartella!.FullName, "PersonalAutomationTool.Sites.ImcAvMilano", "modules", "home", "rete");
         }
 
         /// <summary>Il codice senza commenti, così le spiegazioni in italiano non fanno scattare la guardia.</summary>

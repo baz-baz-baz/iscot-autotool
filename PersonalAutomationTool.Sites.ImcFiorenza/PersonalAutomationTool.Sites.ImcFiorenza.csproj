@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    IMC Fiorenza (AUDIT_SITI.md §7.1): il dominio del sito, da costruire un pezzo alla volta, dietro ImcFiorenzaSiteModule.
+    Referenzia solo la shell: non può nominare un tipo di IMC AV Milano, né la shell può nominare i suoi. Lo conosce
+    soltanto l'eseguibile, in Composizione/SiteRegistry.cs.
+
+    Cartelle:
+    - Dati/    il database del cantiere (sites\imc_fiorenza\database\imc_fiorenza.db) e il suo schema versionato;
+    - Pagine/  Panoramica, sezione delle Impostazioni, Sviluppo;
+    - Turni/   i due turni di Fiorenza.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>PersonalAutomationTool.Sites.ImcFiorenza</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Il database del cantiere. Nessun seed e nessuna risorsa incorporata: il file nasce vuoto alla prima attivazione. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
+    <!--
+      Come nell'eseguibile: Microsoft.Data.Sqlite 10.0.3 porterebbe da sé SQLitePCLRaw 2.1.11, che ha una vulnerabilità nota
+      di gravità alta (NU1903). La 3.0.3 è quella che l'applicazione carica davvero.
+    -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PersonalAutomationTool.Shell\PersonalAutomationTool.Shell.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PersonalAutomationTool.Tests" />
+  </ItemGroup>
+
+</Project>

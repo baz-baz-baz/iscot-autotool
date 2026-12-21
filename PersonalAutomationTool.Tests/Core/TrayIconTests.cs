@@ -2,7 +2,8 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using Xunit;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {
@@ -147,7 +148,8 @@ namespace PersonalAutomationTool.Tests.Core
         /// </summary>
         private static byte[] LeggiRisorsaWpf(string chiave)
         {
-            var assembly = typeof(TrayIcon).Assembly;
+            // L'icona è dell'eseguibile (pack://application:,,,/…), non della shell che ospita TrayIcon.
+            var assembly = typeof(PersonalAutomationTool.App).Assembly;
             using Stream? contenitore = assembly.GetManifestResourceStream(assembly.GetName().Name + ".g.resources");
             Assert.NotNull(contenitore);
 

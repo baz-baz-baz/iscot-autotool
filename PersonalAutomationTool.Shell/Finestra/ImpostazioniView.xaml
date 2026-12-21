@@ -1,0 +1,85 @@
+<UserControl x:Class="PersonalAutomationTool.Shell.Finestra.ImpostazioniView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource BrushSfondo}">
+    <!-- IMPOSTAZIONI (redesign UI): tutto ciò che si configura una volta e poi si dimentica. È una pagina della shell
+         (AUDIT_SITI.md §7.1): profilo del sito attivo, applicazione e zona pericolosa sono di qui; in mezzo, la sezione
+         che dà il sito attivo (SezioneSito), che con un altro sito attivo è quella dell'altro. Il contesto è
+         ShellViewModel, impostato da MainWindow. -->
+
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="28,24,28,32" MaxWidth="900" HorizontalAlignment="Left">
+
+                <TextBlock Text="Impostazioni" Style="{StaticResource TemaTitoloPagina}"/>
+                <TextBlock Style="{StaticResource TemaSottotitoloPagina}" Margin="0,4,0,20"
+                           Text="Si configura una volta e poi si dimentica. Tutto resta solo su questo PC, nella cartella dati del programma (%LOCALAPPDATA%\iscot-autotool)."/>
+
+                <!-- ===== Profilo ===== -->
+                <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding ApriProfiloCommand}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE70F;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                                <TextBlock Text="Modifica…"/>
+                            </StackPanel>
+                        </Button>
+                        <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="21" Background="{DynamicResource BrushPrimarioTenue}" Margin="0,0,14,0">
+                            <TextBlock Text="{Binding Iniziali}" Foreground="{DynamicResource BrushPrimarioTesto}" FontWeight="SemiBold" FontSize="14"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Profilo utente" Style="{StaticResource TemaTitoloCard}"/>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0" TextWrapping="Wrap">
+                                <Run Text="{Binding NomeVisualizzato, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
+                                <Run Text="{Binding Profilo.SpiegazioneImpostazioni, Mode=OneWay}"/>
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Le impostazioni del sito attivo: le sue schede, con il suo contesto. -->
+                <ContentControl x:Name="SezioneSito" x:FieldModifier="public" Focusable="False" DataContext="{x:Null}"/>
+
+                <!-- ===== Applicazione ===== -->
+                <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Click="EsciDefinitivamente_Click" VerticalAlignment="Center"
+                                ToolTip="{Binding SuggerimentoEsci}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7E8;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                                <TextBlock Text="Esci definitivamente"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource TemaTitoloCard}">
+                                <Run Text="Applicazione"/>
+                                <Run Text="{Binding Versione, Mode=OneWay}" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0" TextWrapping="Wrap" Text="{Binding DescrizioneApplicazione}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- ===== Zona pericolosa ===== -->
+                <Border Style="{StaticResource TemaCard}" BorderBrush="{DynamicResource BrushPericoloBordo}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsantePericolo}" Click="ResetFabbrica_Click" VerticalAlignment="Center"
+                                ToolTip="Rimuove i dati locali di tutti i cantieri e riavvia l'applicazione come al primo avvio su un PC nuovo. La cartella attuale resta come copia di sicurezza.">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE777;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                                <TextBlock Text="Reset a fabbrica…"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Zona pericolosa" Style="{StaticResource TemaTitoloCard}" Foreground="{DynamicResource BrushPericolo}"/>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
+                                       TextWrapping="Wrap"
+                                       Text="Reset a fabbrica: rimuove i dati locali di tutti i cantieri (database, configurazioni, profili e preferenze) e riavvia come al primo avvio. La cartella dati attuale resta come copia di sicurezza; i file di lavoro fuori da quella cartella non vengono toccati."/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

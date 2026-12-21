@@ -1,7 +1,8 @@
 using System;
 using System.IO;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {
@@ -87,7 +88,24 @@ namespace PersonalAutomationTool.Tests.Core
             Assert.Contains("Processo", voce);
             Assert.Contains("Sistema", voce);
             Assert.Contains("Cartella dati", voce);
-            Assert.Contains("LOG & DUMP", voce);
+        }
+
+        /// <summary>Le righe di un sito (es. la cartella LOG &amp; DUMP di Milano) compaiono finché il sito le tiene.</summary>
+        [Fact]
+        public void LaVoceRiportaLeRigheDelSitoAttivo_MentreLeTiene()
+        {
+            const string Etichetta = "Cartella di prova";
+            const string Percorso = @"C:\Users\tecnico\Desktop\Prova";
+
+            using (CrashReporter.AggiungiContesto(Etichetta, () => Percorso))
+            {
+                string voce = CrashReporter.FormattaVoce("ERRORE", "test", new Exception("x"), DateTimeOffset.Now);
+                Assert.Contains(Etichetta, voce);
+                Assert.Contains(Percorso, voce);
+            }
+
+            string dopo = CrashReporter.FormattaVoce("ERRORE", "test", new Exception("x"), DateTimeOffset.Now);
+            Assert.DoesNotContain(Etichetta, dopo);
         }
 
         [Fact]
@@ -170,9 +188,9 @@ namespace PersonalAutomationTool.Tests.Core
         public void IlLogStaNellaCartellaDatiAccantoAiDatiApplicativi()
         {
             // Sulla macchina vera è %LOCALAPPDATA%\iscot-autotool\crash.log (la cartella è verificata in
-            // AppPathsTests); nei test la cartella dati è quella temporanea di CartelleDiProva, così
+            // PercorsiMilanoTests); nei test la cartella dati è quella temporanea di CartelleDiProva, così
             // nemmeno un errore registrato per sbaglio finisce nel log reale.
-            Assert.Equal(Path.Combine(AppPaths.CartellaDatiPredefinita, "crash.log"), CrashReporter.PercorsoLog, ignoreCase: true);
+            Assert.Equal(Path.Combine(CartellaDati.Predefinita, "crash.log"), CrashReporter.PercorsoLog, ignoreCase: true);
         }
 
         // ------------------------------------------------------------------

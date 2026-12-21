@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using PersonalAutomationTool.Core.Attivita;
-using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Attivita;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {

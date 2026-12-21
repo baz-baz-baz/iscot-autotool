@@ -1,8 +1,9 @@
 using System;
 using System.IO;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Modules.DestinatariMail;
-using PersonalAutomationTool.Modules.PassaggioConsegne;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.PassaggioConsegne;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
@@ -24,7 +25,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
     /// <para>
     /// <b>Il file viene rimosso, non solo letto.</b> <c>GetRecipients</c> passa da <c>LoadConfig</c>, che
     /// se non trova <c>destinatari.json</c> genera e salva la configurazione di default — proprio ciò
-    /// che questa suite vuole verificare. Il file vive nella cartella dati di <c>AppPaths</c>, che nei
+    /// che questa suite vuole verificare. Il file vive nella cartella di Milano (<c>PercorsiMilano</c>), che nei
     /// test è la cartella temporanea di <see cref="CartelleDiProva"/> e mai
     /// <c>%LOCALAPPDATA%\iscot-autotool</c>: fino alla 2.0.15 era quella vera, e il backup/ripristino
     /// che questa suite faceva riscriveva l'indirizzario del tecnico (quello che questo stesso modulo
@@ -54,8 +55,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
 
         public AzioneDestinatariTests()
         {
-            AppPaths.Initialize();
-            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("destinatari.json");
+            _configPath = PercorsiMilano.DataFile("destinatari.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
 

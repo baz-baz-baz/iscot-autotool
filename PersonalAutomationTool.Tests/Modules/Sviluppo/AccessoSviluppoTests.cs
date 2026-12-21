@@ -1,4 +1,4 @@
-using PersonalAutomationTool.Modules.Sviluppo;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Sviluppo;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Sviluppo

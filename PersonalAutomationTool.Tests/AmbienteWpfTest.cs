@@ -23,8 +23,8 @@ namespace PersonalAutomationTool.Tests
             "pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Primary/MaterialDesignColor.DeepPurple.xaml",
             "pack://application:,,,/MaterialDesignColors;component/Themes/Recommended/Accent/MaterialDesignColor.Lime.xaml",
             // Tema del redesign (colori, caratteri, stili Tema*): qui l'assembly va nominato, perché
-            // "application" nei test è l'host dei test e non il programma.
-            "pack://application:,,,/PersonalAutomationTool;component/core/Stili/Tema.xaml"
+            // "application" nei test è l'host dei test e non la shell.
+            "pack://application:,,,/PersonalAutomationTool.Shell;component/Stili/Tema.xaml"
         ];
 
         /// <summary>Esegue <paramref name="azione"/> sul thread WPF e ne rilancia l'eventuale eccezione.</summary>
@@ -53,7 +53,7 @@ namespace PersonalAutomationTool.Tests
                     foreach (string sorgente in Dizionari)
                         applicazione.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(sorgente) });
 
-                    // Lo stile delle finestre di App.xaml (core/Stili/FinestraApplicazione.xaml) imposta l'icona con un URI
+                    // Lo stile delle finestre di App.xaml (Stili/FinestraApplicazione.xaml della shell) imposta l'icona con un URI
                     // relativo all'applicazione, che qui è l'host dei test: per costruire MainWindow basta uno stile vuoto
                     // con la stessa chiave.
                     applicazione.Resources["FinestraApplicazioneStyle"] = new Style(typeof(Window));

@@ -1,17 +1,18 @@
 using System;
 using System.IO;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Core
 {
     /// <summary>
     /// Tier 2: <c>HitachiPathsManager</c> legge/scrive <c>hitachi_paths.json</c> in
-    /// <c>sites\imc_av_milano</c> sotto <c>Core.AppPaths.DataFolder</c>. Nei test è la cartella temporanea di
+    /// <c>sites\imc_av_milano</c> sotto la cartella dati della shell (<c>CartellaDati</c>). Nei test è la cartella temporanea di
     /// <see cref="CartelleDiProva"/>, mai <c>%LOCALAPPDATA%\iscot-autotool</c>: fino alla 2.0.15 era
     /// quella vera, e il backup/ripristino che questa classe faceva riscriveva la configurazione del
     /// tecnico a ogni esecuzione. Ora ogni test parte senza il file e lo rimuove alla fine.
-    /// <c>AppPaths.Initialize()</c> in ogni test rende <c>_configPath</c> deterministico
+    /// <c>_configPath</c> è deterministico
     /// indipendentemente dall'ordine con cui gira il resto della suite (vedi il <c>remarks</c> sotto).
     /// </summary>
     /// <remarks>
@@ -30,11 +31,8 @@ namespace PersonalAutomationTool.Tests.Core
 
         public HitachiPathsManagerTests()
         {
-            // Idempotente: se un altro test lo ha già chiamato in questo processo, non fa nulla di
-            // nuovo. Chiamarlo comunque qui rende _configPath deterministico indipendentemente
-            // dall'ordine con cui xUnit esegue le altre classi.
-            AppPaths.Initialize();
-            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("hitachi_paths.json");
+            // La cartella dati dei test (CartelleDiProva) non dipende dall'ordine con cui xUnit esegue le classi.
+            _configPath = PercorsiMilano.DataFile("hitachi_paths.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
         }

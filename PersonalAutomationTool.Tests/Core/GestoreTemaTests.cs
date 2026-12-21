@@ -3,8 +3,10 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
 using Xunit;
+using PersonalAutomationTool.Shell.Preferenze;
+using PersonalAutomationTool.Shell.Stili;
 
 namespace PersonalAutomationTool.Tests.Core
 {
@@ -12,7 +14,7 @@ namespace PersonalAutomationTool.Tests.Core
     {
         private readonly DirectoryInfo _cartella = Directory.CreateTempSubdirectory("GestoreTema_");
 
-        private string File_ => Path.Combine(_cartella.FullName, "dati", GestoreTema.NomeFile);
+        private string File_ => Path.Combine(_cartella.FullName, "dati", GlobalPrefsStore.NomeFile);
 
         public void Dispose()
         {
@@ -22,19 +24,19 @@ namespace PersonalAutomationTool.Tests.Core
         [Fact]
         public void SenzaFile_TemaChiaro()
         {
-            Assert.False(new GestoreTema(() => File_).LeggiPreferenza());
+            Assert.False(new GestoreTema(new GlobalPrefsStore(() => File_)).LeggiPreferenza());
         }
 
         [Fact]
         public void LaPreferenza_SiRicorda()
         {
-            var tema = new GestoreTema(() => File_);
+            var tema = new GestoreTema(new GlobalPrefsStore(() => File_));
 
             tema.SalvaPreferenza(true);
-            Assert.True(new GestoreTema(() => File_).LeggiPreferenza());
+            Assert.True(new GestoreTema(new GlobalPrefsStore(() => File_)).LeggiPreferenza());
 
             tema.SalvaPreferenza(false);
-            Assert.False(new GestoreTema(() => File_).LeggiPreferenza());
+            Assert.False(new GestoreTema(new GlobalPrefsStore(() => File_)).LeggiPreferenza());
         }
 
         [Theory]
@@ -46,7 +48,7 @@ namespace PersonalAutomationTool.Tests.Core
             Directory.CreateDirectory(Path.GetDirectoryName(File_)!);
             File.WriteAllText(File_, contenuto);
 
-            Assert.False(new GestoreTema(() => File_).LeggiPreferenza());
+            Assert.False(new GestoreTema(new GlobalPrefsStore(() => File_)).LeggiPreferenza());
         }
 
         [Fact]
@@ -73,7 +75,7 @@ namespace PersonalAutomationTool.Tests.Core
         {
             AmbienteWpfTest.Esegui(() =>
             {
-                var chiaro = new ResourceDictionary { Source = new Uri("pack://application:,,,/PersonalAutomationTool;component/core/Stili/Tema.xaml") };
+                var chiaro = new ResourceDictionary { Source = new Uri("pack://application:,,,/PersonalAutomationTool.Shell;component/Stili/Tema.xaml") };
                 var scuro = new ResourceDictionary { Source = GestoreTema.SorgenteScuro };
 
                 Assert.NotEmpty(scuro.Keys);
@@ -95,7 +97,7 @@ namespace PersonalAutomationTool.Tests.Core
         {
             AmbienteWpfTest.Esegui(() =>
             {
-                var tema = new GestoreTema(() => File_);
+                var tema = new GestoreTema(new GlobalPrefsStore(() => File_));
                 try
                 {
                     tema.Imposta(true, salva: true);

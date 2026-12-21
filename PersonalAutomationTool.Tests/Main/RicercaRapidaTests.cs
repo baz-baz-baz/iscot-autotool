@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
+using PersonalAutomationTool.Shell.Finestra;
+using PersonalAutomationTool.Shell.Siti;
 
 namespace PersonalAutomationTool.Tests.Main
 {

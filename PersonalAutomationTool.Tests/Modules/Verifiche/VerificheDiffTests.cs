@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
-using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Verifiche

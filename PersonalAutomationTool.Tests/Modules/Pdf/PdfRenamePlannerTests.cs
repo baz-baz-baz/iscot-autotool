@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using PersonalAutomationTool.Modules.Pdf;
-using PersonalAutomationTool.Modules.Pdf.Models;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Pdf;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Pdf.Models;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Pdf

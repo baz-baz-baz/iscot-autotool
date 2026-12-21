@@ -5,10 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.Eventi;
-using PersonalAutomationTool.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core.RealtimeImc
 {
@@ -28,7 +29,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         private readonly string _desktop;
         private readonly string _nuovaBase;
         private readonly LogDumpPathManager _gestore;
-        private readonly EventBus _busOriginaleAppWatcher;
+        private readonly EventBus? _busOriginaleAppWatcher;
         private readonly EventBus _bus = new(azione => azione());
         private readonly ConcurrentQueue<TabulatoRealtimeImcAggiornato> _eventi = new();
 
@@ -40,8 +41,8 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
             _gestore = new LogDumpPathManager(
                 Path.Combine(_radice.FullName, "appdata", LogDumpPathManager.NomeFileConfigurazione), () => _desktop, TimeSpan.Zero);
 
-            _busOriginaleAppWatcher = AppWatcher.Bus;
-            AppWatcher.Bus = _bus;
+            _busOriginaleAppWatcher = AppWatcher.BusSostitutivo;
+            AppWatcher.BusSostitutivo = _bus;
             LogDumpPathManager.ImpostaCorrentePerTest(_gestore);
             _bus.Sottoscrivi<TabulatoRealtimeImcAggiornato>(_eventi.Enqueue, Consegna.Immediata);
         }
@@ -50,7 +51,7 @@ namespace PersonalAutomationTool.Tests.Core.RealtimeImc
         {
             MonitorRealtimeImc.Ferma();
             AppWatcher.Stop();
-            AppWatcher.Bus = _busOriginaleAppWatcher;
+            AppWatcher.BusSostitutivo = _busOriginaleAppWatcher;
             LogDumpPathManager.ImpostaCorrentePerTest(null);
             CrashReporter.PercorsoLogSostitutivo = null;
             try { _radice.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

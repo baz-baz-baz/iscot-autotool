@@ -76,66 +76,21 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="ClosedXML" Version="0.105.0" />
     <!--
-      Reso esplicito (era già presente come dipendenza transitiva di ClosedXML, stessa versione:
-      nessun pacchetto aggiuntivo da scaricare). Serve per la lettura SAX in streaming di
-      VerificheExcelReader: usare direttamente i tipi di un pacchetto transitivo significherebbe
-      dipendere da una scelta interna di ClosedXML, che un suo aggiornamento potrebbe cambiare.
+      Il resto dei pacchetti (ClosedXML, PDFsharp, FluentFTP…) è del sito che li usa: arrivano con il suo progetto.
+      Qui restano quelli dell'eseguibile: lo stile di MaterialDesign unito in App.xaml, il motore SQLite nativo
+      inizializzato all'avvio e Microsoft.Data.Sqlite, con cui la migrazione dei siti copia e verifica i database.
     -->
-    <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.1" />
-    <PackageReference Include="FluentFTP" Version="55.1.0" />
     <PackageReference Include="MaterialDesignThemes" Version="4.9.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
-    <!--
-      Lettura del testo del tabulato "REALTIME IMC AV Milano.pdf" con la posizione di ogni carattere
-      (core/RealtimeImc). PDFsharp scrive PDF ma non ne estrae il testo; PdfPig è .NET puro, senza
-      librerie native, quindi non cambia nulla nella pubblicazione single-file.
-    -->
-    <PackageReference Include="PdfPig" Version="0.1.16" />
-    <PackageReference Include="PDFsharp" Version="6.2.4" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
-    <PackageReference Include="SSH.NET" Version="2026.0.1" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
-  </ItemGroup>
-  <!--
-    Solo train_software.db, non *.db: con IncludeAllContentForSelfExtract tutto ciò che finisce nell'output finisce
-    anche dentro l'eseguibile pubblicato, e una copia locale di emails.db (indirizzi reali) non deve mai entrarci.
-  -->
-  <ItemGroup>
-    <None Update="modules\database\train_software.db">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
-  <!--
-    Gli stessi database seed, incorporati anche come risorsa: Core.AppPaths li scrive nella cartella dati
-    (%LOCALAPPDATA%\iscot-autotool) quando nessun'altra origine li fornisce. Così il primo avvio non
-    dipende dalla cartella temporanea di estrazione del bundle single-file, né dal fatto che
-    IncludeAllContentForSelfExtract resti attivo. LogicalName esplicito e allineato ad
-    AppPaths.SeedIncorporati: un nome derivato dal percorso cambierebbe rinominando la cartella.
-  -->
   <ItemGroup>
-    <EmbeddedResource Include="modules\database\train_software.db" LogicalName="Seed.train_software.db" />
-  </ItemGroup>
-
-  <!--
-    Rubrica (emails.db) e destinatari predefiniti NON sono qui: contengono indirizzi reali e arrivano ai tecnici dalla
-    cartella SharePoint condivisa (Modules.Database.DatiCondivisiSharePoint, PROJECT_MEMORY.md §6.1-sexagies-quinquies).
-    Non aggiungerli come EmbeddedResource né come contenuto: l'eseguibile si scarica liberamente da GitHub.
-  -->
-
-  <!--
-    Logo dell'intestazione del rapportino di turno, estratto dal template Excel di riferimento.
-    Incorporato nell'assembly (non copiato in output) così che PassaggioConsegnePdfExporter non
-    dipenda da un file su disco che potrebbe mancare. LogicalName esplicito: il nome derivato
-    automaticamente dal percorso cambierebbe se la cartella venisse rinominata, rompendo in silenzio
-    il caricamento della risorsa a runtime.
-  -->
-  <ItemGroup>
-    <EmbeddedResource Include="modules\passaggio_consegne\Assets\logo-isman.png">
-      <LogicalName>PassaggioConsegne.Logo.png</LogicalName>
-    </EmbeddedResource>
+    <ProjectReference Include="..\PersonalAutomationTool.Shell\PersonalAutomationTool.Shell.csproj" />
+    <!-- I siti: li nomina soltanto Composizione/SiteRegistry.cs (AUDIT_SITI.md §7.1). -->
+    <ProjectReference Include="..\PersonalAutomationTool.Sites.ImcAvMilano\PersonalAutomationTool.Sites.ImcAvMilano.csproj" />
+    <ProjectReference Include="..\PersonalAutomationTool.Sites.ImcFiorenza\PersonalAutomationTool.Sites.ImcFiorenza.csproj" />
   </ItemGroup>
 
 </Project>

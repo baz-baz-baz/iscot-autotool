@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using PersonalAutomationTool.Modules.Home.Rete;
-using PersonalAutomationTool.Modules.Panoramica;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Panoramica;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Panoramica

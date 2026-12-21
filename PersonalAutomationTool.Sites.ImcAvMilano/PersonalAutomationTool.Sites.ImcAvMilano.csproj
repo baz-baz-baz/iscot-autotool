@@ -1,0 +1,81 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    IMC AV Milano (AUDIT_SITI.md §7.1): tutto il dominio del sito, dietro ImcAvMilanoSiteModule. Referenzia solo la shell:
+    non può nominare un tipo di un altro sito, né la shell può nominare i suoi. Lo conosce soltanto l'eseguibile, in
+    Composizione/SiteRegistry.cs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>PersonalAutomationTool.Sites.ImcAvMilano</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <!--
+      Reso esplicito (era già presente come dipendenza transitiva di ClosedXML, stessa versione: nessun pacchetto
+      aggiuntivo da scaricare). Serve per la lettura SAX in streaming di VerificheExcelReader: usare direttamente i tipi di
+      un pacchetto transitivo significherebbe dipendere da una scelta interna di ClosedXML, che un suo aggiornamento
+      potrebbe cambiare.
+    -->
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.1" />
+    <PackageReference Include="FluentFTP" Version="55.1.0" />
+    <PackageReference Include="MaterialDesignThemes" Version="4.9.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
+    <!--
+      Come nell'eseguibile: Microsoft.Data.Sqlite 10.0.3 porterebbe da sé SQLitePCLRaw 2.1.11, che ha una vulnerabilità nota
+      di gravità alta (NU1903). La 3.0.3 è quella che l'applicazione carica davvero.
+    -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
+    <!--
+      Lettura del testo del tabulato "REALTIME IMC AV Milano.pdf" con la posizione di ogni carattere (core/RealtimeImc).
+      PDFsharp scrive PDF ma non ne estrae il testo; PdfPig è .NET puro, senza librerie native, quindi non cambia nulla
+      nella pubblicazione single-file.
+    -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
+  </ItemGroup>
+
+  <!--
+    Il seed di train_software.db, incorporato come risorsa: MigrazioneMilano lo scrive nella cartella del sito
+    (sites\imc_av_milano\database\) quando non c'è ancora un database, e DatabaseSeedSyncService ne riallinea la tabella
+    flotte. Non viene copiato accanto all'eseguibile: con IncludeAllContentForSelfExtract tutto ciò che finisce
+    nell'output finisce anche dentro l'eseguibile pubblicato. LogicalName esplicito: un nome derivato dal percorso
+    cambierebbe rinominando la cartella.
+  -->
+  <ItemGroup>
+    <None Remove="modules\database\train_software.db" />
+    <EmbeddedResource Include="modules\database\train_software.db" LogicalName="Seed.train_software.db" />
+  </ItemGroup>
+
+  <!--
+    Rubrica (emails.db) e destinatari predefiniti NON sono qui: contengono indirizzi reali e arrivano ai tecnici dalla
+    cartella SharePoint condivisa (Modules.Database.DatiCondivisiSharePoint, PROJECT_MEMORY.md §6.1-sexagies-quinquies).
+    Non aggiungerli come EmbeddedResource né come contenuto: l'eseguibile si scarica liberamente da GitHub.
+  -->
+
+  <!--
+    Logo dell'intestazione del rapportino di turno, estratto dal template Excel di riferimento. Incorporato nell'assembly
+    (non copiato in output) così che PassaggioConsegnePdfExporter non dipenda da un file su disco che potrebbe mancare.
+    LogicalName esplicito, per la stessa ragione del seed.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="modules\passaggio_consegne\Assets\logo-isman.png">
+      <LogicalName>PassaggioConsegne.Logo.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PersonalAutomationTool.Shell\PersonalAutomationTool.Shell.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PersonalAutomationTool.Tests" />
+  </ItemGroup>
+
+</Project>

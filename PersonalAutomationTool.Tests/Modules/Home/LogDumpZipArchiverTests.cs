@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using PersonalAutomationTool.Modules.Home;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Home

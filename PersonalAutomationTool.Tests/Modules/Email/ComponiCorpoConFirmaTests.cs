@@ -1,4 +1,4 @@
-using PersonalAutomationTool.Modules.Email;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Email

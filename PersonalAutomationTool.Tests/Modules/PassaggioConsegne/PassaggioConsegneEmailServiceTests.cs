@@ -1,5 +1,5 @@
 using System;
-using PersonalAutomationTool.Modules.PassaggioConsegne;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.PassaggioConsegne;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne

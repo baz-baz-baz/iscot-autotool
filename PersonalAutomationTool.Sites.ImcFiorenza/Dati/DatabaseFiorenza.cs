@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Microsoft.Data.Sqlite;
+
+namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
+{
+    /// <summary>Un passo dello schema: porta il database dalla versione precedente a <see cref="Versione"/>.</summary>
+    /// <param name="Versione">Il valore di <c>PRAGMA user_version</c> dopo il passo: 1, 2, 3… senza buchi.</param>
+    /// <param name="Descrizione">Che cosa aggiunge, per chi legge il codice.</param>
+    /// <param name="Sql">Le istruzioni, eseguite nella stessa transazione che aggiorna la versione.</param>
+    internal sealed record PassoSchema(int Versione, string Descrizione, string Sql);
+
+    /// <summary>A che versione è lo schema e quante righe ha ogni tabella.</summary>
+    public sealed record StatoDatabaseFiorenza(int Versione, long Flotte, long Treni, long IndirizziEmail)
+    {
+        /// <summary>Nessuna riga in nessuna tabella: il database com'è nato.</summary>
+        public bool Vuoto => Flotte == 0 && Treni == 0 && IndirizziEmail == 0;
+    }
+
+    /// <summary>
+    /// Il database di IMC Fiorenza (AUDIT_SITI.md §7.8): <c>sites\imc_fiorenza\database\imc_fiorenza.db</c>, soltanto suo.
+    /// Nasce vuoto alla prima attivazione: nessun seed, nulla copiato da IMC AV Milano. Lo schema è minimo e nuovo (decisione
+    /// Q1 del §9): <c>flotte</c>, <c>treni</c> e la rubrica <c>indirizzi_email</c>.
+    ///
+    /// <para>
+    /// <b>Versioni.</b> La versione dello schema sta in <c>PRAGMA user_version</c>; <see cref="Schema"/> elenca i passi
+    /// numerati. <see cref="Prepara"/> applica quelli che mancano, ciascuno nella stessa transazione che aggiorna la versione:
+    /// se un passo fallisce, il file resta com'era. Per aggiungere una colonna quando serve si aggiunge un passo in fondo,
+    /// mai si modifica uno già distribuito.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Connessioni.</b> Una per operazione, senza pool: chiusa l'ultima, nessun handle resta aperto sul file, e lasciando
+    /// Fiorenza non c'è nulla da rilasciare. Ognuna ha <c>PRAGMA foreign_keys = ON</c>: un treno non può puntare a una flotta
+    /// che non esiste. Thread-safe: <see cref="Prepara"/> è serializzato, il resto lo serializza SQLite.
+    /// </para>
+    /// </summary>
+    public sealed class DatabaseFiorenza
+    {
+        /// <summary>La sottocartella del sito con il database.</summary>
+        public const string NomeCartella = "database";
+
+        /// <summary>Il nome del file.</summary>
+        public const string NomeFile = "imc_fiorenza.db";
+
+        /// <summary>I passi dello schema, in ordine. Il primo è lo schema iniziale del §7.8.</summary>
+        internal static IReadOnlyList<PassoSchema> Schema { get; } =
+        [
+            new PassoSchema(1, "Schema iniziale: flotte, treni e rubrica di IMC Fiorenza",
+                """
+                CREATE TABLE flotte (
+                    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nome        TEXT NOT NULL UNIQUE,
+                    descrizione TEXT
+                );
+                CREATE TABLE treni (
+                    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                    flotta_id INTEGER NOT NULL REFERENCES flotte(id),
+                    numero    TEXT NOT NULL,
+                    note      TEXT,
+                    UNIQUE (flotta_id, numero)
+                );
+                CREATE TABLE indirizzi_email (
+                    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nome      TEXT,
+                    email     TEXT,
+                    categoria TEXT
+                );
+                """),
+        ];
+
+        /// <summary>La versione a cui <see cref="Prepara"/> porta lo schema.</summary>
+        public static int VersioneCorrente => Schema[^1].Versione;
+
+        private readonly object _preparazione = new();
+
+        /// <param name="cartellaSito">La cartella di IMC Fiorenza, percorso assoluto (<c>ISiteHost.CartellaSito</c>).</param>
+        public DatabaseFiorenza(string cartellaSito)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(cartellaSito);
+            if (!Path.IsPathFullyQualified(cartellaSito))
+                throw new ArgumentException($"La cartella del sito deve essere un percorso assoluto: '{cartellaSito}'.", nameof(cartellaSito));
+
+            Cartella = Path.Combine(cartellaSito, NomeCartella);
+            Percorso = Path.Combine(Cartella, NomeFile);
+        }
+
+        /// <summary>La cartella del database.</summary>
+        public string Cartella { get; }
+
+        /// <summary>Il file del database.</summary>
+        public string Percorso { get; }
+
+        /// <summary>
+        /// Crea cartella e file se mancano e porta lo schema a <see cref="VersioneCorrente"/>. Rifatto su un database già
+        /// pronto non cambia nulla.
+        /// </summary>
+        /// <returns>La versione che il file aveva prima (0 se è appena nato).</returns>
+        /// <exception cref="InvalidOperationException">
+        /// Il file è a una versione più recente di questa applicazione: non viene toccato.
+        /// </exception>
+        /// <exception cref="SqliteException">Il file non è un database SQLite, o non si può scrivere.</exception>
+        /// <exception cref="IOException">La cartella non si può creare.</exception>
+        /// <exception cref="UnauthorizedAccessException">La cartella non si può creare.</exception>
+        public int Prepara() => Prepara(Schema);
+
+        /// <summary><see cref="Prepara()"/> con i passi indicati: i test provano così un aggiornamento e un passo che fallisce.</summary>
+        internal int Prepara(IReadOnlyList<PassoSchema> schema)
+        {
+            ArgumentNullException.ThrowIfNull(schema);
+            VerificaSequenza(schema);
+            int ultima = schema.Count == 0 ? 0 : schema[^1].Versione;
+
+            lock (_preparazione)
+            {
+                Directory.CreateDirectory(Cartella);
+                using var connessione = Apri(SqliteOpenMode.ReadWriteCreate);
+
+                // BEGIN IMMEDIATE: la versione si rilegge con il blocco in scrittura già preso, così due preparazioni
+                // contemporanee (anche da due processi) non applicano due volte lo stesso passo.
+                using var transazione = connessione.BeginTransaction(deferred: false);
+                int versione = LeggiVersione(connessione, transazione);
+                if (versione > ultima)
+                {
+                    throw new InvalidOperationException(
+                        $"Il database di IMC Fiorenza è alla versione {versione}, più recente di questa applicazione (che arriva alla " +
+                        $"{ultima}): aggiorna Personal Automation Tool. Il file non è stato modificato.");
+                }
+
+                foreach (var passo in schema)
+                {
+                    if (passo.Versione <= versione) continue;
+                    Esegui(connessione, transazione, passo.Sql);
+                    // Un intero scelto qui, non un dato: PRAGMA non accetta parametri.
+                    Esegui(connessione, transazione, $"PRAGMA user_version = {passo.Versione};");
+                }
+
+                transazione.Commit();
+                return versione;
+            }
+        }
+
+        /// <summary>
+        /// Una connessione aperta, in lettura e scrittura, con le chiavi esterne attive. Il database deve essere già stato
+        /// preparato. Chi la riceve la chiude.
+        /// </summary>
+        public SqliteConnection ApriConnessione() => Apri(SqliteOpenMode.ReadWrite);
+
+        /// <summary>Versione dello schema e righe di ogni tabella, in sola lettura.</summary>
+        public StatoDatabaseFiorenza LeggiStato()
+        {
+            using var connessione = Apri(SqliteOpenMode.ReadOnly);
+            return new StatoDatabaseFiorenza(
+                LeggiVersione(connessione, null),
+                Conta(connessione, "flotte"),
+                Conta(connessione, "treni"),
+                Conta(connessione, "indirizzi_email"));
+        }
+
+        private SqliteConnection Apri(SqliteOpenMode modo)
+        {
+            var connessione = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = Percorso,
+                Mode = modo,
+                Pooling = false,
+                ForeignKeys = true,
+            }.ToString());
+
+            try
+            {
+                connessione.Open();
+                return connessione;
+            }
+            catch
+            {
+                connessione.Dispose();
+                throw;
+            }
+        }
+
+        private static int LeggiVersione(SqliteConnection connessione, SqliteTransaction? transazione)
+        {
+            using var comando = connessione.CreateCommand();
+            comando.Transaction = transazione;
+            comando.CommandText = "PRAGMA user_version;";
+            return Convert.ToInt32(comando.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static void Esegui(SqliteConnection connessione, SqliteTransaction transazione, string sql)
+        {
+            using var comando = connessione.CreateCommand();
+            comando.Transaction = transazione;
+            comando.CommandText = sql;
+            comando.ExecuteNonQuery();
+        }
+
+        /// <param name="tabella">Uno dei nomi fissi dello schema, mai un testo che arriva da fuori.</param>
+        private static long Conta(SqliteConnection connessione, string tabella)
+        {
+            using var comando = connessione.CreateCommand();
+            comando.CommandText = $"SELECT COUNT(*) FROM \"{tabella}\";";
+            return Convert.ToInt64(comando.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>I passi vanno da 1 in su, uno alla volta: una versione saltata o ripetuta è un errore di chi scrive il codice.</summary>
+        private static void VerificaSequenza(IReadOnlyList<PassoSchema> schema)
+        {
+            for (int i = 0; i < schema.Count; i++)
+            {
+                if (schema[i].Versione != i + 1)
+                    throw new ArgumentException($"Il passo {i + 1} dello schema ha versione {schema[i].Versione}: le versioni vanno da 1 in su, senza buchi.", nameof(schema));
+            }
+        }
+    }
+}

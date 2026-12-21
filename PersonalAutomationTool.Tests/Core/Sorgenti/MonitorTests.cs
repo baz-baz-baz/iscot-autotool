@@ -5,11 +5,13 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.Cantieri;
-using PersonalAutomationTool.Core.Eventi;
-using PersonalAutomationTool.Core.Sorgenti;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Sorgenti;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Shell.Siti;
+using PersonalAutomationTool.Sites.ImcAvMilano;
 
 namespace PersonalAutomationTool.Tests.Core.Sorgenti
 {
@@ -214,7 +216,7 @@ namespace PersonalAutomationTool.Tests.Core.Sorgenti
         {
             string percorso = Path.Combine(_cartella.FullName, "destinatari.json");
             File.WriteAllText(percorso, "[]");
-            MonitorConfigurazione.Avvia(_cartella.FullName, SiteId.Milano, _bus);
+            MonitorConfigurazione.Avvia(_cartella.FullName, SitoImcAvMilano.Id, _bus);
 
             File.WriteAllText(percorso, "[]");           // stesso contenuto: nulla
             await Task.Delay(OltreIlDebounce);
@@ -225,7 +227,7 @@ namespace PersonalAutomationTool.Tests.Core.Sorgenti
             await Task.Delay(OltreIlDebounce);
 
             var evento = Assert.IsType<ConfigurazioneModificata>(Assert.Single(_eventi));
-            Assert.Equal(SiteId.Milano, evento.SiteId);
+            Assert.Equal(SitoImcAvMilano.Id, evento.SiteId);
             Assert.Equal("destinatari.json", evento.NomeFile);
         }
 
@@ -234,7 +236,7 @@ namespace PersonalAutomationTool.Tests.Core.Sorgenti
         {
             string percorso = Path.Combine(_cartella.FullName, "shortcuts.json");
             File.WriteAllText(percorso, "[]");
-            MonitorConfigurazione.Avvia(_cartella.FullName, SiteId.Milano, _bus);
+            MonitorConfigurazione.Avvia(_cartella.FullName, SitoImcAvMilano.Id, _bus);
 
             File.Delete(percorso);
 
@@ -244,7 +246,7 @@ namespace PersonalAutomationTool.Tests.Core.Sorgenti
         [Fact]
         public async Task MonitorConfigurazione_FileNonJson_Ignorati()
         {
-            MonitorConfigurazione.Avvia(_cartella.FullName, SiteId.Milano, _bus);
+            MonitorConfigurazione.Avvia(_cartella.FullName, SitoImcAvMilano.Id, _bus);
 
             File.WriteAllText(Path.Combine(_cartella.FullName, "note.txt"), "x");
             File.WriteAllText(Path.Combine(_cartella.FullName, "~$destinatari.json"), "x");

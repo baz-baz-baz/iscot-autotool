@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using ClosedXML.Excel;
-using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Verifiche

@@ -1,6 +1,7 @@
 using System.Linq;
-using PersonalAutomationTool.Modules.Cartelle;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Cartelle;
 using Xunit;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 
 namespace PersonalAutomationTool.Tests.Modules.Cartelle
 {

@@ -1,0 +1,132 @@
+<Window x:Class="PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.HealthCheckPathsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PersonalAutomationTool.Shell.Controlli;assembly=PersonalAutomationTool.Shell"
+        Title="Verifica Percorsi Hitachi" Height="540" Width="980"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BrushSfondo}"
+        FontFamily="{StaticResource CarattereTesto}">
+    <!-- Tema del redesign (§6.1-septuagies-ter): tabella in una card (TemaGriglia), stato come badge nei toni
+         di stato del tema, pulsanti Tema*. Colonne e logica invariate. -->
+    <Grid Margin="22,20,22,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="Verifica percorsi Hitachi" Style="{StaticResource TemaTitoloPagina}" FontSize="20"/>
+            <TextBlock Text="Controllo in sola lettura: nessuna cartella o file viene creato o modificato."
+                       Style="{StaticResource TemaSottotitoloPagina}"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource TemaCard}" Padding="0">
+            <DataGrid x:Name="ItemsGrid" Style="{StaticResource TemaGriglia}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                      MinRowHeight="42" Margin="0,0,0,8">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Funzione / flotta" Binding="{Binding Funzione}" Width="1.3*">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter Property="TextWrapping" Value="Wrap"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="Percorso configurato" Binding="{Binding Percorso}" Width="1.8*">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                <Setter Property="ToolTip" Value="{Binding Percorso}"/>
+                                <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
+                                <Setter Property="FontSize" Value="12"/>
+                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <!-- Badge colorato: la colorazione vive interamente qui in XAML (trigger su
+                         StatoTesto), cosi' PathHealthCheckItem resta un dato puro senza alcuna
+                         dipendenza da WPF (vedi PathHealthCheckService.cs). VerticalAlignment="Center"
+                         sul Border: da quando le righe si adattano al contenuto (MinRowHeight, non piu'
+                         RowHeight fisso) una riga puo' crescere per via del testo lungo in "Dettaglio" -
+                         senza questo il badge si sarebbe stirato in verticale insieme alla riga. -->
+                    <DataGridTemplateColumn Header="Stato" Width="170">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="99" Padding="9,2,9,3" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <!-- Rosso di default: copre sia ERRORE (percorso non trovato,
+                                             file corrotto/vuoto) sia ACCESSO NEGATO — entrambi
+                                             bloccanti, a differenza di AVVISO. -->
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource BrushPericoloTenue}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource BrushPericoloBordo}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding StatoTesto}" Value="OK">
+                                                    <Setter Property="Background" Value="{DynamicResource BrushSuccessoTenue}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding StatoTesto}" Value="AVVISO">
+                                                    <Setter Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource BrushAttenzioneBordo}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding StatoTesto}" FontWeight="SemiBold" FontSize="11">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding StatoTesto}" Value="OK">
+                                                        <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatoTesto}" Value="AVVISO">
+                                                        <Setter Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Larghezza aumentata (da 2* a 2.8*, a scapito di "Percorso Configurato" che ha
+                         gia' il tooltip per il testo integrale) e "Percorso Configurato" ridotto a 1.8*:
+                         i messaggi diagnostici con nome file/dimensione/data sono piu' lunghi di quelli
+                         originali ("Cartella raggiungibile.") e vanno quasi sempre su due righe. -->
+                    <DataGridTextColumn Header="Dettaglio / diagnostica" Binding="{Binding Dettaglio}" Width="2.8*">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Click="BtnRicontrolla_Click" Style="{StaticResource TemaPulsante}" MinWidth="120" Margin="0,0,10,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,8,0"/>
+                    <TextBlock Text="Ricontrolla"/>
+                </StackPanel>
+            </Button>
+            <Button Content="Chiudi" Click="BtnChiudi_Click" Style="{StaticResource TemaPulsantePrimario}" MinWidth="100"/>
+        </StackPanel>
+
+        <!-- Copre l'intera finestra (comprese le due righe di pulsanti) mentre la scansione e' in
+             corso: evita che "Ricontrolla" venga premuto una seconda volta a meta' di una scansione
+             gia' avviata. Stesso pattern gia' in uso altrove nell'app (§4.2 di PROJECT_MEMORY.md). -->
+        <controls:ProgressOverlay x:Name="Overlay" Grid.RowSpan="3" Message="Verifica percorsi in corso..."/>
+    </Grid>
+</Window>

@@ -9,9 +9,9 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Modules.Database;
-using PersonalAutomationTool.Modules.DestinatariMail;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Database
@@ -309,7 +309,7 @@ namespace PersonalAutomationTool.Tests.Modules.Database
         [Fact]
         public void IlProgrammaCompilatoNonContieneIndirizziReali()
         {
-            byte[] assembly = File.ReadAllBytes(typeof(AppPaths).Assembly.Location);
+            byte[] assembly = File.ReadAllBytes(typeof(DatiCondivisiSharePoint).Assembly.Location);
             string testo = Encoding.Latin1.GetString(assembly) + "\n" + Encoding.Unicode.GetString(assembly) + "\n" + Encoding.Unicode.GetString(assembly, 1, assembly.Length - 1);
 
             var reali = Regex.Matches(testo, @"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")

@@ -6,9 +6,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Modules.Email;
-using PersonalAutomationTool.Modules.Email.Dialogs;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email.Dialogs;
 using PersonalAutomationTool.Tests.Core;
 using Xunit;
 

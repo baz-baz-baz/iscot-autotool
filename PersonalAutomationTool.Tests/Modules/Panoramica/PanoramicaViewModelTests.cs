@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
-using PersonalAutomationTool.Core.Attivita;
-using PersonalAutomationTool.Core.Eventi;
-using PersonalAutomationTool.Core.Profilo;
-using PersonalAutomationTool.Core.RealtimeImc;
-using PersonalAutomationTool.Modules.Panoramica;
-using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Attivita;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Panoramica;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using PersonalAutomationTool.Tests.Core.RealtimeImc;
 using Xunit;
 

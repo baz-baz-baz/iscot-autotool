@@ -4,9 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {
@@ -17,7 +18,7 @@ namespace PersonalAutomationTool.Tests.Core
     ///
     /// <para>
     /// <b>Cosa non si può verificare qui, e dove è stato verificato.</b> La consegna della notifica sul
-    /// dispatcher WPF: xUnit non ha un'<c>Application</c>, quindi <see cref="AppWatcher.Bus"/> è sostituito
+    /// dispatcher WPF: xUnit non ha un'<c>Application</c>, quindi <see cref="AppWatcher.BusSostitutivo"/> è sostituito
     /// da un bus che consegna direttamente. Il percorso completo (evento su disco → HOME ridisegnata) è
     /// stato verificato sul pacchetto pubblicato.
     /// </para>
@@ -39,7 +40,7 @@ namespace PersonalAutomationTool.Tests.Core
         private readonly string _radice;
         private readonly string _logDump;
         private readonly string _logErrori;
-        private readonly EventBus _busOriginale;
+        private readonly EventBus? _busOriginale;
         private readonly EventBus _bus = new(eseguiSuThreadUi: azione => azione());
         private readonly List<IDisposable> _sottoscrizioni = [];
 
@@ -50,8 +51,8 @@ namespace PersonalAutomationTool.Tests.Core
             _logErrori = Path.Combine(_radice, "crash.log");
             Directory.CreateDirectory(_logDump);
 
-            _busOriginale = AppWatcher.Bus;
-            AppWatcher.Bus = _bus;
+            _busOriginale = AppWatcher.BusSostitutivo;
+            AppWatcher.BusSostitutivo = _bus;
             CrashReporter.PercorsoLogSostitutivo = _logErrori;
         }
 
@@ -59,7 +60,7 @@ namespace PersonalAutomationTool.Tests.Core
         {
             AppWatcher.Stop();
             foreach (IDisposable sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
-            AppWatcher.Bus = _busOriginale;
+            AppWatcher.BusSostitutivo = _busOriginale;
             CrashReporter.PercorsoLogSostitutivo = null;
 
             try

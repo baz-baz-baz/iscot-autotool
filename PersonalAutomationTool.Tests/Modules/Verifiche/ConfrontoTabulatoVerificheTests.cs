@@ -1,9 +1,10 @@
 using System;
 using System.Linq;
-using PersonalAutomationTool.Core.RealtimeImc;
-using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using Xunit;
 using static PersonalAutomationTool.Tests.Core.RealtimeImc.PresenzaTrenoTests;
+using PersonalAutomationTool.Tests.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Tests.Modules.Verifiche
 {

@@ -3,8 +3,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {
@@ -24,15 +25,28 @@ namespace PersonalAutomationTool.Tests.Core
             int esecuzioni = 0;
             using var debouncer = new Debouncer(Ritardo, () => Interlocked.Increment(ref esecuzioni));
 
+            // Le pause vere fra un segnale e il successivo: con la suite intera la macchina può fermarsi per centinaia di
+            // millisecondi, e una pausa vicina al ritardo può legittimamente far partire un'esecuzione in mezzo alla raffica.
+            int pauseLunghe = 0;
+            var cronometro = Stopwatch.StartNew();
             for (int i = 0; i < 30; i++)
             {
+                if (i > 0 && cronometro.Elapsed >= Ritardo / 2) pauseLunghe++;
                 debouncer.Segnala();
+                cronometro.Restart();
                 await Task.Delay(10);
             }
 
-            await Task.Delay(Ritardo * 5);
+            // Prima la prima esecuzione, comunque tardi: con la suite intera il timer può partire ben oltre il ritardo. Poi
+            // ancora un po', per accorgersi di una seconda esecuzione che non dovrebbe esserci.
+            Assert.True(await AttendiFinoA(() => Volatile.Read(ref esecuzioni) >= 1, TimeSpan.FromSeconds(10)),
+                "nessuna esecuzione dopo la raffica");
+            await Task.Delay(Ritardo * 3);
 
-            Assert.Equal(1, esecuzioni);
+            if (pauseLunghe == 0)
+                Assert.Equal(1, esecuzioni);
+            else
+                Assert.InRange(esecuzioni, 1, pauseLunghe + 1);
         }
 
         [Fact]

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
-using PersonalAutomationTool.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Core
@@ -15,7 +16,7 @@ namespace PersonalAutomationTool.Tests.Core
     /// Tre livelli, come il resto della suite: <see cref="HitachiPathResolver.ComponiRadiciCandidate"/>
     /// è pura (Tier 1, input sintetici, nessun disco); <see cref="HitachiPathResolver.TrovaRadiceFraCandidate"/>
     /// e <see cref="HitachiPathResolver.CombinaSottoPercorso"/> toccano/riflettono il file system vero
-    /// (Tier 2, cartelle temporanee proprie come <c>AppPathsTests</c>); <see cref="HitachiPathResolver.ResolveRoot"/>
+    /// (Tier 2, cartelle temporanee proprie come <c>MigrazioneMilanoTests</c>); <see cref="HitachiPathResolver.ResolveRoot"/>
     /// stesso resta <b>non testato direttamente</b> per lo stesso motivo di
     /// <c>HomeViewModel.GetLogDumpReteBasePath</c> (mai stato testato prima di questo intervento): legge
     /// il Desktop e il profilo <i>reali</i> della macchina che esegue i test, che qui non sono
@@ -237,7 +238,7 @@ namespace PersonalAutomationTool.Tests.Core
 
     /// <summary>
     /// <see cref="HitachiPathResolver.LeggiOverrideManuale"/> tocca il file
-    /// <c>paths_config.json</c> nella cartella di Milano (<c>sites\imc_av_milano</c>) sotto <c>AppPaths.DataFolder</c> — stessa cartella di
+    /// <c>paths_config.json</c> nella cartella di Milano (<c>sites\imc_av_milano</c>) sotto la cartella dati della shell (<c>CartellaDati</c>) — stessa cartella di
     /// <c>hitachi_paths.json</c> — quindi nella stessa collection di <c>HitachiPathsManagerTests</c> per
     /// lo stesso motivo lì documentato: serializzare l'accesso allo stato condiviso della cartella dati
     /// fra classi di test eseguite in parallelo. Nei test quella cartella è la temporanea di
@@ -250,8 +251,7 @@ namespace PersonalAutomationTool.Tests.Core
 
         public HitachiPathResolverOverrideTests()
         {
-            AppPaths.Initialize();
-            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("paths_config.json");
+            _configPath = PercorsiMilano.DataFile("paths_config.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
         }

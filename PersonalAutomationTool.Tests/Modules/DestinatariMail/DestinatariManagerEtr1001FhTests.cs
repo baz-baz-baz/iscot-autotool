@@ -2,8 +2,9 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Modules.DestinatariMail;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
@@ -17,7 +18,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
     /// aggiornata.
     /// <para>
     /// Stesso schema di <see cref="PersonalAutomationTool.Tests.Modules.PassaggioConsegne.AzioneDestinatariTests"/>:
-    /// <c>destinatari.json</c> vive nella cartella di Milano (<c>sites\imc_av_milano</c>) sotto <c>AppPaths.DataFolder</c>, che nei test è la cartella temporanea di
+    /// <c>destinatari.json</c> vive nella cartella di Milano (<c>sites\imc_av_milano</c>) sotto la cartella dati della shell (<c>CartellaDati</c>), che nei test è la cartella temporanea di
     /// <see cref="CartelleDiProva"/> e mai quella dell'applicazione installata.
     /// </para>
     /// </summary>
@@ -34,8 +35,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
 
         public DestinatariManagerEtr1001FhTests()
         {
-            AppPaths.Initialize();
-            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("destinatari.json");
+            _configPath = PercorsiMilano.DataFile("destinatari.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
 

@@ -3,8 +3,9 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Modules.DestinatariMail;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
@@ -54,8 +55,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
         public DestinatariManagerRecipientUpdateTests()
         {
             // Cartella dati temporanea di CartelleDiProva, mai quella dell'applicazione installata.
-            AppPaths.Initialize();
-            _configPath = PersonalAutomationTool.Core.Cantieri.PercorsiCantiere.Milano.DataFile("destinatari.json");
+            _configPath = PercorsiMilano.DataFile("destinatari.json");
 
             if (File.Exists(_configPath)) File.Delete(_configPath);
 
@@ -307,7 +307,7 @@ namespace PersonalAutomationTool.Tests.Modules.DestinatariMail
             while (cartella is not null && !File.Exists(Path.Combine(cartella.FullName, "iscot-autotool.sln")))
                 cartella = cartella.Parent;
             Assert.NotNull(cartella);
-            return Path.Combine(cartella!.FullName, "PersonalAutomationTool", "modules", "destinatari_mail");
+            return Path.Combine(cartella!.FullName, "PersonalAutomationTool.Sites.ImcAvMilano", "modules", "destinatari_mail");
         }
     }
 }

@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Core.Eventi;
-using PersonalAutomationTool.Core.Profilo;
-using PersonalAutomationTool.Core.RealtimeImc;
-using PersonalAutomationTool.Modules.PassaggioConsegne;
-using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.PassaggioConsegne;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using Xunit;
 using T = PersonalAutomationTool.Tests.Core.RealtimeImc.PresenzaTrenoTests;
+using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Tests.Core.RealtimeImc;
 
 namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
 {
@@ -458,7 +460,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
         [Fact]
         public async Task VerificheCambiate_AvvisoAcceso_TabelleIntatte_ConfermaLoSpegne()
         {
-            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            var bus = new EventBus(azione => azione());
             int letture = 0;
             using var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
                 new NotificaFinta { RispostaConferma = true }, new StatoTurnoDialogServiceFinto(),
@@ -481,7 +483,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
         [Fact]
         public void VerificheCambiate_AggiornamentoRifiutato_AvvisoResta()
         {
-            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            var bus = new EventBus(azione => azione());
             using var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
                 new NotificaFinta { RispostaConferma = false }, new StatoTurnoDialogServiceFinto(),
                 _ => null, caricaVerificheAllAvvio: false, bus: bus);
@@ -495,7 +497,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
         [Fact]
         public void Dispose_RilasciaLaSottoscrizione()
         {
-            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            var bus = new EventBus(azione => azione());
             var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
                 new NotificaFinta(), new StatoTurnoDialogServiceFinto(), _ => null, caricaVerificheAllAvvio: false, bus: bus);
 
@@ -596,7 +598,7 @@ namespace PersonalAutomationTool.Tests.Modules.PassaggioConsegne
         [Fact]
         public void ProfiloCambiato_AggiornaSoloICampiNonModificatiAMano()
         {
-            var bus = new PersonalAutomationTool.Core.Eventi.EventBus(azione => azione());
+            var bus = new EventBus(azione => azione());
             using var vm = new PassaggioConsegneViewModel(new PdfExporterFinto(), new MailServiceFinto(),
                 new NotificaFinta(), new StatoTurnoDialogServiceFinto(), _ => null,
                 caricaVerificheAllAvvio: false, bus: bus, profilo: () => MarcoRossi);

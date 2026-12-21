@@ -3,19 +3,26 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Microsoft.Data.Sqlite;
-using PersonalAutomationTool.Modules.Database;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
 using Xunit;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 
 namespace PersonalAutomationTool.Tests.Modules.Database
 {
     /// <summary>
     /// Tier 2 (file <c>.db</c> reali su disco): copre il fix per cui un aggiornamento tramite
     /// Auto-Updater lasciava intatto il vecchio <c>train_software.db</c>/<c>emails.db</c> già presente
-    /// sul PC del tecnico, perché <see cref="PersonalAutomationTool.Core.AppPaths.EstraiSeedMancanti"/>
+    /// sul PC del tecnico, perché <see cref="DatabaseSeedSyncService.EstraiSeedMancanti"/>
     /// scrive un seed solo se il file non esiste ancora. <see cref="DatabaseSeedSyncService"/> aggiunge
     /// il passo mancante: un database locale con <c>PRAGMA user_version</c> più basso del seed viene
     /// allineato — solo sulle tabelle anagrafica master, mai su quelle di storico locale.
+    ///
+    /// <para>
+    /// Nella collezione del log degli errori: un seed che non si trova si registra come anomalia, e in parallelo finirebbe
+    /// nel log che un'altra classe ha dirottato per controllarlo.
+    /// </para>
     /// </summary>
+    [Collection("CrashReporterLog")]
     public sealed class DatabaseSeedSyncServiceTests : IDisposable
     {
         private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("SeedSync_");
@@ -260,17 +267,17 @@ namespace PersonalAutomationTool.Tests.Modules.Database
         }
 
         /// <summary>
-        /// Verifica l'intero percorso pubblico usato da <c>App.xaml.cs</c>: estrazione dal seed
+        /// Verifica il percorso usato all'attivazione di IMC AV Milano: estrazione dal seed
         /// incorporato nell'assembly reale (non un file temporaneo preparato a mano), confronto
         /// versione e sincronizzazione — usando le stesse risorse incorporate della produzione
-        /// (<see cref="PersonalAutomationTool.Core.AppPaths.SeedIncorporatiGestiti"/>).
+        /// (<see cref="DatabaseSeedSyncService.SeedIncorporati"/>).
         /// </summary>
         [Fact]
         public void SincronizzaDaRisorsaIncorporata_UsaIlSeedRealeDellAssembly()
         {
             // La rubrica non è più un seed incorporato (arriva da SharePoint, §6.1-sexagies-quinquies): il percorso
             // reale si verifica con train_software.db, l'unico seed dell'assembly.
-            Assembly assembly = typeof(PersonalAutomationTool.Core.AppPaths).Assembly;
+            Assembly assembly = typeof(DatabaseSeedSyncService).Assembly;
             string locale = PathFor("train_software.db");
             using (Stream seed = assembly.GetManifestResourceStream("Seed.train_software.db")!)
             using (FileStream file = File.Create(locale))
@@ -294,18 +301,81 @@ namespace PersonalAutomationTool.Tests.Modules.Database
         }
 
         [Fact]
-        public void SincronizzaAllAvvio_CopreTuttiIFileRegistratiInTabelleMasterPerFile()
+        public void PreparaDatabase_CopreTuttiIFileRegistratiInTabelleMasterPerFile()
         {
-            // AppPaths.SeedIncorporatiGestiti è la fonte d'origine dei file gestiti: se un domani si
-            // aggiunge un terzo .db seed senza registrare le sue tabelle master, questo test lo
-            // segnala invece di lasciarlo silenziosamente ignorato da SincronizzaAllAvvio.
-            foreach (var (relativo, _) in PersonalAutomationTool.Core.AppPaths.SeedIncorporatiGestiti)
+            // SeedIncorporati è la fonte dei file gestiti: se un domani si aggiunge un altro .db seed senza registrare le
+            // sue tabelle master, questo test lo segnala invece di lasciarlo ignorato da PreparaDatabase.
+            foreach (var (nomeFile, _) in DatabaseSeedSyncService.SeedIncorporati)
             {
-                string nomeFile = Path.GetFileName(relativo);
                 Assert.True(
-                    nomeFile is "train_software.db" or "emails.db",
+                    nomeFile is "train_software.db",
                     $"'{nomeFile}' è un seed incorporato non ancora coperto da DatabaseSeedSyncService.");
+                Assert.Equal(nomeFile, Path.GetFileName(nomeFile));
             }
+        }
+
+        [Fact]
+        public void ISeedIncorporatiSonoPresentiNellAssemblyDiMilano()
+        {
+            // Protegge l'allineamento fra LogicalName nel .csproj di Milano e SeedIncorporati.
+            string[] risorse = typeof(DatabaseSeedSyncService).Assembly.GetManifestResourceNames();
+
+            foreach (var (_, risorsa) in DatabaseSeedSyncService.SeedIncorporati)
+            {
+                Assert.Contains(risorsa, risorse);
+            }
+        }
+
+        [Fact]
+        public void LaRubricaNonEUnSeedIncorporato()
+        {
+            // La rubrica contiene indirizzi reali e arriva da SharePoint (§6.1-sexagies-quinquies): mai nell'eseguibile.
+            Assert.DoesNotContain(DatabaseSeedSyncService.SeedIncorporati, s => s.NomeFile.Equals("emails.db", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(typeof(DatabaseSeedSyncService).Assembly.GetManifestResourceNames(),
+                r => r.Contains("emails", StringComparison.OrdinalIgnoreCase) || r.Contains("destinatari", StringComparison.OrdinalIgnoreCase));
+        }
+
+        [Fact]
+        public void EstraiSeedMancanti_ScriveIlSeedDoveManca()
+        {
+            string arrivo = Path.Combine(_root.FullName, "database", "train_software.db");
+
+            int estratti = DatabaseSeedSyncService.EstraiSeedMancanti(
+                typeof(DatabaseSeedSyncService).Assembly, [(arrivo, "Seed.train_software.db")]);
+
+            Assert.Equal(1, estratti);
+            using (var stream = File.OpenRead(arrivo))
+            {
+                var intestazione = new byte[16];
+                Assert.Equal(16, stream.Read(intestazione, 0, 16));
+                Assert.Equal("SQLite format 3\0", System.Text.Encoding.ASCII.GetString(intestazione));
+            }
+            Assert.DoesNotContain(Directory.EnumerateFiles(_root.FullName, "*", SearchOption.AllDirectories), p => p.EndsWith(".seed-tmp", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void EstraiSeedMancanti_NonSovrascriveUnDatabaseEsistente()
+        {
+            // Anche un database rimasto alla vecchia radice dopo una migrazione non riuscita: PercorsiMilano.DatabaseFile
+            // restituisce il suo percorso, che esiste, e il seed non lo tocca.
+            string arrivo = PathFor("train_software.db");
+            File.WriteAllText(arrivo, "FLOTTE DEL TECNICO");
+
+            int estratti = DatabaseSeedSyncService.EstraiSeedMancanti(
+                typeof(DatabaseSeedSyncService).Assembly, [(arrivo, "Seed.train_software.db")]);
+
+            Assert.Equal(0, estratti);
+            Assert.Equal("FLOTTE DEL TECNICO", File.ReadAllText(arrivo));
+        }
+
+        [Fact]
+        public void EstraiSeedMancanti_UnaRisorsaInesistenteVieneSaltataSenzaLasciareFile()
+        {
+            int estratti = DatabaseSeedSyncService.EstraiSeedMancanti(
+                typeof(DatabaseSeedSyncService).Assembly, [(PathFor(@"database\fantasma.db"), "Seed.non_esiste.db")]);
+
+            Assert.Equal(0, estratti);
+            Assert.Empty(Directory.EnumerateFiles(_root.FullName, "*", SearchOption.AllDirectories));
         }
     }
 }

@@ -1,5 +1,9 @@
 # DESIGN_CANTIERI.md — Blocco 1: audit e design dei cantieri `IMC AV Milano` / `IMC Fiorenza`
 
+> ⚠️ **Superato da `AUDIT_SITI.md`** (18/12/2026): i due siti non condividono più nulla, nemmeno i database e il
+> profilo. Questo documento resta come storia della prima separazione (Blocchi 2–4 di allora, commit `d17283d`…`099a399`):
+> `CantiereManager`, `AppPrefsStore`, la barriera degli eventi e `main/ServiziCantieri.cs` non esistono più.
+>
 > Stato: **revisione 2, confermata**. **Blocchi 2, 3 e 4 realizzati** sul ramo `feature/cantieri` (§11, §12, §13):
 > fondamenta in `core/Cantieri/`, migrazione di Milano, file di Milano in `sites\imc_av_milano\`, servizi di Milano
 > accesi e spenti dal cantiere attivo, barriera degli eventi nel bus, ComboBox del cantiere sotto il nome

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using PersonalAutomationTool.Modules.Database;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Database

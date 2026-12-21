@@ -1,15 +1,17 @@
 using System;
 using System.Linq;
-using PersonalAutomationTool.Core.Cantieri;
-using PersonalAutomationTool.Core.Notifiche;
 using Xunit;
+using PersonalAutomationTool.Shell.Notifiche;
+using PersonalAutomationTool.Shell.Siti;
+using PersonalAutomationTool.Sites.ImcAvMilano;
+using PersonalAutomationTool.Sites.ImcFiorenza;
 
 namespace PersonalAutomationTool.Tests.Core
 {
     public sealed class CentroNotificheTests
     {
         private static Notifica Aggiungi(CentroNotifiche centro, string titolo, object? contesto = null) =>
-            centro.Aggiungi(titolo, "testo", IconeNotifica.Verifiche, TonoNotifica.Primario, contesto);
+            centro.Aggiungi(titolo, "testo", IconeNotifica.Aggiorna, TonoNotifica.Primario, contesto);
 
         [Fact]
         public void LaPiuRecente_StaInCima_ENonELetta()
@@ -101,19 +103,19 @@ namespace PersonalAutomationTool.Tests.Core
             Assert.False(centro.HaNonLette);
         }
 
-        /// <summary>DESIGN_CANTIERI.md §7.9: la notifica di un cantiere lo dice nel titolo e se lo ricorda per il clic.</summary>
+        /// <summary>AUDIT_SITI.md §2: la notifica di un sito lo dice nel titolo e se lo ricorda per il clic.</summary>
         [Fact]
-        public void NotificaDiCantiere_TitoloConPrefissoECantiere()
+        public void NotificaDiUnSito_TitoloConPrefissoESito()
         {
             var centro = new CentroNotifiche();
 
-            var milano = centro.Aggiungi("Verifiche aggiornate", "ETR700: 1 nuova", IconeNotifica.Verifiche, TonoNotifica.Primario, cantiere: SiteId.Milano);
-            var fiorenza = centro.Aggiungi("Prova", "testo", IconeNotifica.Avviso, TonoNotifica.Neutro, cantiere: SiteId.Fiorenza);
+            var milano = centro.Aggiungi("Verifiche aggiornate", "ETR700: 1 nuova", IconeNotifica.Aggiorna, TonoNotifica.Primario, sito: SitoImcAvMilano.Descrittore);
+            var fiorenza = centro.Aggiungi("Prova", "testo", IconeNotifica.Avviso, TonoNotifica.Neutro, sito: SitoImcFiorenza.Descrittore);
 
             Assert.Equal("[IMC AV Milano] Verifiche aggiornate", milano.Titolo);
-            Assert.Equal(SiteId.Milano, milano.Cantiere);
+            Assert.Equal(SitoImcAvMilano.Id, milano.Sito);
             Assert.Equal("[IMC Fiorenza] Prova", fiorenza.Titolo);
-            Assert.Equal(SiteId.Fiorenza, fiorenza.Cantiere);
+            Assert.Equal(SitoImcFiorenza.Id, fiorenza.Sito);
         }
 
         [Fact]
@@ -122,18 +124,18 @@ namespace PersonalAutomationTool.Tests.Core
             var notifica = Aggiungi(new CentroNotifiche(), "Personal Automation Tool è ancora attivo");
 
             Assert.Equal("Personal Automation Tool è ancora attivo", notifica.Titolo);
-            Assert.Null(notifica.Cantiere);
+            Assert.Null(notifica.Sito);
         }
 
         [Fact]
-        public void CantiereFuoriCatalogo_NessunPrefissoInventato()
+        public void QualunqueSito_PrefissoDalSuoNome()
         {
-            Assert.True(SiteId.TryParse("imc_altro", out var sconosciuto));
+            var sito = new SiteDescriptor(SiteId.Da("imc_altro"), "IMC Altro", "Ruolo", [], []);
 
-            var notifica = new CentroNotifiche().Aggiungi("Titolo", "testo", IconeNotifica.Avviso, TonoNotifica.Neutro, cantiere: sconosciuto);
+            var notifica = new CentroNotifiche().Aggiungi("Titolo", "testo", IconeNotifica.Avviso, TonoNotifica.Neutro, sito: sito);
 
-            Assert.Equal("Titolo", notifica.Titolo);
-            Assert.Equal(sconosciuto, notifica.Cantiere);
+            Assert.Equal("[IMC Altro] Titolo", notifica.Titolo);
+            Assert.Equal(sito.Id, notifica.Sito);
         }
     }
 }

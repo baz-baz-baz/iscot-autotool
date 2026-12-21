@@ -2,10 +2,11 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.Eventi;
-using PersonalAutomationTool.Modules.Home;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
 using Xunit;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core
 {
@@ -35,7 +36,7 @@ namespace PersonalAutomationTool.Tests.Core
         private readonly string _desktop;
         private readonly string _nuovaBase;
         private readonly LogDumpPathManager _gestore;
-        private readonly EventBus _busOriginale;
+        private readonly EventBus? _busOriginale;
 
         public SpostamentoLogDumpIntegrazioneTests()
         {
@@ -43,15 +44,15 @@ namespace PersonalAutomationTool.Tests.Core
             _nuovaBase = Directory.CreateDirectory(Path.Combine(_radice.FullName, "Dati")).FullName;
             _gestore = new LogDumpPathManager(Path.Combine(_radice.FullName, "appdata", LogDumpPathManager.NomeFileConfigurazione), () => _desktop, TimeSpan.Zero);
 
-            _busOriginale = AppWatcher.Bus;
-            AppWatcher.Bus = EventBus.Predefinito;
+            _busOriginale = AppWatcher.BusSostitutivo;
+            AppWatcher.BusSostitutivo = null;
             LogDumpPathManager.ImpostaCorrentePerTest(_gestore);
         }
 
         public void Dispose()
         {
             AppWatcher.Stop();
-            AppWatcher.Bus = _busOriginale;
+            AppWatcher.BusSostitutivo = _busOriginale;
             LogDumpPathManager.ImpostaCorrentePerTest(null);
             try { _radice.Delete(recursive: true); } catch { /* pulizia best-effort */ }
         }

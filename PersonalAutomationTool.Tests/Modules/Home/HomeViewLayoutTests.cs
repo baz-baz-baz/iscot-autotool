@@ -2,7 +2,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using PersonalAutomationTool.Modules.Home;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Home

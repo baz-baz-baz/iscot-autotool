@@ -8,10 +8,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Core;
-using PersonalAutomationTool.Core.Eventi;
-using PersonalAutomationTool.Core.RealtimeImc;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
 using Xunit;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Tests.Core.RealtimeImc
 {

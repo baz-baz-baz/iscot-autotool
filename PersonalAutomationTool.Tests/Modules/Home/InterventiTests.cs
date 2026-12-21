@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using PersonalAutomationTool.Modules.Email;
-using PersonalAutomationTool.Modules.Excel;
-using PersonalAutomationTool.Modules.Home;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Excel;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Home

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using ClosedXML.Excel;
-using PersonalAutomationTool.Modules.Verifiche;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Modules.Verifiche
