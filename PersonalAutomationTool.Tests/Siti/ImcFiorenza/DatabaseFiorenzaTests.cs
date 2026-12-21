@@ -12,9 +12,9 @@ using Xunit;
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 {
     /// <summary>
-    /// Il database di IMC Fiorenza (AUDIT_SITI.md §7.8): nasce vuoto con lo schema minimo, la versione sta in
-    /// <c>user_version</c>, i passi dello schema si applicano in transazione, le chiavi esterne sono attive e nessun handle
-    /// resta aperto sul file. Cartella temporanea, nessun dato di IMC AV Milano.
+    /// Il database di IMC Fiorenza (AUDIT_SITI.md §7.8): la versione sta in <c>user_version</c>, i passi dello schema si
+    /// applicano in transazione, i database delle versioni precedenti si aggiornano senza perdere le correzioni dell'utente
+    /// e nessun handle resta aperto sul file. Cartella temporanea, nessun dato di IMC AV Milano.
     /// </summary>
     public sealed class DatabaseFiorenzaTests : IDisposable
     {
@@ -32,7 +32,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         // ------------------------------------------------------------------ schema
 
         [Fact]
-        public void Prepara_FileNuovo_SchemaVuotoAllaVersioneCorrente()
+        public void Prepara_FileNuovo_ITreniCiSonoGiaELaRubricaEVuota()
         {
             var database = Nuovo();
 
@@ -40,17 +40,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
             Assert.Equal(Path.Combine(_cartellaSito.FullName, "database", "imc_fiorenza.db"), database.Percorso);
             Assert.True(File.Exists(database.Percorso));
-            Assert.Equal(2, DatabaseFiorenza.VersioneCorrente);
-
-            var stato = database.LeggiStato();
-            Assert.Equal(new StatoDatabaseFiorenza(2, 0, 0, 0), stato);
-            Assert.True(stato.Vuoto);
+            Assert.Equal(new StatoDatabaseFiorenza(3, 3, 130, 0), database.LeggiStato());
+            Assert.Equal(3, DatabaseFiorenza.VersioneCorrente);
 
             using var connessione = database.ApriConnessione();
-            Assert.Equal(["flotte", "importazioni", "indirizzi_email", "righe_escluse", "software_treno", "treni"], Tabelle(connessione));
-            // Lo schema nuovo, non quello di Milano (tipo, treno, loco, software).
-            Assert.Equal(["id", "nome", "descrizione"], Colonne(connessione, "flotte"));
-            Assert.Equal(["id", "flotta_id", "numero", "note"], Colonne(connessione, "treni"));
+            Assert.Equal(["flotte", "indirizzi_email"], Tabelle(connessione));
+            Assert.Equal(["id", "tipo", "treno", "software_elo", "software_stb_regional", "note"], Colonne(connessione, "flotte"));
             Assert.Equal(["id", "nome", "email", "categoria"], Colonne(connessione, "indirizzi_email"));
         }
 
@@ -69,45 +64,31 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             database.Prepara();
             using (var connessione = database.ApriConnessione())
             {
-                long flotta = Inserisci(connessione, "INSERT INTO flotte (nome) VALUES ('Flotta A') RETURNING id;");
-                Inserisci(connessione, $"INSERT INTO treni (flotta_id, numero) VALUES ({flotta}, 'F12') RETURNING id;");
+                Inserisci(connessione, "INSERT INTO flotte (tipo, treno) VALUES ('ETR700', 1) RETURNING id;");
                 Inserisci(connessione, "INSERT INTO indirizzi_email (nome, email) VALUES ('Mario Rossi', 'mario.rossi@example.com') RETURNING id;");
             }
 
             Assert.Equal(DatabaseFiorenza.VersioneCorrente, Nuovo().Prepara());
 
-            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 1, 1, 1), database.LeggiStato());
+            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 4, 131, 1), database.LeggiStato());
         }
 
         // ------------------------------------------------------------------ vincoli
 
         [Fact]
-        public void ChiaviEsterne_AttiveAOgniConnessione_UnTrenoSenzaFlottaVieneRifiutato()
+        public void Treno_TipoENumeroObbligatoriEUnici()
         {
             var database = Nuovo();
             database.Prepara();
             using var connessione = database.ApriConnessione();
 
             Assert.Equal(1L, Scalare(connessione, "PRAGMA foreign_keys;"));
-            var errore = Assert.Throws<SqliteException>(() =>
-                Inserisci(connessione, "INSERT INTO treni (flotta_id, numero) VALUES (99, 'F12') RETURNING id;"));
-            Assert.Equal(19, errore.SqliteErrorCode); // SQLITE_CONSTRAINT
-            Assert.Equal(0L, Scalare(connessione, "SELECT COUNT(*) FROM treni;"));
-        }
-
-        [Fact]
-        public void Treni_StessoNumero_RifiutatoNellaStessaFlotta_AmmessoInUnAltra()
-        {
-            var database = Nuovo();
-            database.Prepara();
-            using var connessione = database.ApriConnessione();
-            long a = Inserisci(connessione, "INSERT INTO flotte (nome) VALUES ('Flotta A') RETURNING id;");
-            long b = Inserisci(connessione, "INSERT INTO flotte (nome) VALUES ('Flotta B') RETURNING id;");
-
-            Inserisci(connessione, $"INSERT INTO treni (flotta_id, numero) VALUES ({a}, 'F12') RETURNING id;");
-            Inserisci(connessione, $"INSERT INTO treni (flotta_id, numero) VALUES ({b}, 'F12') RETURNING id;");
-            Assert.Throws<SqliteException>(() => Inserisci(connessione, $"INSERT INTO treni (flotta_id, numero) VALUES ({a}, 'F12') RETURNING id;"));
-            Assert.Throws<SqliteException>(() => Inserisci(connessione, "INSERT INTO flotte (nome) VALUES ('Flotta A') RETURNING id;"));
+            Inserisci(connessione, "INSERT INTO flotte (tipo, treno) VALUES ('ETR700', 15) RETURNING id;");
+            foreach (string valori in new[] { "('ETR700', 15)", "(NULL, 16)", "('ETR700', NULL)" })
+            {
+                var errore = Assert.Throws<SqliteException>(() => Inserisci(connessione, $"INSERT INTO flotte (tipo, treno) VALUES {valori} RETURNING id;"));
+                Assert.Equal(19, errore.SqliteErrorCode); // SQLITE_CONSTRAINT
+            }
         }
 
         // ------------------------------------------------------------------ versioni
@@ -129,24 +110,50 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             Assert.Equal("Flotta A", Scalare(dopo, "SELECT nome FROM flotte;"));
         }
 
-        /// <summary>Il database già sulle macchine (versione 1) passa allo schema con il software senza perdere nulla.</summary>
+        /// <summary>Il database vuoto della versione 1, già sulle macchine: arrivano i treni, la rubrica resta.</summary>
         [Fact]
-        public void Aggiornamento_DalloSchemaInizialeAQuelloCorrente_ConservaIDati()
+        public void Aggiornamento_DallaVersione1_ArrivanoITreni()
         {
             var database = Nuovo();
             database.Prepara(SoloIlPrimo);
             using (var connessione = database.ApriConnessione())
-            {
-                long flotta = Inserisci(connessione, "INSERT INTO flotte (nome) VALUES ('ETR421') RETURNING id;");
-                Inserisci(connessione, $"INSERT INTO treni (flotta_id, numero, note) VALUES ({flotta}, '15', 'nota') RETURNING id;");
-            }
+                Inserisci(connessione, "INSERT INTO indirizzi_email (nome, email) VALUES ('Mario Rossi', 'mario.rossi@example.com') RETURNING id;");
 
             Assert.Equal(1, database.Prepara());
 
-            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 1, 1, 0), database.LeggiStato());
+            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 3, 130, 1), database.LeggiStato());
+        }
+
+        /// <summary>
+        /// Il database della versione 2, riempito con l'import del report: una versione confermata a mano vince sui dati
+        /// iniziali, una scelta dall'import no, e un treno che lì manca resta.
+        /// </summary>
+        [Fact]
+        public void Aggiornamento_DallaVersione2_ConservaLeVerificheAMano()
+        {
+            var database = Nuovo();
+            database.Prepara([.. DatabaseFiorenza.Schema.Take(2)]);
+            using (var connessione = database.ApriConnessione())
+            {
+                Scalare(connessione, """
+                    INSERT INTO importazioni (id, eseguita_il, nome_file, impronta, righe_lette, treni) VALUES (1, '2026-12-21T16:00:00', 'r.xlsx', 'x', 9, 3);
+                    INSERT INTO flotte (id, nome) VALUES (1, 'ETR421'), (2, 'ETR521');
+                    INSERT INTO treni (id, flotta_id, numero) VALUES (1, 1, '42'), (2, 1, '43'), (3, 2, '99');
+                    INSERT INTO software_treno (treno_id, famiglia, versione_report, valore_originale, riga_report, descrizione, versione_verificata, verificata_il, importazione_id)
+                    VALUES (1, 'ELO', '02.02', 'x', 2, 'd', '00.00.0009', '2026-12-21T16:30:00', 1),
+                           (2, 'ELO', '00.00.0008', 'x', 3, 'd', NULL, NULL, 1),
+                           (3, 'STB REGIONAL', '08.00.0013', 'x', 4, 'd', NULL, NULL, 1);
+                    """);
+            }
+
+            Assert.Equal(2, database.Prepara());
+
+            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 3, 131, 0), database.LeggiStato());
             using var dopo = database.ApriConnessione();
-            Assert.Equal("nota", Scalare(dopo, "SELECT note FROM treni WHERE numero = '15';"));
-            Assert.Equal(0L, Scalare(dopo, "SELECT COUNT(*) FROM software_treno;"));
+            Assert.Equal(["flotte", "indirizzi_email"], Tabelle(dopo));
+            Assert.Equal("00.00.0009 Verificato a mano il 21/12/2026.", Scalare(dopo, "SELECT software_elo || ' ' || note FROM flotte WHERE tipo = 'ETR421' AND treno = 42;"));
+            Assert.Equal("00.00.0009", Scalare(dopo, "SELECT software_elo FROM flotte WHERE tipo = 'ETR421' AND treno = 43;"));
+            Assert.Equal("08.00.0013", Scalare(dopo, "SELECT software_stb_regional FROM flotte WHERE tipo = 'ETR521' AND treno = 99;"));
         }
 
         [Fact]
@@ -223,7 +230,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             database.Prepara();
             database.LeggiStato();
             using (var connessione = database.ApriConnessione())
-                Inserisci(connessione, "INSERT INTO flotte (nome) VALUES ('Flotta A') RETURNING id;");
+                Inserisci(connessione, "INSERT INTO flotte (tipo, treno) VALUES ('ETR700', 1) RETURNING id;");
 
             Assert.Equal([DatabaseFiorenza.NomeFile], Directory.GetFiles(database.Cartella).Select(Path.GetFileName));
             File.Delete(database.Percorso);
@@ -246,7 +253,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
             Assert.Equal(1, versioniPrima.Count(v => v == 0));
             Assert.Equal(versioniPrima.Length - 1, versioniPrima.Count(v => v == DatabaseFiorenza.VersioneCorrente));
-            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 0, 0, 0), Nuovo().LeggiStato());
+            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 3, 130, 0), Nuovo().LeggiStato());
         }
 
         [Fact]

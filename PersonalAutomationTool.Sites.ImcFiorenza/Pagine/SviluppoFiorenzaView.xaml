@@ -83,7 +83,7 @@
             <TabControl Grid.Row="1" x:Name="Schede" Style="{StaticResource TemaSchede}" Margin="14,10,14,0">
                 <TabItem Header="Database">
                     <Grid Margin="-14,0">
-                        <!-- Il contesto è DatabaseFiorenzaViewModel, dato dal modulo con ImpostaDatabase. -->
+                        <!-- La collega al database il modulo, con Collega. -->
                         <fiorenza:DatabaseFiorenzaView x:Name="Database"/>
                         <Border x:Name="PannelloDatabaseAssente" Style="{StaticResource TemaCard}" Margin="28,24,28,0" VerticalAlignment="Top" Visibility="Collapsed">
                             <TextBlock x:Name="TxtDatabaseAssente" TextWrapping="Wrap" Foreground="{DynamicResource BrushPericolo}"/>

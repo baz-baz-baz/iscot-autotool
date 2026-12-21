@@ -1,187 +1,63 @@
 <UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.DatabaseFiorenzaView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
-             xmlns:controlli="clr-namespace:PersonalAutomationTool.Shell.Controlli;assembly=PersonalAutomationTool.Shell"
-             Background="{DynamicResource BrushSfondo}">
-    <!-- Sviluppo › Database di IMC Fiorenza: import del report interventi, treni con il loro software, verifica dei dubbi. Il
-         contesto è DatabaseFiorenzaViewModel. -->
-    <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
-        <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
-        <Style x:Key="TestoCella" TargetType="TextBlock">
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-        </Style>
-        <Style x:Key="TestoVersione" TargetType="TextBlock" BasedOn="{StaticResource TestoCella}">
-            <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
-        </Style>
-    </UserControl.Resources>
+             Background="{DynamicResource BrushSfondo}"
+             FontFamily="{StaticResource CarattereTesto}">
+    <!-- Sviluppo › Database di IMC Fiorenza: le tabelle di imc_fiorenza.db in una griglia modificabile, con gli stessi comandi
+         della pagina di IMC AV Milano. È una copia di Fiorenza, non la stessa pagina: i due cantieri non condividono codice. -->
+    <Grid Margin="28,16,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-    <Grid>
-        <Grid Margin="28,16,28,20">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*" MinHeight="120"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+        <Border Grid.Row="0" Style="{StaticResource TemaCard}" Padding="16,12" Margin="0,0,0,14">
+            <StackPanel>
+                <WrapPanel Orientation="Horizontal">
+                    <TextBlock Text="Tabella" Style="{StaticResource TemaEtichettaCampo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="CmbTabelle" Style="{StaticResource TemaCombo}" Width="180" Margin="0,0,16,0"
+                              SelectionChanged="CmbTabelle_SelectionChanged"/>
 
-            <!-- ===================== Import ===================== -->
-            <Border Grid.Row="0" Style="{StaticResource TemaCard}" Padding="16,12" Margin="0,0,0,12">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" x:Name="BtnImporta" Style="{StaticResource TemaPulsantePrimario}" Command="{Binding ImportaCommand}"
-                            VerticalAlignment="Center" Margin="16,0,0,0"
-                            ToolTip="Legge un file «Report Interventi» e aggiorna il software dei treni. Il file non viene modificato; le versioni verificate a mano restano.">
+                    <Button x:Name="BtnRicarica" Click="BtnRicarica_Click" Style="{StaticResource TemaPulsante}"
+                            ToolTip="Rilegge la tabella dal file e scarta le modifiche non salvate">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B5;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
-                            <TextBlock Text="Importa report Excel…"/>
+                            <TextBlock Text="&#xE72C;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,8,0"/>
+                            <TextBlock Text="Ricarica Dati"/>
                         </StackPanel>
                     </Button>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Treni e software" Style="{StaticResource TemaTitoloCard}"/>
-                        <TextBlock x:Name="TxtUltimoImport" Text="{Binding UltimoImport}" Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"/>
-                        <TextBlock x:Name="TxtMessaggio" Text="{Binding Messaggio}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding MessaggioDiErrore}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Messaggio}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
 
-            <!-- ===================== Filtri ===================== -->
-            <DockPanel Grid.Row="1" Margin="0,0,0,10" MinHeight="36" LastChildFill="False">
-                <StackPanel Orientation="Horizontal" Visibility="{Binding MostraEscluse, Converter={StaticResource NascostoSeVero}}">
-                    <TextBlock Text="Cerca" Style="{StaticResource TemaEtichettaCampo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBox x:Name="TxtCerca" Style="{StaticResource TemaCampo}" Width="170" Text="{Binding TestoCercato, UpdateSourceTrigger=PropertyChanged}"
-                             ToolTip="Per treno, flotta, versione o descrizione"/>
-                    <ComboBox x:Name="CmbFlotta" Style="{StaticResource TemaCombo}" Width="160" Margin="10,0,0,0"
-                              ItemsSource="{Binding Flotte}" SelectedItem="{Binding FlottaScelta}"/>
-                    <CheckBox x:Name="ChkDaVerificare" Style="{StaticResource TemaCasella}" IsChecked="{Binding SoloDaVerificare}"
-                              Content="Solo da verificare" Margin="14,0,0,0"/>
-                </StackPanel>
-                <CheckBox DockPanel.Dock="Right" x:Name="ChkEscluse" Style="{StaticResource TemaCasella}" IsChecked="{Binding MostraEscluse}"
-                          Content="Righe non usate" Margin="16,0,0,0"
-                          ToolTip="Le righe del report che l'ultimo import ha lasciato fuori, con il motivo: treni inesistenti, codici inesistenti, software di un'altra flotta"/>
-                <TextBlock DockPanel.Dock="Right" x:Name="TxtConteggio" Text="{Binding Conteggio}" Style="{StaticResource TemaTestoTenue}"
-                           VerticalAlignment="Center"/>
-            </DockPanel>
+                    <Border Width="1" Height="24" Background="{DynamicResource BrushBordo}" Margin="14,0" VerticalAlignment="Center"/>
 
-            <!-- ===================== Treni, oppure righe non usate ===================== -->
-            <Border Grid.Row="2" Style="{StaticResource TemaCard}" Padding="0,0,0,8">
-                <Grid>
-                    <DataGrid x:Name="GrigliaTreni" Style="{StaticResource TemaGriglia}" ItemsSource="{Binding Righe}" SelectedItem="{Binding Selezionato}"
-                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
-                              Visibility="{Binding MostraEscluse, Converter={StaticResource NascostoSeVero}}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Flotta" Binding="{Binding Flotta}" Width="105" ElementStyle="{StaticResource TestoCella}"/>
-                            <DataGridTextColumn Header="Treno" Binding="{Binding Treno}" Width="72" ElementStyle="{StaticResource TestoCella}"/>
-                            <DataGridTextColumn Header="ELO" Binding="{Binding Elo}" Width="112" ElementStyle="{StaticResource TestoVersione}"/>
-                            <DataGridTextColumn Header="STB REGIONAL" Binding="{Binding StbRegional}" Width="130" ElementStyle="{StaticResource TestoVersione}"/>
-                            <DataGridTemplateColumn Header="Stato" Width="130" SortMemberPath="Stato">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <Border HorizontalAlignment="Left">
-                                            <Border.Style>
-                                                <Style TargetType="Border" BasedOn="{StaticResource TemaBadge}">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DaVerificare}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource BrushAttenzioneBordo}"/>
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Verificato}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource BrushSuccessoTenue}"/>
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="{Binding Stato}">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource TemaTestoBadge}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding DaVerificare}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding Verificato}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Border>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Riga" Binding="{Binding RigaReport}" Width="68" ElementStyle="{StaticResource TestoCella}"/>
-                            <DataGridTextColumn Header="Data" Binding="{Binding DataReport, StringFormat=dd/MM/yyyy}" Width="114" ElementStyle="{StaticResource TestoCella}"/>
-                            <DataGridTextColumn Header="Note" Binding="{Binding Note}" Width="*" MinWidth="160" ElementStyle="{StaticResource TestoCella}"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Button x:Name="BtnNuovaRiga" Click="BtnNuovaRiga_Click" Style="{StaticResource TemaPulsante}" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,8,0"/>
+                            <TextBlock Text="Nuova Riga"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnEliminaRiga" Click="BtnEliminaRiga_Click" Style="{StaticResource TemaPulsantePericolo}" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,8,0"/>
+                            <TextBlock Text="Elimina Riga"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BtnSalva" Click="BtnSalva_Click" Style="{StaticResource TemaPulsantePrimario}" Margin="6,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74E;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,8,0"/>
+                            <TextBlock Text="Salva Modifiche"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
 
-                    <DataGrid x:Name="GrigliaEscluse" Style="{StaticResource TemaGriglia}" ItemsSource="{Binding RigheEscluse}"
-                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
-                              Visibility="{Binding MostraEscluse, Converter={StaticResource VisibileSeVero}}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Riga" Binding="{Binding Riga}" Width="72" ElementStyle="{StaticResource TestoCella}"/>
-                            <DataGridTextColumn Header="Flotta" Binding="{Binding Flotta}" Width="110" ElementStyle="{StaticResource TestoCella}"/>
-                            <DataGridTextColumn Header="Treno" Binding="{Binding Treno}" Width="140" ElementStyle="{StaticResource TestoCella}"/>
-                            <DataGridTextColumn Header="Software scritto" Binding="{Binding Valore}" Width="240" ElementStyle="{StaticResource TestoVersione}"/>
-                            <DataGridTextColumn Header="Motivo" Binding="{Binding Motivo}" Width="*" MinWidth="200" ElementStyle="{StaticResource TestoCella}"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
-            </Border>
+                <TextBlock x:Name="TxtPercorsoFile" FontFamily="{StaticResource CarattereMono}" FontSize="11.5"
+                           Foreground="{DynamicResource BrushTesto3}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                <TextBlock x:Name="TxtEsito" FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
 
-            <!-- ===================== Treno selezionato ===================== -->
-            <Border x:Name="PannelloTreno" Grid.Row="3" Padding="16,12" Margin="0,12,0,0">
-                <Border.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource TemaCard}">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Selezionato}" Value="{x:Null}">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding MostraEscluse}" Value="True">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource TemaTitoloCard}">
-                        <Run Text="{Binding Selezionato.Flotta, Mode=OneWay}"/>
-                        <Run Text="{Binding Selezionato.Treno, Mode=OneWay}"/>
-                    </TextBlock>
-                    <TextBlock x:Name="TxtAvviso" Text="{Binding Selezionato.Avviso}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Foreground="{DynamicResource BrushAttenzione}" Visibility="{Binding Selezionato.DaVerificare, Converter={StaticResource VisibileSeVero}}"/>
-                    <TextBlock x:Name="TxtDescrizione" Text="{Binding Selezionato.Descrizione}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Foreground="{DynamicResource BrushTesto2}"/>
-                    <WrapPanel Margin="0,10,0,0">
-                        <TextBlock Text="Versione" Style="{StaticResource TemaEtichettaCampo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ComboBox x:Name="CmbVersione" Style="{StaticResource TemaCombo}" Width="150" Margin="0,0,8,0"
-                                  ItemsSource="{Binding VersioniPossibili}" SelectedItem="{Binding VersioneScelta}"/>
-                        <Button x:Name="BtnVerifica" Style="{StaticResource TemaPulsante}" Command="{Binding VerificaCommand}" Content="Conferma versione" Margin="0,0,8,0"
-                                ToolTip="Salva questa versione come verificata a mano: i prossimi import non la cambiano"/>
-                        <Button x:Name="BtnAnnullaVerifica" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding AnnullaVerificaCommand}"
-                                Content="Torna alla scelta del report" Margin="0,0,8,0"/>
-                        <TextBlock x:Name="TxtVerifica" Text="{Binding DescrizioneVerifica}" Style="{StaticResource TemaTestoTenue}" VerticalAlignment="Center"/>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-        </Grid>
-
-        <controlli:ProgressOverlay IsBusy="{Binding InCorso}" Message="Import del report in corso…"/>
+        <Border Grid.Row="1" Style="{StaticResource TemaCard}" Padding="0">
+            <DataGrid x:Name="Griglia" Style="{StaticResource TemaGriglia}" AutoGenerateColumns="True" IsReadOnly="False"
+                      CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" Margin="0,0,0,8"
+                      AutoGeneratingColumn="Griglia_AutoGeneratingColumn"/>
+        </Border>
     </Grid>
 </UserControl>

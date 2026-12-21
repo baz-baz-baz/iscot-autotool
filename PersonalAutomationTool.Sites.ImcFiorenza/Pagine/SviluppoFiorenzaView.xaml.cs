@@ -73,19 +73,22 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (TxtPassword.Password.Length > 0) _stato?.DimenticaErrore();
         }
 
-        /// <summary>La scheda Database: il suo contesto, oppure perché il database non è disponibile.</summary>
-        internal void ImpostaDatabase(DatabaseFiorenzaViewModel? database, string? errore)
+        /// <summary>Il database del cantiere non è disponibile: al posto della tabella, il motivo.</summary>
+        internal void DatabaseAssente(string motivo)
         {
-            Database.DataContext = database;
-            Database.Visibility = database is null ? Visibility.Collapsed : Visibility.Visible;
-            PannelloDatabaseAssente.Visibility = database is null ? Visibility.Visible : Visibility.Collapsed;
-            TxtDatabaseAssente.Text = errore ?? string.Empty;
+            Database.Visibility = Visibility.Collapsed;
+            PannelloDatabaseAssente.Visibility = Visibility.Visible;
+            TxtDatabaseAssente.Text = motivo;
         }
+
+        /// <summary>Ciò che andrebbe perso lasciando IMC Fiorenza: le celle modificate e non salvate di Database. Null se nulla.</summary>
+        internal string? ModificheNonSalvate() =>
+            Database.HaModifichePendenti() ? "modifiche non salvate in Sviluppo › Database" : null;
 
         /// <summary>Lasciando il sito: i contesti si staccano, la pagina non tiene più vivo lo stato di sblocco.</summary>
         internal void Stacca()
         {
-            Database.DataContext = null;
+            Database.Scollega();
             if (_stato is not null) _stato.PropertyChanged -= Stato_PropertyChanged;
             _stato = null;
             DataContext = null;

@@ -6,8 +6,8 @@
     soltanto l'eseguibile, in Composizione/SiteRegistry.cs.
 
     Cartelle:
-    - Dati/    il database del cantiere (sites\imc_fiorenza\database\imc_fiorenza.db), il suo schema versionato e l'import del
-               report interventi;
+    - Dati/    il database del cantiere (sites\imc_fiorenza\database\imc_fiorenza.db), il suo schema versionato e i treni con
+               cui nasce;
     - Pagine/  Panoramica, sezione delle Impostazioni, Sviluppo;
     - Turni/   i due turni di Fiorenza.
   -->
@@ -20,15 +20,18 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Lettura del report interventi (.xlsx) da cui si importano i treni: Dati/ReportInterventi.cs. -->
-    <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.1" />
-    <!-- Il database del cantiere. Nessun seed e nessuna risorsa incorporata: il file nasce vuoto alla prima attivazione. -->
+    <!-- Il database del cantiere. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
     <!--
       Come nell'eseguibile: Microsoft.Data.Sqlite 10.0.3 porterebbe da sé SQLitePCLRaw 2.1.11, che ha una vulnerabilità nota
       di gravità alta (NU1903). La 3.0.3 è quella che l'applicazione carica davvero.
     -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- I treni di Fiorenza e il loro software: li scrive il passo 3 dello schema (Dati/DatabaseFiorenza.cs). -->
+    <EmbeddedResource Include="Dati\flotte_iniziali.sql" LogicalName="ImcFiorenza.flotte_iniziali.sql" />
   </ItemGroup>
 
   <ItemGroup>

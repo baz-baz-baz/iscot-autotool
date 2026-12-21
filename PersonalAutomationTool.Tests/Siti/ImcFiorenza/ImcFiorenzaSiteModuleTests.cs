@@ -2,8 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
@@ -41,9 +42,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             try { File.Delete(_logErrori); } catch (IOException) { }
         }
 
-        private ImcFiorenzaSiteModule Attiva(Func<string?>? scegliReport = null)
+        private ImcFiorenzaSiteModule Attiva()
         {
-            var modulo = scegliReport is null ? new ImcFiorenzaSiteModule() : new ImcFiorenzaSiteModule(scegliReport);
+            var modulo = new ImcFiorenzaSiteModule();
             var attivazione = modulo.AttivaAsync(new HostSpento(_cartellaSito.FullName, Dispatcher.CurrentDispatcher), CancellationToken.None);
             Assert.True(attivazione.IsCompletedSuccessfully);
             return modulo;
@@ -110,11 +111,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         }
 
         /// <summary>
-        /// Il database nasce vuoto nella cartella di Fiorenza alla prima attivazione, la sezione delle Impostazioni lo
+        /// Il database nasce con i suoi treni nella cartella di Fiorenza alla prima attivazione, la sezione delle Impostazioni lo
         /// descrive, e lasciando il sito nessun handle resta aperto sul file.
         /// </summary>
         [Fact]
-        public void Attivo_DatabaseVuotoNellaCartellaDelSito_ESezioneDelleImpostazioni()
+        public void Attivo_DatabaseNellaCartellaDelSito_ESezioneDelleImpostazioni()
         {
             AmbienteWpfTest.Esegui(() =>
             {
@@ -123,14 +124,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 try
                 {
                     Assert.True(File.Exists(percorso));
-                    Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 0, 0, 0), new DatabaseFiorenza(_cartellaSito.FullName).LeggiStato());
+                    Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 3, 130, 0), new DatabaseFiorenza(_cartellaSito.FullName).LeggiStato());
 
                     var sezione = Assert.IsType<ImpostazioniFiorenzaView>(modulo.CreaSezioneImpostazioni());
                     Assert.Same(sezione, modulo.CreaSezioneImpostazioni());
                     var impostazioni = Assert.IsType<ImpostazioniFiorenzaViewModel>(sezione.DataContext);
                     Assert.True(impostazioni.Pronto);
                     Assert.Equal(percorso, impostazioni.PercorsoDatabase);
-                    Assert.Equal($"Schema alla versione {DatabaseFiorenza.VersioneCorrente} · nessuna flotta · nessun treno · rubrica vuota", impostazioni.Riepilogo);
+                    Assert.Equal($"Schema alla versione {DatabaseFiorenza.VersioneCorrente} · 3 flotte · 130 treni · rubrica vuota", impostazioni.Riepilogo);
                     Assert.Null(impostazioni.Errore);
                 }
                 finally
@@ -293,37 +294,28 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         }
 
         /// <summary>
-        /// Sviluppo › Database: l'import trattiene il cambio di cantiere finché non ha finito, riempie la tabella e aggiorna
-        /// il riepilogo nelle Impostazioni.
+        /// Sviluppo › Database: i treni ci sono già; una modifica non salvata si dichiara prima di un cambio di cantiere, e una
+        /// riga in più si vede nel riepilogo delle Impostazioni.
         /// </summary>
         [Fact]
-        public async Task Sviluppo_ImportDelReport_TrattieneIlCambioEAggiornaLeImpostazioni()
+        public void Sviluppo_Database_ModificheDichiarateEImpostazioniAggiornate()
         {
-            string report = ReportDiProva.SuFile(_cartellaSito.FullName, "report.xlsx",
-                ("01/02/2026", "ETR421", "Treno 15 Cab 1", ReportDiProva.Elo0202), ("02/02/2026", "ETR521", "Treno 24 Cab 1", "STB 08.00.0015"));
-            ImcFiorenzaSiteModule modulo = null!;
-            ImpostazioniFiorenzaViewModel impostazioni = null!;
-            DatabaseFiorenzaViewModel treni = null!;
-            Task import = null!;
-
             AmbienteWpfTest.Esegui(() =>
             {
-                modulo = Attiva(() => report);
-                impostazioni = (ImpostazioniFiorenzaViewModel)((FrameworkElement)modulo.CreaSezioneImpostazioni()!).DataContext;
-                treni = Assert.IsType<DatabaseFiorenzaViewModel>(Assert.IsType<SviluppoFiorenzaView>(modulo.CreaPaginaSviluppo()).Database.DataContext);
-                Assert.Empty(treni.Righe);
+                var modulo = Attiva();
+                Assert.Null(modulo.ModificheNonSalvate());
+                var impostazioni = (ImpostazioniFiorenzaViewModel)((FrameworkElement)modulo.CreaSezioneImpostazioni()!).DataContext;
+                var pagina = Assert.IsType<SviluppoFiorenzaView>(modulo.CreaPaginaSviluppo()).Database;
+                Assert.Equal(130, pagina.Griglia.Items.Count);
+                Assert.Null(modulo.ModificheNonSalvate());
 
-                import = treni.ImportaAsync();
-                Assert.Equal("import del report interventi", modulo.OperazioneInCorso); // la fine passa da questo thread, che è occupato qui
-            });
-            await import;
+                ((System.Data.DataRowView)pagina.Griglia.Items[0])["note"] = "prova";
+                Assert.Equal("modifiche non salvate in Sviluppo › Database", modulo.ModificheNonSalvate());
 
-            AmbienteWpfTest.Esegui(() =>
-            {
-                Assert.Null(modulo.OperazioneInCorso);
-                Assert.Equal(["15", "24"], treni.Righe.Select(r => r.Treno));
-                Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 2, 2, 0), impostazioni.Stato);
-                Assert.Contains("2 treni", impostazioni.Riepilogo);
+                pagina.BtnNuovaRiga.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Null(modulo.ModificheNonSalvate()); // la nuova riga ha salvato prima la modifica
+                Assert.Equal(131, impostazioni.Stato!.Treni);
+                Assert.Contains("131 treni", impostazioni.Riepilogo);
                 Disattiva(modulo);
             });
         }

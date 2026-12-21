@@ -134,17 +134,16 @@ Ogni sito ha i suoi file in `sites\<id>\database\`. Nessuna tabella è in comune
 nelle tabelle dell'altro.
 
 - **Milano**: `train_software.db` (allineato al seed incorporato nell'eseguibile) ed `emails.db`.
-- **Fiorenza**: `imc_fiorenza.db`, creato vuoto alla prima attivazione. I treni e il loro software arrivano dal report
-  interventi in Excel, importato in Sviluppo › Database.
+- **Fiorenza**: `imc_fiorenza.db`, con `flotte` (una riga per treno: tipo, numero, software ELO, software STB REGIONAL, note)
+  e `indirizzi_email`. Nasce con i 130 treni di `Dati/flotte_iniziali.sql`, incorporato nell'assembly; da lì in poi si
+  modifica in Sviluppo › Database.
   - Lo schema è in `DatabaseFiorenza.Schema`: passi numerati, versione in `PRAGMA user_version`.
   - Per una tabella o una colonna nuova si aggiunge un passo in fondo; un passo già distribuito non si modifica.
   - Ogni passo gira in transazione con l'aggiornamento della versione.
   - Le connessioni sono senza pool e con le chiavi esterne attive.
   - Un file a una versione più recente, o che non è un database, non si tocca.
-  - L'import (`ArchivioSoftware.Importa`) è una transazione sola e si può ripetere: lo stesso file non cambia nulla, un
-    treno che non compare più resta, una versione verificata a mano vince sul report.
-  - Una versione software nuova, un codice inesistente o la famiglia di una flotta si aggiungono in `CatalogoSoftware`,
-    e solo lì. Un codice che il catalogo non conosce non viene mai scelto: il treno risulta da verificare.
+  - I dati iniziali si scrivono una volta sola, con il passo 3 dello schema: ciò che l'utente cambia o elimina non torna.
+    Per portare dati nuovi sulle macchine già in uso serve un passo in più, non una modifica a `flotte_iniziali.sql`.
 
 ## 9. Aggiungere un sito
 
@@ -183,5 +182,6 @@ Il repository è pubblico. Nei file tracciati:
 - nessun indirizzo email reale (negli esempi `@example.com`);
 - nessun database operativo.
 
-L'unico database tracciato è il seed di Milano, dati di prodotto senza dati personali. Il `.gitignore` fa da rete di
+L'unico database tracciato è il seed di Milano, dati di prodotto senza dati personali; quelli di Fiorenza sono un file SQL
+di testo. Il `.gitignore` fa da rete di
 sicurezza per la cartella dati, i database, le configurazioni dei siti, i log e le impostazioni locali di Claude Code.

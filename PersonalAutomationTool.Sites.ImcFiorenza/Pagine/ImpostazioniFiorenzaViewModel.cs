@@ -10,8 +10,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
     /// <summary>
     /// La sezione di IMC Fiorenza nelle Impostazioni: dov'è il suo database, a che versione è e quante righe ha, oppure
-    /// perché non è disponibile. Lo stato si legge all'attivazione del sito e di nuovo dopo un import dei treni
-    /// (<see cref="Aggiorna"/>). Dal thread UI.
+    /// perché non è disponibile. Lo stato si legge all'attivazione del sito e di nuovo dopo una modifica in
+    /// Sviluppo › Database (<see cref="Aggiorna"/>). Dal thread UI.
     /// </summary>
     public sealed class ImpostazioniFiorenzaViewModel : ViewModelBase
     {

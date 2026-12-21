@@ -8,7 +8,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
     /// <summary>
     /// Ciò che IMC Fiorenza riceve dalla versione precedente all'introduzione dei siti (AUDIT_SITI.md §7.7): soltanto il
     /// profilo del tecnico (<c>profilo_utente.json</c>), copiato nella sua cartella perché il "log in" sia lo stesso
-    /// anche qui. Nient'altro: database, destinatari e configurazioni di Fiorenza nascono vuoti.
+    /// anche qui. Nient'altro: database, destinatari e configurazioni di Fiorenza non prendono nulla da lì.
     ///
     /// <para>
     /// Mai sopra un profilo già presente: da lì in poi è di Fiorenza, e può diventare diverso da quello di Milano. Copia su

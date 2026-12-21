@@ -134,7 +134,7 @@ LOG & DUMP/
 # ── Siti a «zero condivisione» (AUDIT_SITI.md §6, ARCHITECTURE_SITES.md) ──
 # Preferenze, database, configurazioni e log dei siti vivono solo in %LOCALAPPDATA%\iscot-autotool. Rete di
 # sicurezza nel caso qualcuno copi per errore la cartella dati, o un suo file, dentro il repository.
-# I report interventi in Excel si importano dall'app e restano fuori: contengono nomi e dati del cliente.
+# I report interventi in Excel restano fuori: contengono nomi e dati del cliente.
 *.xls
 *.xls[xmb]
 global_prefs*.json

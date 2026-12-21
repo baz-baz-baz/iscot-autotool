@@ -11,18 +11,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
     /// <param name="Sql">Le istruzioni, eseguite nella stessa transazione che aggiorna la versione.</param>
     internal sealed record PassoSchema(int Versione, string Descrizione, string Sql);
 
-    /// <summary>A che versione è lo schema e quante righe ha ogni tabella.</summary>
-    public sealed record StatoDatabaseFiorenza(int Versione, long Flotte, long Treni, long IndirizziEmail)
-    {
-        /// <summary>Nessuna riga in nessuna tabella: il database com'è nato.</summary>
-        public bool Vuoto => Flotte == 0 && Treni == 0 && IndirizziEmail == 0;
-    }
+    /// <summary>A che versione è lo schema, quanti tipi di treno, quanti treni e quanti contatti in rubrica.</summary>
+    public sealed record StatoDatabaseFiorenza(int Versione, long Flotte, long Treni, long IndirizziEmail);
 
     /// <summary>
     /// Il database di IMC Fiorenza (AUDIT_SITI.md §7.8): <c>sites\imc_fiorenza\database\imc_fiorenza.db</c>, soltanto suo.
-    /// Nasce vuoto alla prima attivazione: nessun seed, nulla copiato da IMC AV Milano. Lo schema è minimo e nuovo (decisione
-    /// Q1 del §9): <c>flotte</c>, <c>treni</c> e la rubrica <c>indirizzi_email</c>. Dalla versione 2 anche il software di ogni
-    /// treno, importato dal report interventi (<see cref="ArchivioSoftware"/>).
+    /// Due tabelle: <c>flotte</c>, una riga per treno con il suo software, e la rubrica <c>indirizzi_email</c>. Nasce alla prima
+    /// attivazione con i treni di Fiorenza già dentro (<c>Dati/flotte_iniziali.sql</c>) e la rubrica vuota; nulla viene da IMC AV
+    /// Milano. Da lì in poi i dati sono dell'utente, che li modifica in Sviluppo › Database (<see cref="EditorTabelle"/>).
     ///
     /// <para>
     /// <b>Versioni.</b> La versione dello schema sta in <c>PRAGMA user_version</c>; <see cref="Schema"/> elenca i passi
@@ -33,8 +29,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
     ///
     /// <para>
     /// <b>Connessioni.</b> Una per operazione, senza pool: chiusa l'ultima, nessun handle resta aperto sul file, e lasciando
-    /// Fiorenza non c'è nulla da rilasciare. Ognuna ha <c>PRAGMA foreign_keys = ON</c>: un treno non può puntare a una flotta
-    /// che non esiste. Thread-safe: <see cref="Prepara"/> è serializzato, il resto lo serializza SQLite.
+    /// Fiorenza non c'è nulla da rilasciare. Ognuna ha <c>PRAGMA foreign_keys = ON</c>. Thread-safe: <see cref="Prepara"/> è serializzato, il resto lo serializza SQLite.
     /// </para>
     /// </summary>
     public sealed class DatabaseFiorenza
@@ -110,7 +105,53 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
                     CHECK ((versione_verificata IS NULL) = (verificata_il IS NULL))
                 );
                 """),
+            new PassoSchema(3, "La flotta in una tabella sola, una riga per treno, già compilata; via le tabelle dell'import",
+                """
+                -- Ciò che c'era: una versione verificata a mano vince sui dati iniziali, un treno che lì manca resta.
+                CREATE TEMP TABLE precedenti AS
+                    SELECT f.nome AS tipo, CAST(t.numero AS INTEGER) AS treno,
+                           MAX(CASE WHEN s.famiglia = 'ELO' THEN s.versione END) AS elo,
+                           MAX(CASE WHEN s.famiglia = 'STB REGIONAL' THEN s.versione END) AS stb,
+                           MAX(s.verificata_il) AS verificata_il,
+                           t.note AS note
+                    FROM treni t JOIN flotte f ON f.id = t.flotta_id LEFT JOIN software_treno s ON s.treno_id = t.id
+                    GROUP BY t.id;
+                DROP TABLE software_treno;
+                DROP TABLE righe_escluse;
+                DROP TABLE importazioni;
+                DROP TABLE treni;
+                DROP TABLE flotte;
+
+                CREATE TABLE flotte (
+                    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tipo                  TEXT NOT NULL,     -- ETR421, ETR521-S1, ETR521
+                    treno                 INTEGER NOT NULL,
+                    software_elo          TEXT,              -- NULL: il treno non ce l'ha
+                    software_stb_regional TEXT,              -- NULL: il treno non ce l'ha
+                    note                  TEXT,
+                    UNIQUE (tipo, treno)
+                );
+                INSERT INTO flotte (tipo, treno, software_elo, software_stb_regional, note)
+                    SELECT tipo, treno, elo, stb, 'Verificato a mano il ' || strftime('%d/%m/%Y', verificata_il) || '.'
+                    FROM precedenti WHERE verificata_il IS NOT NULL;
+
+                """ + DatiIniziali() + """
+
+                INSERT OR IGNORE INTO flotte (tipo, treno, software_elo, software_stb_regional, note)
+                    SELECT tipo, treno, elo, stb, note FROM precedenti;
+                DROP TABLE precedenti;
+                """),
         ];
+
+        /// <summary>I treni di Fiorenza con il loro software: <c>Dati/flotte_iniziali.sql</c>, incorporato nell'assembly.</summary>
+        private static string DatiIniziali()
+        {
+            const string Risorsa = "ImcFiorenza.flotte_iniziali.sql";
+            using var contenuto = typeof(DatabaseFiorenza).Assembly.GetManifestResourceStream(Risorsa)
+                ?? throw new InvalidOperationException($"Nell'assembly di IMC Fiorenza manca la risorsa {Risorsa}.");
+            using var lettore = new StreamReader(contenuto);
+            return lettore.ReadToEnd();
+        }
 
         /// <summary>La versione a cui <see cref="Prepara"/> porta lo schema.</summary>
         public static int VersioneCorrente => Schema[^1].Versione;
@@ -189,15 +230,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
         /// </summary>
         public SqliteConnection ApriConnessione() => Apri(SqliteOpenMode.ReadWrite);
 
-        /// <summary>Versione dello schema e righe di ogni tabella, in sola lettura.</summary>
+        /// <summary>Versione dello schema, treni e contatti, in sola lettura. Il database deve essere già stato preparato.</summary>
         public StatoDatabaseFiorenza LeggiStato()
         {
             using var connessione = Apri(SqliteOpenMode.ReadOnly);
             return new StatoDatabaseFiorenza(
                 LeggiVersione(connessione, null),
-                Conta(connessione, "flotte"),
-                Conta(connessione, "treni"),
-                Conta(connessione, "indirizzi_email"));
+                Conta(connessione, "SELECT COUNT(DISTINCT tipo) FROM flotte;"),
+                Conta(connessione, "SELECT COUNT(*) FROM flotte;"),
+                Conta(connessione, "SELECT COUNT(*) FROM indirizzi_email;"));
         }
 
         private SqliteConnection Apri(SqliteOpenMode modo)
@@ -238,11 +279,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
             comando.ExecuteNonQuery();
         }
 
-        /// <param name="tabella">Uno dei nomi fissi dello schema, mai un testo che arriva da fuori.</param>
-        private static long Conta(SqliteConnection connessione, string tabella)
+        private static long Conta(SqliteConnection connessione, string sql)
         {
             using var comando = connessione.CreateCommand();
-            comando.CommandText = $"SELECT COUNT(*) FROM \"{tabella}\";";
+            comando.CommandText = sql;
             return Convert.ToInt64(comando.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
         }
 
