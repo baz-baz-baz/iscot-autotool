@@ -134,12 +134,17 @@ Ogni sito ha i suoi file in `sites\<id>\database\`. Nessuna tabella è in comune
 nelle tabelle dell'altro.
 
 - **Milano**: `train_software.db` (allineato al seed incorporato nell'eseguibile) ed `emails.db`.
-- **Fiorenza**: `imc_fiorenza.db`, creato vuoto alla prima attivazione.
+- **Fiorenza**: `imc_fiorenza.db`, creato vuoto alla prima attivazione. I treni e il loro software arrivano dal report
+  interventi in Excel, importato in Sviluppo › Database.
   - Lo schema è in `DatabaseFiorenza.Schema`: passi numerati, versione in `PRAGMA user_version`.
   - Per una tabella o una colonna nuova si aggiunge un passo in fondo; un passo già distribuito non si modifica.
   - Ogni passo gira in transazione con l'aggiornamento della versione.
   - Le connessioni sono senza pool e con le chiavi esterne attive.
   - Un file a una versione più recente, o che non è un database, non si tocca.
+  - L'import (`ArchivioSoftware.Importa`) è una transazione sola e si può ripetere: lo stesso file non cambia nulla, un
+    treno che non compare più resta, una versione verificata a mano vince sul report.
+  - Una versione software nuova, un codice inesistente o la famiglia di una flotta si aggiungono in `CatalogoSoftware`,
+    e solo lì. Un codice che il catalogo non conosce non viene mai scelto: il treno risulta da verificare.
 
 ## 9. Aggiungere un sito
 

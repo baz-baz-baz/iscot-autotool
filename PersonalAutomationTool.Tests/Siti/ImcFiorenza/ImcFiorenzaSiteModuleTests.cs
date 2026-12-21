@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
@@ -39,9 +41,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             try { File.Delete(_logErrori); } catch (IOException) { }
         }
 
-        private ImcFiorenzaSiteModule Attiva()
+        private ImcFiorenzaSiteModule Attiva(Func<string?>? scegliReport = null)
         {
-            var modulo = new ImcFiorenzaSiteModule();
+            var modulo = scegliReport is null ? new ImcFiorenzaSiteModule() : new ImcFiorenzaSiteModule(scegliReport);
             var attivazione = modulo.AttivaAsync(new HostSpento(_cartellaSito.FullName, Dispatcher.CurrentDispatcher), CancellationToken.None);
             Assert.True(attivazione.IsCompletedSuccessfully);
             return modulo;
@@ -121,14 +123,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 try
                 {
                     Assert.True(File.Exists(percorso));
-                    Assert.Equal(new StatoDatabaseFiorenza(1, 0, 0, 0), new DatabaseFiorenza(_cartellaSito.FullName).LeggiStato());
+                    Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 0, 0, 0), new DatabaseFiorenza(_cartellaSito.FullName).LeggiStato());
 
                     var sezione = Assert.IsType<ImpostazioniFiorenzaView>(modulo.CreaSezioneImpostazioni());
                     Assert.Same(sezione, modulo.CreaSezioneImpostazioni());
                     var impostazioni = Assert.IsType<ImpostazioniFiorenzaViewModel>(sezione.DataContext);
                     Assert.True(impostazioni.Pronto);
                     Assert.Equal(percorso, impostazioni.PercorsoDatabase);
-                    Assert.Equal("Schema alla versione 1 · nessuna flotta · nessun treno · rubrica vuota", impostazioni.Riepilogo);
+                    Assert.Equal($"Schema alla versione {DatabaseFiorenza.VersioneCorrente} · nessuna flotta · nessun treno · rubrica vuota", impostazioni.Riepilogo);
                     Assert.Null(impostazioni.Errore);
                 }
                 finally
@@ -169,6 +171,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     Assert.Equal(string.Empty, impostazioni.Riepilogo);
                     Assert.StartsWith("Il database non è disponibile: ", impostazioni.Errore);
                     Assert.EndsWith($"I dettagli sono in {LogDelSito}.", impostazioni.Errore);
+
+                    // Sviluppo › Database dice lo stesso motivo, al posto della tabella.
+                    var sviluppo = Assert.IsType<SviluppoFiorenzaView>(modulo.CreaPaginaSviluppo());
+                    Assert.Equal(Visibility.Collapsed, sviluppo.Database.Visibility);
+                    Assert.Equal(impostazioni.Errore, sviluppo.TxtDatabaseAssente.Text);
 
                     // Il resto del sito c'è.
                     Assert.NotNull(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica));
@@ -282,6 +289,42 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 Disattiva(modulo);
                 Assert.False(sblocco.Sbloccato);
                 Assert.Throws<ObjectDisposedException>(() => modulo.CreaPaginaSviluppo());
+            });
+        }
+
+        /// <summary>
+        /// Sviluppo › Database: l'import trattiene il cambio di cantiere finché non ha finito, riempie la tabella e aggiorna
+        /// il riepilogo nelle Impostazioni.
+        /// </summary>
+        [Fact]
+        public async Task Sviluppo_ImportDelReport_TrattieneIlCambioEAggiornaLeImpostazioni()
+        {
+            string report = ReportDiProva.SuFile(_cartellaSito.FullName, "report.xlsx",
+                ("01/02/2026", "ETR421", "Treno 15 Cab 1", ReportDiProva.Elo0202), ("02/02/2026", "ETR521", "Treno 24 Cab 1", "STB 08.00.0015"));
+            ImcFiorenzaSiteModule modulo = null!;
+            ImpostazioniFiorenzaViewModel impostazioni = null!;
+            DatabaseFiorenzaViewModel treni = null!;
+            Task import = null!;
+
+            AmbienteWpfTest.Esegui(() =>
+            {
+                modulo = Attiva(() => report);
+                impostazioni = (ImpostazioniFiorenzaViewModel)((FrameworkElement)modulo.CreaSezioneImpostazioni()!).DataContext;
+                treni = Assert.IsType<DatabaseFiorenzaViewModel>(Assert.IsType<SviluppoFiorenzaView>(modulo.CreaPaginaSviluppo()).Database.DataContext);
+                Assert.Empty(treni.Righe);
+
+                import = treni.ImportaAsync();
+                Assert.Equal("import del report interventi", modulo.OperazioneInCorso); // la fine passa da questo thread, che è occupato qui
+            });
+            await import;
+
+            AmbienteWpfTest.Esegui(() =>
+            {
+                Assert.Null(modulo.OperazioneInCorso);
+                Assert.Equal(["15", "24"], treni.Righe.Select(r => r.Treno));
+                Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 2, 2, 0), impostazioni.Stato);
+                Assert.Contains("2 treni", impostazioni.Riepilogo);
+                Disattiva(modulo);
             });
         }
 

@@ -7,8 +7,8 @@ using System.Windows.Threading;
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
     /// <summary>
-    /// La pagina Sviluppo di IMC Fiorenza: bloccata finché non si scrive la password di Fiorenza, poi i suoi destinatari
-    /// mail. Lasciare la pagina, o nascondere la finestra, la blocca. Il contesto è <see cref="SbloccoSviluppoFiorenza"/>.
+    /// La pagina Sviluppo di IMC Fiorenza: bloccata finché non si scrive la password di Fiorenza, poi il database dei treni e
+    /// i destinatari mail del cantiere. Lasciare la pagina, o nascondere la finestra, la blocca. Il contesto è <see cref="SbloccoSviluppoFiorenza"/>.
     /// </summary>
     public partial class SviluppoFiorenzaView : UserControl
     {
@@ -73,9 +73,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (TxtPassword.Password.Length > 0) _stato?.DimenticaErrore();
         }
 
-        /// <summary>Lasciando il sito: il contesto si stacca, la pagina non tiene più vivo lo stato di sblocco.</summary>
+        /// <summary>La scheda Database: il suo contesto, oppure perché il database non è disponibile.</summary>
+        internal void ImpostaDatabase(DatabaseFiorenzaViewModel? database, string? errore)
+        {
+            Database.DataContext = database;
+            Database.Visibility = database is null ? Visibility.Collapsed : Visibility.Visible;
+            PannelloDatabaseAssente.Visibility = database is null ? Visibility.Visible : Visibility.Collapsed;
+            TxtDatabaseAssente.Text = errore ?? string.Empty;
+        }
+
+        /// <summary>Lasciando il sito: i contesti si staccano, la pagina non tiene più vivo lo stato di sblocco.</summary>
         internal void Stacca()
         {
+            Database.DataContext = null;
             if (_stato is not null) _stato.PropertyChanged -= Stato_PropertyChanged;
             _stato = null;
             DataContext = null;

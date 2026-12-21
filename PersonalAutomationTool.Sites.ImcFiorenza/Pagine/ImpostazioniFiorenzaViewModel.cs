@@ -10,8 +10,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
     /// <summary>
     /// La sezione di IMC Fiorenza nelle Impostazioni: dov'è il suo database, a che versione è e quante righe ha, oppure
-    /// perché non è disponibile. Lo stato è quello letto all'attivazione del sito: per ora nessuna pagina di Fiorenza
-    /// scrive nel database, quindi non cambia finché il sito resta attivo. Dal thread UI.
+    /// perché non è disponibile. Lo stato si legge all'attivazione del sito e di nuovo dopo un import dei treni
+    /// (<see cref="Aggiorna"/>). Dal thread UI.
     /// </summary>
     public sealed class ImpostazioniFiorenzaViewModel : ViewModelBase
     {
@@ -39,7 +39,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             _cartellaSito = cartellaSito;
             _apriCartella = apriCartella ?? throw new ArgumentNullException(nameof(apriCartella));
             PercorsoDatabase = percorsoDatabase;
-            Stato = stato;
+            _stato = stato;
             Errore = errore;
             ApriCartellaCommand = new RelayCommand(_ => ApriCartella());
         }
@@ -47,8 +47,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Il file del database.</summary>
         public string PercorsoDatabase { get; }
 
-        /// <summary>Lo stato letto all'attivazione; null se il database non è disponibile.</summary>
-        public StatoDatabaseFiorenza? Stato { get; }
+        private StatoDatabaseFiorenza? _stato;
+        /// <summary>L'ultimo stato letto; null se il database non è disponibile.</summary>
+        public StatoDatabaseFiorenza? Stato
+        {
+            get => _stato;
+            private set
+            {
+                if (SetProperty(ref _stato, value)) OnPropertyChanged(nameof(Riepilogo));
+            }
+        }
 
         /// <summary>Il database c'è ed è alla versione di questa applicazione.</summary>
         public bool Pronto => Stato is not null;
@@ -78,6 +86,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             string treni = stato.Treni switch { 0 => "nessun treno", 1 => "1 treno", var n => $"{n} treni" };
             string rubrica = stato.IndirizziEmail switch { 0 => "rubrica vuota", 1 => "1 indirizzo in rubrica", var n => $"{n} indirizzi in rubrica" };
             return $"Schema alla versione {stato.Versione} · {flotte} · {treni} · {rubrica}";
+        }
+
+        /// <summary>Le righe del database sono cambiate. Solo per un database già pronto.</summary>
+        internal void Aggiorna(StatoDatabaseFiorenza stato)
+        {
+            ArgumentNullException.ThrowIfNull(stato);
+            if (Pronto) Stato = stato;
         }
 
         private void ApriCartella()

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.IO;
 using System.Windows;
 using Microsoft.Data.Sqlite;
+using Microsoft.Win32;
 using PersonalAutomationTool.Shell.Finestra;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
@@ -16,9 +17,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
     /// <summary>
     /// Il modulo di IMC Fiorenza (AUDIT_SITI.md §7.3): la Panoramica con i turni, il proprio profilo, il proprio database
     /// (<c>sites\imc_fiorenza\database\imc_fiorenza.db</c>, §7.8) con la sua sezione nelle Impostazioni, e la propria pagina
-    /// Sviluppo. Non ha servizi in background: con Fiorenza attiva nessun watcher, nessun timer oltre all'orologio della
-    /// Panoramica (fermo a finestra nascosta), nessuna ricerca in Outlook, nessuna connessione aperta sul database fra
-    /// un'operazione e l'altra. Non usa nulla di IMC AV Milano.
+    /// Sviluppo con i treni del cantiere, importati dal report interventi. Non ha servizi in background: con Fiorenza attiva
+    /// nessun watcher, nessun timer oltre all'orologio della Panoramica (fermo a finestra nascosta), nessuna ricerca in
+    /// Outlook, nessuna connessione aperta sul database fra un'operazione e l'altra. Non usa nulla di IMC AV Milano.
     ///
     /// <para>
     /// Un oggetto per attivazione (<see cref="ISiteModule"/>): ciò che crea in <see cref="AttivaAsync"/> lo rilascia in
@@ -46,10 +47,22 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         private ImpostazioniFiorenzaViewModel? _impostazioni;
         private ImpostazioniFiorenzaView? _vistaImpostazioni;
         private RegistroAnomalie? _anomalie;
+
+        /// <summary>Il database del cantiere, se è pronto; altrimenti il motivo è in <see cref="_impostazioni"/>.</summary>
+        private DatabaseFiorenza? _database;
+        private DatabaseFiorenzaViewModel? _treni;
+        private readonly Func<string?> _scegliReport;
         private bool _disattivato;
 
-        public ImcFiorenzaSiteModule()
+        public ImcFiorenzaSiteModule() : this(ScegliReport)
         {
+        }
+
+        /// <param name="scegliReport">Chiede il report da importare; null se l'utente rinuncia. Sostituibile nei test, che non aprono finestre.</param>
+        internal ImcFiorenzaSiteModule(Func<string?> scegliReport)
+        {
+            _scegliReport = scegliReport;
+
             VociNavigazione =
             [
                 new VoceNavigazione(TipoVoce.Voce, ChiavePanoramica, "Panoramica", "\uE80A",
@@ -88,7 +101,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         public string? AvvisoUscita => null;
 
-        public string? OperazioneInCorso => null;
+        /// <summary>Un import si lascia finire: il cambio di sito aspetta.</summary>
+        public string? OperazioneInCorso => _treni?.InCorso == true ? "import del report interventi" : null;
 
         public string SegnapostoRicerca => "Cerca una pagina…";
 
@@ -123,6 +137,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             if (_vistaImpostazioni is not null) _vistaImpostazioni.DataContext = null;
             _vistaImpostazioni = null;
             _impostazioni = null;
+            if (_treni is not null) _treni.DatiCambiati -= OnTreniCambiati;
+            _treni = null;
+            _database = null;
             _anomalie = null;
 
             if (_vistaPanoramica is not null) _vistaPanoramica.DataContext = null;
@@ -154,7 +171,42 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         public FrameworkElement CreaPaginaSviluppo()
         {
             ObjectDisposedException.ThrowIf(_disattivato, this);
-            return _vistaSviluppo ??= new SviluppoFiorenzaView { DataContext = _sviluppo };
+            if (_vistaSviluppo is not null) return _vistaSviluppo;
+
+            _vistaSviluppo = new SviluppoFiorenzaView { DataContext = _sviluppo };
+            if (_database is { } database && _anomalie is { } anomalie)
+            {
+                _treni = new DatabaseFiorenzaViewModel(database, _scegliReport, (titolo, errore) => anomalie.RegistraAnomalia(titolo, errore));
+                _treni.DatiCambiati += OnTreniCambiati;
+            }
+
+            _vistaSviluppo.ImpostaDatabase(_treni, _impostazioni?.Errore);
+            return _vistaSviluppo;
+        }
+
+        private static string? ScegliReport()
+        {
+            var finestra = new OpenFileDialog
+            {
+                Title = "Report interventi di IMC Fiorenza",
+                Filter = "Report interventi (*.xlsx)|*.xlsx",
+                CheckFileExists = true,
+            };
+            return finestra.ShowDialog() == true ? finestra.FileName : null;
+        }
+
+        /// <summary>Dopo un import, il riepilogo nelle Impostazioni dice le righe di adesso.</summary>
+        private void OnTreniCambiati()
+        {
+            if (_database is null || _impostazioni is null) return;
+            try
+            {
+                _impostazioni.Aggiorna(_database.LeggiStato());
+            }
+            catch (SqliteException ex)
+            {
+                _anomalie?.RegistraAnomalia("IMC Fiorenza: stato del database non riletto dopo un import", ex);
+            }
         }
 
         /// <summary>Lo stato del database del cantiere; null prima dell'attivazione e dopo la disattivazione.</summary>
@@ -197,6 +249,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                 database.Prepara();
                 var stato = database.LeggiStato();
                 _avvisoDatabase.Visibile = false;
+                _database = database;
                 return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato, errore: null);
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)

@@ -32,7 +32,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         // ------------------------------------------------------------------ schema
 
         [Fact]
-        public void Prepara_FileNuovo_SchemaMinimoVuotoAllaVersione1()
+        public void Prepara_FileNuovo_SchemaVuotoAllaVersioneCorrente()
         {
             var database = Nuovo();
 
@@ -40,14 +40,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
             Assert.Equal(Path.Combine(_cartellaSito.FullName, "database", "imc_fiorenza.db"), database.Percorso);
             Assert.True(File.Exists(database.Percorso));
-            Assert.Equal(1, DatabaseFiorenza.VersioneCorrente);
+            Assert.Equal(2, DatabaseFiorenza.VersioneCorrente);
 
             var stato = database.LeggiStato();
-            Assert.Equal(new StatoDatabaseFiorenza(1, 0, 0, 0), stato);
+            Assert.Equal(new StatoDatabaseFiorenza(2, 0, 0, 0), stato);
             Assert.True(stato.Vuoto);
 
             using var connessione = database.ApriConnessione();
-            Assert.Equal(["flotte", "indirizzi_email", "treni"], Tabelle(connessione));
+            Assert.Equal(["flotte", "importazioni", "indirizzi_email", "righe_escluse", "software_treno", "treni"], Tabelle(connessione));
             // Lo schema nuovo, non quello di Milano (tipo, treno, loco, software).
             Assert.Equal(["id", "nome", "descrizione"], Colonne(connessione, "flotte"));
             Assert.Equal(["id", "flotta_id", "numero", "note"], Colonne(connessione, "treni"));
@@ -74,9 +74,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 Inserisci(connessione, "INSERT INTO indirizzi_email (nome, email) VALUES ('Mario Rossi', 'mario.rossi@example.com') RETURNING id;");
             }
 
-            Assert.Equal(1, Nuovo().Prepara());
+            Assert.Equal(DatabaseFiorenza.VersioneCorrente, Nuovo().Prepara());
 
-            Assert.Equal(new StatoDatabaseFiorenza(1, 1, 1, 1), database.LeggiStato());
+            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 1, 1, 1), database.LeggiStato());
         }
 
         // ------------------------------------------------------------------ vincoli
@@ -127,6 +127,26 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             Assert.Equal(2L, Scalare(dopo, "PRAGMA user_version;"));
             Assert.Equal(["id", "nome", "descrizione", "colore"], Colonne(dopo, "flotte"));
             Assert.Equal("Flotta A", Scalare(dopo, "SELECT nome FROM flotte;"));
+        }
+
+        /// <summary>Il database già sulle macchine (versione 1) passa allo schema con il software senza perdere nulla.</summary>
+        [Fact]
+        public void Aggiornamento_DalloSchemaInizialeAQuelloCorrente_ConservaIDati()
+        {
+            var database = Nuovo();
+            database.Prepara(SoloIlPrimo);
+            using (var connessione = database.ApriConnessione())
+            {
+                long flotta = Inserisci(connessione, "INSERT INTO flotte (nome) VALUES ('ETR421') RETURNING id;");
+                Inserisci(connessione, $"INSERT INTO treni (flotta_id, numero, note) VALUES ({flotta}, '15', 'nota') RETURNING id;");
+            }
+
+            Assert.Equal(1, database.Prepara());
+
+            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 1, 1, 0), database.LeggiStato());
+            using var dopo = database.ApriConnessione();
+            Assert.Equal("nota", Scalare(dopo, "SELECT note FROM treni WHERE numero = '15';"));
+            Assert.Equal(0L, Scalare(dopo, "SELECT COUNT(*) FROM software_treno;"));
         }
 
         [Fact]
@@ -225,8 +245,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             int[] versioniPrima = await Task.WhenAll(compiti);
 
             Assert.Equal(1, versioniPrima.Count(v => v == 0));
-            Assert.Equal(versioniPrima.Length - 1, versioniPrima.Count(v => v == 1));
-            Assert.Equal(new StatoDatabaseFiorenza(1, 0, 0, 0), Nuovo().LeggiStato());
+            Assert.Equal(versioniPrima.Length - 1, versioniPrima.Count(v => v == DatabaseFiorenza.VersioneCorrente));
+            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 0, 0, 0), Nuovo().LeggiStato());
         }
 
         [Fact]

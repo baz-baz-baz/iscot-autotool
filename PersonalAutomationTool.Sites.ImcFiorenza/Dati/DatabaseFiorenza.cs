@@ -21,7 +21,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
     /// <summary>
     /// Il database di IMC Fiorenza (AUDIT_SITI.md §7.8): <c>sites\imc_fiorenza\database\imc_fiorenza.db</c>, soltanto suo.
     /// Nasce vuoto alla prima attivazione: nessun seed, nulla copiato da IMC AV Milano. Lo schema è minimo e nuovo (decisione
-    /// Q1 del §9): <c>flotte</c>, <c>treni</c> e la rubrica <c>indirizzi_email</c>.
+    /// Q1 del §9): <c>flotte</c>, <c>treni</c> e la rubrica <c>indirizzi_email</c>. Dalla versione 2 anche il software di ogni
+    /// treno, importato dal report interventi (<see cref="ArchivioSoftware"/>).
     ///
     /// <para>
     /// <b>Versioni.</b> La versione dello schema sta in <c>PRAGMA user_version</c>; <see cref="Schema"/> elenca i passi
@@ -66,6 +67,47 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
                     nome      TEXT,
                     email     TEXT,
                     categoria TEXT
+                );
+                """),
+            new PassoSchema(2, "Software dei treni: la versione corrente di ogni famiglia, il perché della scelta e gli import del report",
+                """
+                CREATE TABLE importazioni (
+                    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                    eseguita_il   TEXT NOT NULL,       -- ora locale, yyyy-MM-ddTHH:mm:ss
+                    nome_file     TEXT NOT NULL,       -- solo il nome, mai il percorso
+                    impronta      TEXT NOT NULL,       -- SHA-256 del file
+                    righe_lette   INTEGER NOT NULL,
+                    treni         INTEGER NOT NULL
+                );
+                CREATE TABLE righe_escluse (
+                    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                    importazione_id INTEGER NOT NULL REFERENCES importazioni(id) ON DELETE CASCADE,
+                    riga            INTEGER NOT NULL,
+                    flotta          TEXT NOT NULL,
+                    treno           TEXT NOT NULL,
+                    valore          TEXT NOT NULL,
+                    motivo          TEXT NOT NULL
+                );
+                -- Una riga per treno e famiglia. Una famiglia che il treno non ha è una riga che manca, mai un valore inventato.
+                CREATE TABLE software_treno (
+                    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                    treno_id            INTEGER NOT NULL REFERENCES treni(id) ON DELETE CASCADE,
+                    famiglia            TEXT NOT NULL,
+                    versione_report     TEXT NOT NULL,  -- scelta dall'import
+                    valore_originale    TEXT NOT NULL,  -- la cella del report, com'era scritta
+                    riga_report         INTEGER NOT NULL,
+                    data_report         TEXT,           -- yyyy-MM-dd
+                    descrizione         TEXT NOT NULL,  -- perché quella versione
+                    motivo_verifica     TEXT,           -- perché l'import ha un dubbio
+                    versione_verificata TEXT,           -- decisa dall'utente: vince sull'import e gli import dopo non la toccano
+                    verificata_il       TEXT,
+                    avviso_verifica     TEXT,           -- il report, dopo la verifica, indica una versione più recente
+                    importazione_id     INTEGER NOT NULL REFERENCES importazioni(id),
+                    versione            TEXT GENERATED ALWAYS AS (COALESCE(versione_verificata, versione_report)) VIRTUAL,
+                    da_verificare       INTEGER GENERATED ALWAYS AS
+                        (CASE WHEN versione_verificata IS NULL THEN motivo_verifica IS NOT NULL ELSE avviso_verifica IS NOT NULL END) VIRTUAL,
+                    UNIQUE (treno_id, famiglia),
+                    CHECK ((versione_verificata IS NULL) = (verificata_il IS NULL))
                 );
                 """),
         ];

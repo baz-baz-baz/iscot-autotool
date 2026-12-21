@@ -45,7 +45,7 @@
                     <StackPanel>
                         <TextBlock Text="Database di IMC Fiorenza" Style="{StaticResource TemaTitoloCard}"/>
                         <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
-                                   Text="Flotte, treni e rubrica di questo cantiere. È nato vuoto e non contiene nulla di IMC AV Milano: si riempirà man mano che si costruiscono le sezioni di IMC Fiorenza."/>
+                                   Text="Flotte, treni e rubrica di questo cantiere. Non contiene nulla di IMC AV Milano. I treni e il loro software si importano dal report interventi in Sviluppo › Database."/>
                     </StackPanel>
                 </DockPanel>
 

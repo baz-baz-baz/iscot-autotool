@@ -4,8 +4,8 @@
              xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
              xmlns:fiorenza="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Pagine"
              Background="{DynamicResource BrushSfondo}">
-    <!-- Sviluppo di IMC Fiorenza: bloccata, la card con la password (la copia di Fiorenza); sbloccata, i destinatari mail di
-         Fiorenza. Il contesto è SbloccoSviluppoFiorenza, lo stesso del lucchetto della barra laterale. -->
+    <!-- Sviluppo di IMC Fiorenza: bloccata, la card con la password (la copia di Fiorenza); sbloccata, due schede: il database
+         dei treni e i destinatari mail di Fiorenza. Il contesto è SbloccoSviluppoFiorenza, lo stesso del lucchetto della barra laterale. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
         <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
@@ -26,7 +26,7 @@
                     <TextBlock Text="Area Sviluppo" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"
                                HorizontalAlignment="Center" Margin="0,14,0,6"/>
                     <TextBlock Style="{StaticResource TemaTestoTenue}" TextAlignment="Center"
-                               Text="Contiene la configurazione di IMC Fiorenza, a cominciare dai destinatari predefiniti delle email. Una modifica sbagliata cambia le email del cantiere: per questo l'accesso è protetto."/>
+                               Text="Contiene la configurazione di IMC Fiorenza, a cominciare dal database dei treni e del loro software. Una modifica sbagliata cambia i dati del cantiere: per questo l'accesso è protetto."/>
 
                     <TextBlock Text="Password" Style="{StaticResource TemaEtichettaCampo}" Margin="0,20,0,5"/>
                     <PasswordBox x:Name="TxtPassword" Style="{StaticResource TemaCampoPassword}"
@@ -50,7 +50,6 @@
         <!-- ===================== Sbloccata ===================== -->
         <Grid x:Name="PannelloSbloccato" Visibility="{Binding Sbloccato, Converter={StaticResource VisibileSeVero}}">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
@@ -79,10 +78,22 @@
                 </StackPanel>
             </DockPanel>
 
-            <Border Grid.Row="1" Margin="28,14,28,0" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,0,0,1"/>
-
-            <!-- La vista ha già il suo margine di pagina (28,24): sta qui a tutta larghezza. -->
-            <fiorenza:DestinatariFiorenzaView Grid.Row="2" x:Name="Destinatari"/>
+            <!-- Il margine sta sul TabControl (il TabPanel taglia le linguette che ne hanno uno proprio): così il testo della
+                 prima è allineato al titolo. Le viste hanno già il loro margine di pagina e tornano a tutta larghezza. -->
+            <TabControl Grid.Row="1" x:Name="Schede" Style="{StaticResource TemaSchede}" Margin="14,10,14,0">
+                <TabItem Header="Database">
+                    <Grid Margin="-14,0">
+                        <!-- Il contesto è DatabaseFiorenzaViewModel, dato dal modulo con ImpostaDatabase. -->
+                        <fiorenza:DatabaseFiorenzaView x:Name="Database"/>
+                        <Border x:Name="PannelloDatabaseAssente" Style="{StaticResource TemaCard}" Margin="28,24,28,0" VerticalAlignment="Top" Visibility="Collapsed">
+                            <TextBlock x:Name="TxtDatabaseAssente" TextWrapping="Wrap" Foreground="{DynamicResource BrushPericolo}"/>
+                        </Border>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Destinatari mail">
+                    <fiorenza:DestinatariFiorenzaView x:Name="Destinatari" Margin="-14,0"/>
+                </TabItem>
+            </TabControl>
         </Grid>
     </Grid>
 </UserControl>
