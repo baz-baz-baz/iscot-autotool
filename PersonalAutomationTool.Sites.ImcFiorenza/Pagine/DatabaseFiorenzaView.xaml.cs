@@ -206,8 +206,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 EditorTabelle.Chiave => new DataGridLength(64),
                 "treno" => new DataGridLength(80),
-                "tipo" or "software_elo" => new DataGridLength(130),
-                "software_stb_regional" => new DataGridLength(185),
+                "tipo" => new DataGridLength(130),
+                "software" => new DataGridLength(280),
                 _ => new DataGridLength(1, DataGridLengthUnitType.Star),
             };
 

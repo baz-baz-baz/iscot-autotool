@@ -375,7 +375,7 @@ pulsante "Aggiorna da VERIFICHE".
 | `log_dump_path.json` | `PercorsiMilano.Cartella` (`LogDumpPathManager`) | cartella **base** scelta per `LOG & DUMP` dal riquadro della HOME; assente = Desktop (§6.1-quinquagies-quater) |
 | `network_config.dat` | `PercorsiMilano.Cartella` (`ConfigurazioneReteStore`) | configurazione di "LOG e DUMP in rete" (protocollo, host, porta, utente, password, impronta del server), **cifrata per intero con DPAPI** (utente Windows corrente). Mai nel repository (`.gitignore`) |
 | `network_upload.log` | `PercorsiMilano.Cartella` (`CaricamentoReteLog`) | registro degli invii in rete, senza host, utente né password; ruotato in `network_upload.log.1` oltre 1 MB |
-| `imc_fiorenza.db` | `sites\imc_fiorenza\database\` (`DatabaseFiorenza`, progetto di Fiorenza) | **solo di IMC Fiorenza**: `flotte(id, tipo, treno, software_elo, software_stb_regional, note)`, una riga per treno, e `indirizzi_email(id, nome, email, categoria)`. Nasce alla prima attivazione di Fiorenza con i 130 treni di `Dati/flotte_iniziali.sql`; si modifica in Sviluppo › Database; versione dello schema in `PRAGMA user_version` (§5.11, §6.1-septuagies-novies, §6.1-octogies-semel) |
+| `imc_fiorenza.db` | `sites\imc_fiorenza\database\` (`DatabaseFiorenza`, progetto di Fiorenza) | **solo di IMC Fiorenza**: `flotte(id, tipo, treno, software, note)`, una riga per treno, e `indirizzi_email(id, nome, email, categoria)`. Nasce alla prima attivazione di Fiorenza con i 130 treni di `Dati/flotte_iniziali.sql`; si modifica in Sviluppo › Database; versione dello schema in `PRAGMA user_version` (§5.11, §6.1-septuagies-novies, §6.1-octogies-semel) |
 | `profilo_utente.json` (Fiorenza) | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | nome e cognome del tecnico per IMC Fiorenza, indipendente da quello di Milano |
 
 `DatabaseManager` incapsula SQLite (`Microsoft.Data.Sqlite`) e serializza gli accessi con un `lock`
@@ -852,7 +852,7 @@ prima del riuso: se Fiorenza ha bisogno di qualcosa che Milano ha già, se ne fa
   SharePoint partono solo con Milano, nella sua `AttivaAsync`.
 - **Software dei treni di Fiorenza** (tabella `flotte`, dati iniziali in `Dati/flotte_iniziali.sql`): vince la versione **più
   recente** che il treno ha montato, mai la più frequente; `ELO` sta su ETR421 ed ETR521-S1, `STB REGIONAL` solo su
-  ETR521, in due colonne che non si confrontano. Regole complete in §6.1-octogies-semel.
+  ETR521, e le due famiglie non si confrontano. Una colonna sola, scritta com'è nel report. Regole in §6.1-octogies-semel.
 - **Migrazione** (`Composizione/MigrazioneSiti`, all'avvio, prima di attivare un sito): `MigrazioneMilano` copia e
   verifica (SHA-256 per i file, API di backup di SQLite + `integrity_check` + righe per tabella per i database),
   `MigrazioneFiorenza` copia il profilo. Gli originali vanno in `archivio_pre_siti\<data>\` solo se entrambe riescono:
@@ -8069,28 +8069,33 @@ nuovo con le stesse regole li ritrova in quel commit.
 
 **Regole di dominio, decise con il committente (21/12/2026).**
 - Vince la versione più recente, non la più frequente. Una riga con una versione vecchia dopo quella nuova non la
-  scalza, ma il treno ha la nota «DA VERIFICARE».
+  scalza: sono 38 treni dubbi, che il committente verifica a bordo.
 - `ELO`: 00.00.0005 → 00.00.0008 → 00.00.0009 → 02.02, su ETR421 ed ETR521-S1. `STB REGIONAL`: 08.00.0013 →
   08.00.0015, solo su ETR521. Il software di un'altra flotta è una riga sbagliata.
 - `02.02 CR3`, `CR4`… sono trascinamenti di Excel: valgono 02.02 (CR2 è il rilascio vero).
 - I codici `ELO 00.00.0010` e `02.01.x` non esistono: mai scelti.
 - Treni fantasma, non creati: flotta non di Fiorenza (ETR621, ETR521-S2); un ETR521 senza nemmeno una riga STB; una o
   due righe quando lo stesso numero, in un'altra flotta, ne ha almeno il quadruplo.
-- Conta l'ordine delle righe e non la data, che nel report è a volte sbagliata; se non torna, la nota lo dice.
+- Conta l'ordine delle righe e non la data, che nel report è a volte sbagliata; nei dubbi il treno si verifica a bordo.
+- Il software si scrive per intero, com'è nella colonna SW del report (`ELO_ERTMS_BL3_02.02.B06 CR2`, `ELO 00.00.0009`,
+  `STB 08.00.0015`), in una colonna sola come a Milano. Le note sono dell'utente: il programma non ci scrive.
 
 **Che cosa cambia** (tutto in `PersonalAutomationTool.Sites.ImcFiorenza`).
-- Schema 3: `flotte` ha una riga per treno (`tipo`, `treno`, `software_elo`, `software_stb_regional`, `note`), unica per tipo e
-  numero. Niente `loco` come a Milano: il report distingue solo cabina 1 e 2, senza numeri. Il passo 3 toglie le tabelle
-  dell'import e conserva le versioni confermate a mano.
-- `Dati/flotte_iniziali.sql`: 130 treni (54 ETR421, 71 ETR521-S1, 5 ETR521), 38 da verificare. La nota di ognuno dice la
-  riga del report da cui viene la versione, com'era scritta e le versioni precedenti.
+- `flotte` ha una riga per treno (`tipo`, `treno`, `software`, `note`), unica per tipo e numero. Niente `loco` come a Milano:
+  il report distingue solo cabina 1 e 2, senza numeri. Il passo 3 dello schema toglie le tabelle dell'import; il passo 4
+  unisce le due colonne software del 3 in una, toglie le note scritte dal programma e tiene ciò che ha cambiato l'utente.
+- `Dati/flotte_iniziali.sql`: 130 treni (54 ETR421, 71 ETR521-S1, 5 ETR521), scritti solo in un database senza treni. Per
+  ogni treno la riga del report e il motivo dei 38 dubbi sono nelle note della versione di quel file nel commit `61a69e2`.
 - Sviluppo ha due schede, «Database» e «Destinatari mail». «Database» ha i comandi della pagina di Milano (Tabella, Ricarica
   Dati, Nuova Riga, Elimina Riga, Salva Modifiche) su una griglia modificabile; è una copia di Fiorenza
   (`DatabaseFiorenzaView`, `EditorTabelle`). Se un salvataggio non riesce lo spiega e non perde ciò che è stato scritto.
 - Le modifiche non salvate chiedono conferma prima di un cambio di cantiere, come a Milano.
+- Rubrica (`indirizzi_email`): su richiesta del committente i contatti di Milano sono stati copiati una volta, a mano, nel
+  database di Fiorenza del suo PC (21/12/2026). Nessun codice la copia e nessun indirizzo sta nel repository, che è
+  pubblico: su un altro PC la rubrica di Fiorenza nasce vuota. Da lì in poi le due rubriche sono indipendenti.
 
 **Verifica.** Suite 1730/1730. Pagina disegnata con i dati veri: elenco, cella modificata e salvata, valore non valido, riga
-nuova ed eliminata, rubrica. Aggiornamento provato su un database della versione 2 con una versione confermata a mano.
+nuova ed eliminata, rubrica. Aggiornamento dalla versione 3 provato su una copia del database in uso: 130 treni su 130 come nell'Excel.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

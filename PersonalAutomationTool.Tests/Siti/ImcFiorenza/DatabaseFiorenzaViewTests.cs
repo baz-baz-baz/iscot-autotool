@@ -66,8 +66,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 Assert.Equal(["flotte", "indirizzi_email"], vista.CmbTabelle.Items.Cast<string>());
                 Assert.Equal("flotte", vista.CmbTabelle.SelectedItem);
                 Assert.Equal(130, vista.Griglia.Items.Count);
-                Assert.Equal(["id", "tipo", "treno", "software elo", "software stb regional", "note"], vista.Griglia.Columns.Select(c => c.Header));
-                Assert.Equal([true, false, false, false, false, false], vista.Griglia.Columns.Select(c => c.IsReadOnly));
+                Assert.Equal(["id", "tipo", "treno", "software", "note"], vista.Griglia.Columns.Select(c => c.Header));
+                Assert.Equal([true, false, false, false, false], vista.Griglia.Columns.Select(c => c.IsReadOnly));
                 Assert.Equal($"File aperto: {_database.Percorso}", vista.TxtPercorsoFile.Text);
                 Assert.Equal(Visibility.Collapsed, vista.TxtEsito.Visibility);
                 Assert.False(vista.HaModifichePendenti());
@@ -83,20 +83,20 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 int cambiati = 0;
                 vista.DatiCambiati += () => cambiati++;
 
-                Treno(vista, "ETR421", 18)["software_elo"] = "02.02";
+                Treno(vista, "ETR421", 18)["software"] = "ELO_ERTMS_BL3_02.02.B06 CR2";
                 Assert.True(vista.HaModifichePendenti());
                 Premi(vista.BtnSalva);
                 Assert.Equal("Salvata 1 riga.", vista.TxtEsito.Text);
                 Assert.False(vista.HaModifichePendenti());
                 Assert.Equal(1, cambiati);
-                Assert.Equal("02.02", NelFile("SELECT software_elo FROM flotte WHERE tipo = 'ETR421' AND treno = 18;"));
+                Assert.Equal("ELO_ERTMS_BL3_02.02.B06 CR2", NelFile("SELECT software FROM flotte WHERE tipo = 'ETR421' AND treno = 18;"));
 
                 Premi(vista.BtnSalva);
                 Assert.Equal("Nessuna modifica da salvare.", vista.TxtEsito.Text);
 
-                Treno(vista, "ETR421", 18)["software_elo"] = "sbagliato";
+                Treno(vista, "ETR421", 18)["software"] = "sbagliato";
                 Premi(vista.BtnRicarica);
-                Assert.Equal("02.02", Treno(vista, "ETR421", 18)["software_elo"]);
+                Assert.Equal("ELO_ERTMS_BL3_02.02.B06 CR2", Treno(vista, "ETR421", 18)["software"]);
                 Assert.Equal(1, cambiati);
             });
         }
@@ -107,13 +107,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             AmbienteWpfTest.Esegui(() =>
             {
                 var vista = Nuova();
-                Treno(vista, "ETR421", 18)["software_elo"] = "02.02";
+                Treno(vista, "ETR421", 18)["software"] = "ELO_ERTMS_BL3_02.02.B06 CR2";
 
                 Premi(vista.BtnNuovaRiga);
                 Assert.Equal(131, vista.Griglia.Items.Count);
                 var nuova = Assert.IsType<DataRowView>(vista.Griglia.SelectedItem);
                 Assert.Equal("Nuovo", nuova["tipo"]);
-                Assert.Equal("02.02", NelFile("SELECT software_elo FROM flotte WHERE tipo = 'ETR421' AND treno = 18;"));
+                Assert.Equal("ELO_ERTMS_BL3_02.02.B06 CR2", NelFile("SELECT software FROM flotte WHERE tipo = 'ETR421' AND treno = 18;"));
 
                 // La riga da eliminare può essere rimasta a metà: le sue modifiche non impediscono di toglierla.
                 nuova["tipo"] = DBNull.Value;
@@ -175,7 +175,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             AmbienteWpfTest.Esegui(() =>
             {
                 var vista = Nuova();
-                Treno(vista, "ETR421", 18)["software_elo"] = "02.02";
+                Treno(vista, "ETR421", 18)["software"] = "ELO_ERTMS_BL3_02.02.B06 CR2";
                 File.Delete(_database.Percorso);
 
                 Premi(vista.BtnSalva);

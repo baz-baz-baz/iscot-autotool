@@ -30,7 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- I treni di Fiorenza e il loro software: li scrive il passo 3 dello schema (Dati/DatabaseFiorenza.cs). -->
+    <!-- I treni di Fiorenza e il loro software: li scrive il passo 4 dello schema (Dati/DatabaseFiorenza.cs). -->
     <EmbeddedResource Include="Dati\flotte_iniziali.sql" LogicalName="ImcFiorenza.flotte_iniziali.sql" />
   </ItemGroup>
 

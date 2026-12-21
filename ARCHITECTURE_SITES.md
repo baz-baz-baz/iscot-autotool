@@ -134,7 +134,7 @@ Ogni sito ha i suoi file in `sites\<id>\database\`. Nessuna tabella è in comune
 nelle tabelle dell'altro.
 
 - **Milano**: `train_software.db` (allineato al seed incorporato nell'eseguibile) ed `emails.db`.
-- **Fiorenza**: `imc_fiorenza.db`, con `flotte` (una riga per treno: tipo, numero, software ELO, software STB REGIONAL, note)
+- **Fiorenza**: `imc_fiorenza.db`, con `flotte` (una riga per treno: tipo, numero, software, note)
   e `indirizzi_email`. Nasce con i 130 treni di `Dati/flotte_iniziali.sql`, incorporato nell'assembly; da lì in poi si
   modifica in Sviluppo › Database.
   - Lo schema è in `DatabaseFiorenza.Schema`: passi numerati, versione in `PRAGMA user_version`.
@@ -142,7 +142,7 @@ nelle tabelle dell'altro.
   - Ogni passo gira in transazione con l'aggiornamento della versione.
   - Le connessioni sono senza pool e con le chiavi esterne attive.
   - Un file a una versione più recente, o che non è un database, non si tocca.
-  - I dati iniziali si scrivono una volta sola, con il passo 3 dello schema: ciò che l'utente cambia o elimina non torna.
+  - I dati iniziali si scrivono una volta sola, con il passo 4 dello schema: ciò che l'utente cambia o elimina non torna.
     Per portare dati nuovi sulle macchine già in uso serve un passo in più, non una modifica a `flotte_iniziali.sql`.
 
 ## 9. Aggiungere un sito

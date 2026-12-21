@@ -40,12 +40,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
             Assert.Equal(Path.Combine(_cartellaSito.FullName, "database", "imc_fiorenza.db"), database.Percorso);
             Assert.True(File.Exists(database.Percorso));
-            Assert.Equal(new StatoDatabaseFiorenza(3, 3, 130, 0), database.LeggiStato());
-            Assert.Equal(3, DatabaseFiorenza.VersioneCorrente);
+            Assert.Equal(new StatoDatabaseFiorenza(4, 3, 130, 0), database.LeggiStato());
+            Assert.Equal(4, DatabaseFiorenza.VersioneCorrente);
 
             using var connessione = database.ApriConnessione();
             Assert.Equal(["flotte", "indirizzi_email"], Tabelle(connessione));
-            Assert.Equal(["id", "tipo", "treno", "software_elo", "software_stb_regional", "note"], Colonne(connessione, "flotte"));
+            Assert.Equal(["id", "tipo", "treno", "software", "note"], Colonne(connessione, "flotte"));
             Assert.Equal(["id", "nome", "email", "categoria"], Colonne(connessione, "indirizzi_email"));
         }
 
@@ -125,35 +125,77 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         }
 
         /// <summary>
-        /// Il database della versione 2, riempito con l'import del report: una versione confermata a mano vince sui dati
-        /// iniziali, una scelta dall'import no, e un treno che lì manca resta.
+        /// Il database della versione 2, riempito con l'import del report: i suoi treni restano, con la versione confermata a
+        /// mano se c'è, scritta per esteso.
         /// </summary>
         [Fact]
-        public void Aggiornamento_DallaVersione2_ConservaLeVerificheAMano()
+        public void Aggiornamento_DallaVersione2_ConservaITreniELeVerificheAMano()
         {
             var database = Nuovo();
             database.Prepara([.. DatabaseFiorenza.Schema.Take(2)]);
             using (var connessione = database.ApriConnessione())
             {
                 Scalare(connessione, """
-                    INSERT INTO importazioni (id, eseguita_il, nome_file, impronta, righe_lette, treni) VALUES (1, '2026-12-21T16:00:00', 'r.xlsx', 'x', 9, 3);
+                    INSERT INTO importazioni (id, eseguita_il, nome_file, impronta, righe_lette, treni) VALUES (1, '2026-12-21T16:00:00', 'r.xlsx', 'x', 9, 2);
                     INSERT INTO flotte (id, nome) VALUES (1, 'ETR421'), (2, 'ETR521');
-                    INSERT INTO treni (id, flotta_id, numero) VALUES (1, 1, '42'), (2, 1, '43'), (3, 2, '99');
+                    INSERT INTO treni (id, flotta_id, numero) VALUES (1, 1, '42'), (2, 2, '24');
                     INSERT INTO software_treno (treno_id, famiglia, versione_report, valore_originale, riga_report, descrizione, versione_verificata, verificata_il, importazione_id)
                     VALUES (1, 'ELO', '02.02', 'x', 2, 'd', '00.00.0009', '2026-12-21T16:30:00', 1),
-                           (2, 'ELO', '00.00.0008', 'x', 3, 'd', NULL, NULL, 1),
-                           (3, 'STB REGIONAL', '08.00.0013', 'x', 4, 'd', NULL, NULL, 1);
+                           (2, 'STB REGIONAL', '08.00.0013', 'x', 4, 'd', NULL, NULL, 1);
                     """);
             }
 
             Assert.Equal(2, database.Prepara());
 
-            Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 3, 131, 0), database.LeggiStato());
+            Assert.Equal(["ETR421 42 ELO 00.00.0009 -", "ETR521 24 STB 08.00.0013 -"], Treni(database));
             using var dopo = database.ApriConnessione();
             Assert.Equal(["flotte", "indirizzi_email"], Tabelle(dopo));
-            Assert.Equal("00.00.0009 Verificato a mano il 21/12/2026.", Scalare(dopo, "SELECT software_elo || ' ' || note FROM flotte WHERE tipo = 'ETR421' AND treno = 42;"));
-            Assert.Equal("00.00.0009", Scalare(dopo, "SELECT software_elo FROM flotte WHERE tipo = 'ETR421' AND treno = 43;"));
-            Assert.Equal("08.00.0013", Scalare(dopo, "SELECT software_stb_regional FROM flotte WHERE tipo = 'ETR521' AND treno = 99;"));
+        }
+
+        /// <summary>
+        /// Il database della versione 3, con il software in due colonne e le note del programma: il software diventa quello del
+        /// report, le note dell'utente e le sue correzioni restano, un treno che ha eliminato non torna.
+        /// </summary>
+        [Fact]
+        public void Aggiornamento_DallaVersione3_UnaColonnaSolaENoteDelProgrammaTolte()
+        {
+            var database = Nuovo();
+            database.Prepara([.. DatabaseFiorenza.Schema.Take(3)]);
+            using (var connessione = database.ApriConnessione())
+            {
+                Scalare(connessione, """
+                    INSERT INTO flotte (id, tipo, treno, software_elo, software_stb_regional, note) VALUES
+                        (1, 'ETR421', 15, '02.02', NULL, 'DA VERIFICARE: Dopo l''ultima riga 02.02 ce ne sono 12.'),
+                        (2, 'ETR421', 18, '00.00.0009', NULL, 'Nel report «ELO 00.00.0009», riga 4833 del 30/08/2026.'),
+                        (5, 'ETR521', 24, NULL, '08.00.0015', 'visto a bordo'),
+                        (6, 'ETR421', 19, 'ELO 00.00.0008', NULL, NULL),
+                        (7, 'ETR421', 20, NULL, NULL, NULL);
+                    """);
+            }
+
+            Assert.Equal(3, database.Prepara());
+
+            Assert.Equal(
+                [
+                    "ETR421 15 ELO_ERTMS_BL3_02.02.B06 CR2 -",
+                    "ETR421 18 ELO 00.00.0009 -",
+                    "ETR521 24 STB 08.00.0015 visto a bordo",
+                    "ETR421 19 ELO 00.00.0008 -",
+                    "ETR421 20 - -",
+                ], Treni(database));
+            using var dopo = database.ApriConnessione();
+            Assert.Equal("1,2,5,6,7", Scalare(dopo, "SELECT group_concat(id) FROM (SELECT id FROM flotte ORDER BY id);"));
+        }
+
+        private static List<string> Treni(DatabaseFiorenza database)
+        {
+            using var connessione = database.ApriConnessione();
+            using var comando = connessione.CreateCommand();
+            comando.CommandText = "SELECT tipo || ' ' || treno || ' ' || COALESCE(software, '-') || ' ' || COALESCE(note, '-') FROM flotte ORDER BY id;";
+            using var lettore = comando.ExecuteReader();
+            var treni = new List<string>();
+            while (lettore.Read()) treni.Add(lettore.GetString(0));
+            return treni;
         }
 
         [Fact]

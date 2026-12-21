@@ -105,14 +105,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
                     CHECK ((versione_verificata IS NULL) = (verificata_il IS NULL))
                 );
                 """),
-            new PassoSchema(3, "La flotta in una tabella sola, una riga per treno, già compilata; via le tabelle dell'import",
+            new PassoSchema(3, "La flotta in una tabella sola, una riga per treno; via le tabelle dell'import",
                 """
-                -- Ciò che c'era: una versione verificata a mano vince sui dati iniziali, un treno che lì manca resta.
                 CREATE TEMP TABLE precedenti AS
                     SELECT f.nome AS tipo, CAST(t.numero AS INTEGER) AS treno,
                            MAX(CASE WHEN s.famiglia = 'ELO' THEN s.versione END) AS elo,
                            MAX(CASE WHEN s.famiglia = 'STB REGIONAL' THEN s.versione END) AS stb,
-                           MAX(s.verificata_il) AS verificata_il,
                            t.note AS note
                     FROM treni t JOIN flotte f ON f.id = t.flotta_id LEFT JOIN software_treno s ON s.treno_id = t.id
                     GROUP BY t.id;
@@ -126,19 +124,42 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
                     id                    INTEGER PRIMARY KEY AUTOINCREMENT,
                     tipo                  TEXT NOT NULL,     -- ETR421, ETR521-S1, ETR521
                     treno                 INTEGER NOT NULL,
-                    software_elo          TEXT,              -- NULL: il treno non ce l'ha
-                    software_stb_regional TEXT,              -- NULL: il treno non ce l'ha
+                    software_elo          TEXT,
+                    software_stb_regional TEXT,
                     note                  TEXT,
                     UNIQUE (tipo, treno)
                 );
                 INSERT INTO flotte (tipo, treno, software_elo, software_stb_regional, note)
-                    SELECT tipo, treno, elo, stb, 'Verificato a mano il ' || strftime('%d/%m/%Y', verificata_il) || '.'
-                    FROM precedenti WHERE verificata_il IS NOT NULL;
+                    SELECT tipo, treno, elo, stb, note FROM precedenti;
+                DROP TABLE precedenti;
+                """),
+            new PassoSchema(4, "Il software in una colonna sola, scritto com'è nel report interventi; i treni di Fiorenza già compilati",
+                """
+                -- Un database che ha già i treni li tiene, con il software scritto per esteso; le note che aveva messo il
+                -- programma si tolgono, quelle dell'utente restano.
+                CREATE TEMP TABLE precedenti AS
+                    SELECT id, tipo, treno,
+                           CASE WHEN software_elo = '02.02' THEN 'ELO_ERTMS_BL3_02.02.B06 CR2'
+                                WHEN software_elo GLOB '[0-9]*' THEN 'ELO ' || software_elo
+                                WHEN software_elo IS NULL AND software_stb_regional GLOB '[0-9]*' THEN 'STB ' || software_stb_regional
+                                ELSE COALESCE(software_elo, software_stb_regional) END AS software,
+                           CASE WHEN note LIKE 'DA VERIFICARE:%' OR note LIKE 'Nel report «%' THEN NULL ELSE note END AS note
+                    FROM flotte;
+                DROP TABLE flotte;
+
+                CREATE TABLE flotte (
+                    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tipo     TEXT NOT NULL,     -- ETR421, ETR521-S1, ETR521
+                    treno    INTEGER NOT NULL,
+                    software TEXT,              -- com'è nella colonna SW del report: «ELO 00.00.0009»
+                    note     TEXT,
+                    UNIQUE (tipo, treno)
+                );
+                INSERT INTO flotte (id, tipo, treno, software, note)
+                    SELECT id, tipo, treno, software, note FROM precedenti ORDER BY id;
 
                 """ + DatiIniziali() + """
 
-                INSERT OR IGNORE INTO flotte (tipo, treno, software_elo, software_stb_regional, note)
-                    SELECT tipo, treno, elo, stb, note FROM precedenti;
                 DROP TABLE precedenti;
                 """),
         ];
