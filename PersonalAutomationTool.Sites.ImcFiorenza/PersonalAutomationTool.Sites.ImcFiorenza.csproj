@@ -6,6 +6,7 @@
     soltanto l'eseguibile, in Composizione/SiteRegistry.cs.
 
     Cartelle:
+    - Condivisi/  treni e rubrica dalla cartella SharePoint, con ripiego sul database del cantiere;
     - Dati/    il database del cantiere (sites\imc_fiorenza\database\imc_fiorenza.db), il suo schema versionato e i treni con
                cui nasce;
     - Pagine/  Panoramica, sezione delle Impostazioni, Sviluppo;

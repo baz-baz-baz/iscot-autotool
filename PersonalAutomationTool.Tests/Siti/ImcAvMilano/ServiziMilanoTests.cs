@@ -97,6 +97,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcAvMilano
                 [
                     "sorveglianza dei database",
                     "sorveglianza della configurazione",
+                    "dati condivisi da SharePoint",
                     "sorveglianza di LOG & DUMP",
                     "sorveglianza del tabulato REALTIME IMC",
                     "scaricamento del Realtime da Outlook",

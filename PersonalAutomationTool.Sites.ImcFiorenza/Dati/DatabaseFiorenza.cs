@@ -174,6 +174,26 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
             return lettore.ReadToEnd();
         }
 
+        /// <summary>
+        /// I treni con cui nasce un database nuovo: lo schema applicato in memoria, senza toccare il disco. Chi confronta il
+        /// database con la copia condivisa riconosce così le righe che nessuno ha ancora modificato.
+        /// </summary>
+        internal static IReadOnlyList<(string Tipo, long Treno, string Software)> TreniIniziali()
+        {
+            using var connessione = new SqliteConnection("Data Source=:memory:;Pooling=False");
+            connessione.Open();
+            using var transazione = connessione.BeginTransaction();
+            foreach (var passo in Schema) Esegui(connessione, transazione, passo.Sql);
+
+            using var comando = connessione.CreateCommand();
+            comando.Transaction = transazione;
+            comando.CommandText = "SELECT tipo, treno, COALESCE(software, '') FROM flotte ORDER BY id;";
+            using var lettore = comando.ExecuteReader();
+            var treni = new List<(string, long, string)>();
+            while (lettore.Read()) treni.Add((lettore.GetString(0), lettore.GetInt64(1), lettore.GetString(2)));
+            return treni;
+        }
+
         /// <summary>La versione a cui <see cref="Prepara"/> porta lo schema.</summary>
         public static int VersioneCorrente => Schema[^1].Versione;
 

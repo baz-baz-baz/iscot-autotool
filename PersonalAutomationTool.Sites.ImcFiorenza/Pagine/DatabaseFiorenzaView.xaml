@@ -1,6 +1,7 @@
 <UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.DatabaseFiorenzaView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:condivisi="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Condivisi"
              Background="{DynamicResource BrushSfondo}"
              FontFamily="{StaticResource CarattereTesto}">
     <!-- Sviluppo › Database di IMC Fiorenza: le tabelle di imc_fiorenza.db in una griglia modificabile, con gli stessi comandi
@@ -8,10 +9,13 @@
     <Grid Margin="28,16,28,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Style="{StaticResource TemaCard}" Padding="16,12" Margin="0,0,0,14">
+        <condivisi:OrigineDatiView x:Name="OrigineDati" Grid.Row="0" DataContext="{x:Null}" Margin="0,0,0,14"/>
+
+        <Border Grid.Row="1" Style="{StaticResource TemaCard}" Padding="16,12" Margin="0,0,0,14">
             <StackPanel>
                 <WrapPanel Orientation="Horizontal">
                     <TextBlock Text="Tabella" Style="{StaticResource TemaEtichettaCampo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -54,7 +58,7 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource TemaCard}" Padding="0">
+        <Border Grid.Row="2" Style="{StaticResource TemaCard}" Padding="0">
             <DataGrid x:Name="Griglia" Style="{StaticResource TemaGriglia}" AutoGenerateColumns="True" IsReadOnly="False"
                       CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" Margin="0,0,0,8"
                       AutoGeneratingColumn="Griglia_AutoGeneratingColumn"/>

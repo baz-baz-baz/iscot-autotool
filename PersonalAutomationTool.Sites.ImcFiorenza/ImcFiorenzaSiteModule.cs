@@ -8,6 +8,7 @@ using Microsoft.Data.Sqlite;
 using PersonalAutomationTool.Shell.Finestra;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
 
@@ -16,9 +17,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
     /// <summary>
     /// Il modulo di IMC Fiorenza (AUDIT_SITI.md §7.3): la Panoramica con i turni, il proprio profilo, il proprio database
     /// (<c>sites\imc_fiorenza\database\imc_fiorenza.db</c>, §7.8) con la sua sezione nelle Impostazioni, e la propria pagina
-    /// Sviluppo con i treni del cantiere e il loro software. Non ha servizi in background: con Fiorenza attiva
-    /// nessun watcher, nessun timer oltre all'orologio della Panoramica (fermo a finestra nascosta), nessuna ricerca in
-    /// Outlook, nessuna connessione aperta sul database fra un'operazione e l'altra. Non usa nulla di IMC AV Milano.
+    /// Sviluppo con i treni del cantiere e il loro software. Un solo servizio in background, la
+    /// <see cref="SincronizzazioneSharePoint"/> di treni e rubrica: watcher e nessun controllo periodico finché SharePoint è
+    /// raggiungibile. Nessuna ricerca in Outlook, nessuna connessione aperta sul database fra un'operazione e l'altra. Eventi,
+    /// file condivisi, snapshot e log sono soltanto suoi: non usa nulla di IMC AV Milano.
     ///
     /// <para>
     /// Un oggetto per attivazione (<see cref="ISiteModule"/>): ciò che crea in <see cref="AttivaAsync"/> lo rilascia in
@@ -47,12 +49,27 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         private ImpostazioniFiorenzaView? _vistaImpostazioni;
         private RegistroAnomalie? _anomalie;
 
+        /// <summary>Gli eventi di questa attivazione: nessun altro cantiere li pubblica o li riceve.</summary>
+        private EventBus? _bus;
+        private ContestoServizi? _servizi;
+        private volatile SincronizzazioneSharePoint? _sincronizzazione;
+        private readonly StatoDatiCondivisi _condivisi;
+        private readonly Func<string>? _cartellaCondivisa;
+
         /// <summary>Il database del cantiere, se è pronto; altrimenti il motivo è in <see cref="_impostazioni"/>.</summary>
         private DatabaseFiorenza? _database;
         private bool _disattivato;
 
-        public ImcFiorenzaSiteModule()
+        public ImcFiorenzaSiteModule() : this(cartellaCondivisa: null)
         {
+        }
+
+        /// <param name="cartellaCondivisa">La cartella SharePoint; null per cercarla su questo PC. I test ne indicano una loro.</param>
+        internal ImcFiorenzaSiteModule(Func<string>? cartellaCondivisa)
+        {
+            _cartellaCondivisa = cartellaCondivisa;
+            _condivisi = new StatoDatiCondivisi(() => _sincronizzazione);
+
             VociNavigazione =
             [
                 new VoceNavigazione(TipoVoce.Voce, ChiavePanoramica, "Panoramica", "\uE80A",
@@ -61,11 +78,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                 new VoceNavigazione(TipoVoce.Nota, ChiaveNota, "Le sezioni di lavoro di IMC Fiorenza arriveranno un po' alla volta."),
             ];
 
-            VociBarraStato =
-            [
-                new VoceBarraStato(ChiavePanoramica, "Nessun servizio in background", LivelloStato.Spento,
-                    "IMC Fiorenza non ha ancora servizi in background: nessuna cartella sorvegliata, nessun controllo della posta"),
-            ];
+            VociBarraStato = [_condivisi.Treni.Voce, _condivisi.Mail.Voce];
 
             AvvisiImpostazioni = [_avvisoDatabase];
         }
@@ -87,11 +100,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         public ISbloccoSviluppo Sviluppo => _sviluppo;
 
-        public string? LavoroInBackground => null;
+        public string? LavoroInBackground => _database is null ? null : "sorvegliare i dati condivisi su SharePoint";
 
         public string? AvvisoUscita => null;
 
-        public string? OperazioneInCorso => null;
+        public string? OperazioneInCorso => _servizi?.OperazioneInCorso;
 
         public string SegnapostoRicerca => "Cerca una pagina…";
 
@@ -111,13 +124,53 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             _orologio = new OrologioCornice();
             _orologio.ImpostaInVista(host.FinestraInVista);
             _panoramica = new PanoramicaFiorenzaViewModel(_orologio);
+
+            if (_database is { } database) AvviaServizi(host.CartellaSito, database, _anomalie);
+            else _condivisi.Applica(new OrigineDatiCambiata(StatoFonte.NonDisponibile, StatoFonte.NonDisponibile, LetturaInCorso: false));
             return Task.CompletedTask;
         }
 
-        public Task DisattivaAsync()
+        /// <summary>
+        /// La sincronizzazione parte in background: la finestra mostra subito Fiorenza con i dati locali, SharePoint arriva un
+        /// istante dopo. Un database che non si apre non ne ha bisogno: non saprebbe dove scrivere.
+        /// </summary>
+        private void AvviaServizi(string cartellaSito, DatabaseFiorenza database, RegistroAnomalie anomalie)
         {
-            if (_disattivato) return Task.CompletedTask;
+            var bus = _bus = new EventBus();
+            bus.Sottoscrivi<OrigineDatiCambiata>(_condivisi.Applica);
+            bus.Sottoscrivi<DatiFiorenzaModificati>(OnDatiModificati);
+
+            _servizi = new ContestoServizi(Descrittore.Nome, _ =>
+            [
+                new ServizioSito("dati condivisi da SharePoint",
+                    avvia: (_, _) =>
+                    {
+                        var sincronizzazione = SincronizzazioneSharePoint.Crea(bus, cartellaSito, database, anomalie, _cartellaCondivisa);
+                        _sincronizzazione = sincronizzazione;
+                        sincronizzazione.Avvia();
+                        return Task.CompletedTask;
+                    },
+                    ferma: () =>
+                    {
+                        var sincronizzazione = _sincronizzazione;
+                        _sincronizzazione = null;
+                        return sincronizzazione?.FermaAsync() ?? Task.CompletedTask;
+                    }),
+            ], anomalie);
+            _ = _servizi.AttivaAsync(); // non lancia: un avvio non riuscito va nel log del sito
+        }
+
+        public async Task DisattivaAsync()
+        {
+            if (_disattivato) return;
             _disattivato = true;
+
+            // Prima i servizi (watcher, timer, letture in corso) e il bus: da qui in poi nessun evento raggiunge più le pagine,
+            // e l'altro cantiere parte a mani libere.
+            if (_servizi is { } servizi) await servizi.SospendiAsync();
+            _servizi = null;
+            _bus?.Chiudi();
+            _bus = null;
 
             _sviluppo.Blocca();
             if (_vistaSviluppo is not null)
@@ -141,7 +194,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             _orologio = null;
 
             _host = null;
-            return Task.CompletedTask;
         }
 
         public ValueTask DisposeAsync() => new(DisattivaAsync());
@@ -165,10 +217,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             if (_vistaSviluppo is not null) return _vistaSviluppo;
 
             _vistaSviluppo = new SviluppoFiorenzaView { DataContext = _sviluppo };
+            _vistaSviluppo.MostraOrigine(_condivisi);
             if (_database is { } database && _anomalie is { } anomalie)
             {
                 _vistaSviluppo.Database.Collega(new EditorTabelle(database), (titolo, errore) => anomalie.RegistraAnomalia(titolo, errore));
                 _vistaSviluppo.Database.DatiCambiati += OnDatiCambiati;
+                if (_impostazioni?.Stato is { } stato) _vistaSviluppo.Destinatari.MostraRubrica(stato.IndirizziEmail);
             }
             else
             {
@@ -178,13 +232,30 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             return _vistaSviluppo;
         }
 
-        /// <summary>Dopo una modifica in Sviluppo › Database, il riepilogo nelle Impostazioni dice le righe di adesso.</summary>
+        /// <summary>Una modifica in Sviluppo › Database: la sincronizzazione ricalcola che cosa differisce da SharePoint.</summary>
         private void OnDatiCambiati()
+        {
+            RileggiStato();
+            _bus?.Pubblica(new DatiFiorenzaModificati(Tabella: null, DaSharePoint: false));
+        }
+
+        /// <summary>Righe arrivate da SharePoint: le pagine aperte mostrano i dati nuovi senza riavvio.</summary>
+        private void OnDatiModificati(DatiFiorenzaModificati evento)
+        {
+            if (!evento.DaSharePoint) return;
+            RileggiStato();
+            _vistaSviluppo?.Database.AggiornataDaSharePoint(evento.Tabella);
+        }
+
+        /// <summary>Il riepilogo nelle Impostazioni e il numero di contatti dicono le righe di adesso.</summary>
+        private void RileggiStato()
         {
             if (_database is null || _impostazioni is null) return;
             try
             {
-                _impostazioni.Aggiorna(_database.LeggiStato());
+                var stato = _database.LeggiStato();
+                _impostazioni.Aggiorna(stato);
+                _vistaSviluppo?.Destinatari.MostraRubrica(stato.IndirizziEmail);
             }
             catch (SqliteException ex)
             {
@@ -217,7 +288,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             yield return new VoceRicerca(VaiA, "Sviluppo (protetto)", "\uE72E", () => host.Naviga(ChiaviShell.Sviluppo));
         }
 
-        public void VisibilitaCambiata(bool inVista) => _orologio?.ImpostaInVista(inVista);
+        public void VisibilitaCambiata(bool inVista)
+        {
+            _orologio?.ImpostaInVista(inVista);
+            if (inVista) _sincronizzazione?.Ricontrolla();
+        }
 
         /// <summary>
         /// Crea il database se manca e ne porta lo schema all'ultima versione. Se non riesce, Fiorenza parte lo stesso: la
@@ -233,7 +308,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                 var stato = database.LeggiStato();
                 _avvisoDatabase.Visibile = false;
                 _database = database;
-                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato, errore: null);
+                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato, errore: null) { Condivisi = _condivisi };
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -243,7 +318,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                     : $"Il database non è disponibile: {ex.Message}" + (dettagli is null ? string.Empty : $" I dettagli sono in {dettagli}.");
                 _avvisoDatabase.Suggerimento = "Il database di IMC Fiorenza non è disponibile: il motivo è nelle Impostazioni";
                 _avvisoDatabase.Visibile = true;
-                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato: null, errore);
+                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato: null, errore) { Condivisi = _condivisi };
             }
         }
     }

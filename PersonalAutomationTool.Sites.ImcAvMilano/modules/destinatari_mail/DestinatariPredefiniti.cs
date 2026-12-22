@@ -17,7 +17,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail
     /// <summary>
     /// Destinatari predefiniti e aggiornamenti noti, cioè indirizzi email reali: <b>fuori dal codice e dall'eseguibile
     /// pubblici</b>. Vivono in <c>destinatari_predefiniti.json</c> nella cartella SharePoint condivisa e arrivano al
-    /// programma con <see cref="PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database.DatiCondivisiSharePoint"/>
+    /// programma con <see cref="PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi.SincronizzazioneSharePoint"/>
     /// (§6.1-sexagies-quinquies di PROJECT_MEMORY.md). Il formato è in <c>destinatari_predefiniti.esempio.json</c>
     /// (indirizzi finti), accanto a questo file.
     /// </summary>

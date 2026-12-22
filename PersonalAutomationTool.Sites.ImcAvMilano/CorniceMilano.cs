@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows.Input;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
@@ -95,7 +96,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano
             _statoTabulato = new VoceBarraStato(ImcAvMilanoSiteModule.ChiaveVerifiche, string.Empty, LivelloStato.Spento,
                 "Tabulato REALTIME IMC in LOG & DUMP: alimenta la colonna TABULATO di VERIFICHE");
             _statoRete = new VoceBarraStato(ChiaviShell.Impostazioni, string.Empty, LivelloStato.Spento, "Connessione per «LOG e DUMP in rete»");
-            VociBarraStato = [_statoLogDump, _statoVerifiche, _statoTabulato, _statoRete];
+            // Da dove vengono treni e mail: le stesse voci che si leggono in Sviluppo e nelle Impostazioni.
+            var condivisi = StatoDatiCondivisi.Predefinito;
+            VociBarraStato = [condivisi.Treni.Voce, condivisi.Mail.Voce, _statoLogDump, _statoVerifiche, _statoTabulato, _statoRete];
 
             // ── Pallini di Impostazioni ──
             _avvisoHitachi = new PuntoStato(LivelloStato.Attenzione, visibile: false);

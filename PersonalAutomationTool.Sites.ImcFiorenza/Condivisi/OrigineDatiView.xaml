@@ -1,0 +1,43 @@
+<UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Condivisi.OrigineDatiView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell">
+    <!-- Da dove vengono treni e mail di IMC Fiorenza, con «Ricarica da SharePoint». In Sviluppo › Database, Sviluppo ›
+         Destinatari mail e nelle Impostazioni. Il contesto è lo StatoDatiCondivisi del modulo; senza, non si vede. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+        <converters:LivelloStatoBrushConverter x:Key="ColoreLivello"/>
+    </UserControl.Resources>
+
+    <Border Style="{StaticResource TemaCard}" Padding="16,10">
+        <DockPanel>
+            <Button x:Name="BtnRicarica" DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding RicaricaCommand}"
+                    VerticalAlignment="Center" Margin="14,0,0,0" ToolTip="Rilegge subito i file della cartella condivisa, senza perdere le modifiche locali">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE753;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                    <TextBlock Text="Ricarica da SharePoint"/>
+                </StackPanel>
+            </Button>
+            <StackPanel VerticalAlignment="Center">
+                <DockPanel ToolTip="{Binding Treni.Spiegazione}">
+                    <Ellipse Style="{StaticResource TemaPunto}" Fill="{Binding Treni.Voce.Livello, Converter={StaticResource ColoreLivello}}" Margin="0,0,9,0"/>
+                    <TextBlock x:Name="TxtTreni" Text="{Binding Treni.Voce.Testo}" FontSize="13" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
+                </DockPanel>
+                <TextBlock x:Name="TxtModificheTreni" FontSize="12" Foreground="{DynamicResource BrushAttenzione}" TextWrapping="Wrap" Margin="17,2,0,0"
+                           Visibility="{Binding Treni.HaModificheLocali, Converter={StaticResource VisibileSeVero}}">
+                    <Run Text="{Binding Treni.ModificheLocali, Mode=OneWay}"/>
+                    <Hyperlink x:Name="LinkTreni" Command="{Binding UsaSharePointTreniCommand}" Foreground="{DynamicResource BrushPrimario}">Usa la versione di SharePoint</Hyperlink>
+                </TextBlock>
+                <DockPanel ToolTip="{Binding Mail.Spiegazione}" Margin="0,5,0,0">
+                    <Ellipse Style="{StaticResource TemaPunto}" Fill="{Binding Mail.Voce.Livello, Converter={StaticResource ColoreLivello}}" Margin="0,0,9,0"/>
+                    <TextBlock x:Name="TxtMail" Text="{Binding Mail.Voce.Testo}" FontSize="13" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
+                </DockPanel>
+                <TextBlock x:Name="TxtModificheMail" FontSize="12" Foreground="{DynamicResource BrushAttenzione}" TextWrapping="Wrap" Margin="17,2,0,0"
+                           Visibility="{Binding Mail.HaModificheLocali, Converter={StaticResource VisibileSeVero}}">
+                    <Run Text="{Binding Mail.ModificheLocali, Mode=OneWay}"/>
+                    <Hyperlink x:Name="LinkMail" Command="{Binding UsaSharePointMailCommand}" Foreground="{DynamicResource BrushPrimario}">Usa la versione di SharePoint</Hyperlink>
+                </TextBlock>
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</UserControl>

@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
@@ -40,6 +41,7 @@ internal static class ServiziMilano
         ArgumentNullException.ThrowIfNull(host);
 
         IDisposable? flotte = null;
+        SincronizzazioneSharePoint? condivisi = null;
 
         return
         [
@@ -65,6 +67,17 @@ internal static class ServiziMilano
             new ServizioSito("sorveglianza della configurazione",
                 avvia: () => MonitorConfigurazione.Avvia(PercorsiMilano.AssicuraCartella(), SitoImcAvMilano.Id, bus),
                 ferma: MonitorConfigurazione.Ferma),
+
+            // Treni, rubrica e destinatari dalla cartella SharePoint condivisa, altrimenti la copia locale. Dopo le due
+            // sorveglianze qui sopra: sono loro ad annunciare alle pagine ciò che scrive. Non attende SharePoint.
+            new ServizioSito("dati condivisi da SharePoint",
+                avvia: (_, _) =>
+                {
+                    condivisi = SincronizzazioneSharePoint.Crea(bus);
+                    condivisi.Avvia();
+                    return Task.CompletedTask;
+                },
+                ferma: () => Interlocked.Exchange(ref condivisi, null)?.FermaAsync() ?? Task.CompletedTask),
 
             // LOG & DUMP: un watcher ricorsivo. Al ritorno su Milano le viste rileggono la cartella, che nel frattempo
             // nessuno sorvegliava.

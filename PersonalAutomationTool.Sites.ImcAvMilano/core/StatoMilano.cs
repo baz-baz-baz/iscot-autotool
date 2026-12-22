@@ -1,7 +1,7 @@
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Attivita;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.RealtimeImc;
-using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email.Dialogs;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
@@ -36,7 +36,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core
             StatoRealtimeImc.Azzera();
             StatoPercorsiHitachi.Azzera();
             VerificheViewModel.Azzera();
-            DatiCondivisiSharePoint.Azzera();
+            StatoDatiCondivisi.Azzera();
 
             DestinatariManager.Azzera();
             FlotteCache.Azzera();

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core;
@@ -27,9 +28,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database
         string? Errore = null);
 
     /// <summary>
-    /// Allineamento forzato delle tabelle anagrafiche "master" (<c>flotte</c>; <c>indirizzi_email</c> solo tramite
-    /// <see cref="DatiCondivisiSharePoint"/>, che riusa <see cref="SincronizzaSeNecessario"/>) al seed incorporato nella
-    /// release corrente, all'avvio dell'applicazione.
+    /// Allineamento forzato della tabella anagrafica "master" <c>flotte</c> al seed incorporato nella release corrente,
+    /// all'avvio dell'applicazione, <b>finché i treni non sono mai arrivati da SharePoint</b>: da lì in poi la fonte è quella
+    /// (<see cref="SincronizzazioneSharePoint"/>), e il seed non la sovrascrive più.
     ///
     /// <para>
     /// <b>Il difetto che questa classe corregge.</b> <see cref="EstraiSeedMancanti"/> scrive
@@ -80,13 +81,16 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database
         /// logico della risorsa (il <c>LogicalName</c> nel <c>.csproj</c>, da tenere allineato).
         /// <para>
         /// Non <c>emails.db</c>: la rubrica contiene indirizzi reali e arriva dalla cartella SharePoint condivisa
-        /// (<see cref="DatiCondivisiSharePoint"/>, §6.1-sexagies-quinquies), mai dall'eseguibile pubblico.
+        /// (<see cref="FonteRubrica"/>, §6.1-sexagies-quinquies), mai dall'eseguibile pubblico.
         /// </para>
         /// </summary>
         internal static readonly IReadOnlyList<(string NomeFile, string Risorsa)> SeedIncorporati =
         [
-            ("train_software.db", "Seed.train_software.db"),
+            ("train_software.db", RisorsaTreni),
         ];
+
+        /// <summary>Il seed dei treni; per <see cref="FonteTreni"/> è anche il primo termine di paragone con SharePoint.</summary>
+        internal const string RisorsaTreni = "Seed.train_software.db";
 
         /// <summary>
         /// All'attivazione di IMC AV Milano, prima che qualunque modulo (FlotteCache, DatabaseView, rubrica) apra un
@@ -104,6 +108,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database
             foreach (var (percorso, risorsa) in seed)
             {
                 if (!TabelleMasterPerFile.TryGetValue(Path.GetFileName(percorso), out string[]? tabelle)) continue;
+
+                // Già ricevuto da SharePoint: il seed di una release nuova non lo riporta indietro.
+                if (File.Exists(Path.Combine(PercorsiMilano.Cartella, FonteCondivisa.NomeCartellaSnapshot, Path.GetFileName(percorso)))) continue;
                 risultati.Add(SincronizzaDaRisorsaIncorporata(percorso, assembly, risorsa, tabelle));
             }
 

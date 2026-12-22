@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core;
-using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Verifiche;
 
 namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home
@@ -340,13 +340,12 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home
             risultati.Add(CheckDirectory("LOG & DUMP Radice", LogDumpPathManager.Corrente?.CartellaLogDump ?? string.Empty));
             risultati.Add(CheckDirectory("LOG & DUMP in rete", HomeViewModel.GetLogDumpReteBasePath()));
 
-            // Rubrica e destinatari predefiniti arrivano da qui, non dall'eseguibile (§6.1-sexagies-quinquies): un ERRORE
-            // spiega una rubrica vuota su un PC nuovo. CheckFile apre in lettura, e quindi scarica un file "solo online".
-            string? radiceHitachi = HitachiPathResolver.ResolveRoot();
-            risultati.Add(CheckFile("Rubrica condivisa",
-                DatiCondivisiSharePoint.PercorsoAtteso(userProfile, radiceHitachi, DatiCondivisiSharePoint.NomeRubrica)));
-            risultati.Add(CheckFile("Destinatari predefiniti condivisi",
-                DatiCondivisiSharePoint.PercorsoAtteso(userProfile, radiceHitachi, DatiCondivisiSharePoint.NomeDestinatari)));
+            // Treni, rubrica e destinatari arrivano da qui, non dall'eseguibile (§6.1-sexagies-quinquies): un ERRORE spiega una
+            // rubrica vuota su un PC nuovo. CheckFile apre in lettura, e quindi scarica un file "solo online".
+            string condivisa = CartellaCondivisa.Risolvi();
+            risultati.Add(CheckFile("Treni condivisi", Path.Combine(condivisa, CartellaCondivisa.NomeTreni)));
+            risultati.Add(CheckFile("Rubrica condivisa", Path.Combine(condivisa, CartellaCondivisa.NomeRubrica)));
+            risultati.Add(CheckFile("Destinatari predefiniti condivisi", Path.Combine(condivisa, CartellaCondivisa.NomeDestinatari)));
 
             return risultati;
         }

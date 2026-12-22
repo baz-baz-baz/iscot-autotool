@@ -1,11 +1,13 @@
 <UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.DestinatariFiorenzaView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:condivisi="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Condivisi"
              Background="{DynamicResource BrushSfondo}">
-    <!-- Sviluppo › Destinatari mail di IMC Fiorenza: separati da quelli di Milano, non esistono ancora. Nessun file viene
-         letto o creato. -->
+    <!-- Sviluppo › Destinatari mail di IMC Fiorenza: da dove viene la rubrica e quanti contatti ha. I destinatari per azione,
+         separati da quelli di Milano, non esistono ancora. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="28,24,28,32" MaxWidth="900" HorizontalAlignment="Left">
+            <condivisi:OrigineDatiView x:Name="OrigineDati" DataContext="{x:Null}" Margin="0,0,0,14"/>
             <Border Style="{StaticResource TemaCard}">
                 <DockPanel>
                     <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{DynamicResource BrushSuperficie3}"
@@ -14,6 +16,7 @@
                                    HorizontalAlignment="Center"/>
                     </Border>
                     <StackPanel>
+                        <TextBlock x:Name="TxtRubrica" Style="{StaticResource TemaTestoTenue}" Margin="0,0,0,10" TextWrapping="Wrap" Visibility="Collapsed"/>
                         <TextBlock Text="Destinatari mail di IMC Fiorenza" Style="{StaticResource TemaTitoloCard}"/>
                         <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
                                    Text="Ancora nessuno. I destinatari di IMC Fiorenza si definiranno insieme ai suoi treni e alle sue azioni, che non sono quelli di IMC AV Milano: per questo qui non compaiono, e non vengono copiati, i destinatari di Milano."/>

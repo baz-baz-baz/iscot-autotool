@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Input;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
@@ -11,7 +12,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// <summary>
     /// La sezione di IMC Fiorenza nelle Impostazioni: dov'è il suo database, a che versione è e quante righe ha, oppure
     /// perché non è disponibile. Lo stato si legge all'attivazione del sito e di nuovo dopo una modifica in
-    /// Sviluppo › Database (<see cref="Aggiorna"/>). Dal thread UI.
+    /// Sviluppo › Database o da SharePoint (<see cref="Aggiorna"/>). Dal thread UI.
     /// </summary>
     public sealed class ImpostazioniFiorenzaViewModel : ViewModelBase
     {
@@ -46,6 +47,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         /// <summary>Il file del database.</summary>
         public string PercorsoDatabase { get; }
+
+        /// <summary>Da dove vengono treni e mail; null se la sezione non lo mostra.</summary>
+        public StatoDatiCondivisi? Condivisi { get; init; }
 
         private StatoDatabaseFiorenza? _stato;
         /// <summary>L'ultimo stato letto; null se il database non è disponibile.</summary>

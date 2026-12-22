@@ -31,7 +31,7 @@
                     <StackPanel>
                         <TextBlock Text="Cantiere in allestimento" Style="{StaticResource TemaTitoloCard}"/>
                         <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
-                                   Text="Qui si lavora in modo diverso da IMC AV Milano: le sezioni di lavoro di IMC Fiorenza si aggiungeranno un po' alla volta, man mano che si definisce come si lavora in questo cantiere. Per ora IMC Fiorenza non sorveglia cartelle, non controlla la posta e non tiene nulla in background."/>
+                                   Text="Qui si lavora in modo diverso da IMC AV Milano: le sezioni di lavoro di IMC Fiorenza si aggiungeranno un po' alla volta, man mano che si definisce come si lavora in questo cantiere. Per ora in background c'è una cosa sola: treni e rubrica di IMC Fiorenza si aggiornano da SharePoint, e senza rete resta la copia su questo PC."/>
                     </StackPanel>
                 </DockPanel>
             </Border>

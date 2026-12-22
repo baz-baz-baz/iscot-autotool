@@ -49,12 +49,34 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             });
         }
 
+        /// <summary>
+        /// SharePoint ha cambiato righe del database. La tabella a video si rilegge da sola; se ci sono celle modificate e non
+        /// salvate restano com'erano, e si dice che sotto è arrivata una versione nuova.
+        /// </summary>
+        internal void AggiornataDaSharePoint(string? tabella)
+        {
+            if (_tabella is not { } aperta || (tabella is not null && tabella != aperta)) return;
+            if (HaModifichePendenti())
+            {
+                Mostra("Da SharePoint è arrivata una versione nuova di questa tabella. Le tue modifiche sono ancora qui: salvale, " +
+                       "oppure premi «Ricarica Dati» per vedere la versione nuova.", errore: true);
+                return;
+            }
+
+            object? selezionata = (Griglia.SelectedItem as DataRowView)?[EditorTabelle.Chiave];
+            if (!Carica(aperta)) return;
+            if (selezionata is long chiave)
+                Griglia.SelectedItem = Griglia.Items.Cast<DataRowView>().FirstOrDefault(r => (long)r[EditorTabelle.Chiave] == chiave);
+            Mostra("Tabella aggiornata da SharePoint.");
+        }
+
         /// <summary>Lasciando il sito: la pagina non tiene più il database.</summary>
         internal void Scollega()
         {
             _editor = null;
             _tabella = null;
             Griglia.ItemsSource = null;
+            OrigineDati.DataContext = null;
         }
 
         /// <summary>Celle modificate e non salvate, o una riga in modifica proprio ora.</summary>

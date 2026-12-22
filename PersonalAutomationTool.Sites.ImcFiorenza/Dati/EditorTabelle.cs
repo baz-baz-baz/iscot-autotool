@@ -22,6 +22,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
         /// <summary>La tabella dei treni, la prima che la pagina apre.</summary>
         public const string Flotte = "flotte";
 
+        /// <summary>La rubrica.</summary>
+        public const string Rubrica = "indirizzi_email";
+
         /// <summary>La chiave di ogni tabella: la assegna SQLite, non si modifica.</summary>
         public const string Chiave = "id";
 
@@ -109,7 +112,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
             {
                 // Il numero cambia a ogni riga nuova: due treni con lo stesso tipo e numero non possono esistere.
                 Flotte => "INSERT INTO flotte (tipo, treno) SELECT 'Nuovo', COALESCE(MAX(treno), 0) + 1 FROM flotte WHERE tipo = 'Nuovo' RETURNING id;",
-                "indirizzi_email" => "INSERT INTO indirizzi_email (nome, email, categoria) VALUES ('Nuovo contatto', 'email@example.com', 'Generale') RETURNING id;",
+                Rubrica => "INSERT INTO indirizzi_email (nome, email, categoria) VALUES ('Nuovo contatto', 'email@example.com', 'Generale') RETURNING id;",
                 _ => $"INSERT INTO \"{tabella}\" DEFAULT VALUES RETURNING {Chiave};",
             })!;
         }

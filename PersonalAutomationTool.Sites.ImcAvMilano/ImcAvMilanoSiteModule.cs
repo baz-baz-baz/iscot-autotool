@@ -7,11 +7,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Cartelle;
-using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete;
@@ -89,10 +89,6 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano
             _host = host;
             NotificheMilano.Imposta(host);
 
-            // Rubrica e destinatari predefiniti dalla cartella SharePoint condivisa (§6.1-sexagies-quinquies): in background,
-            // mai bloccante. Senza rete Milano usa i dati già presenti sul PC.
-            DatiCondivisiSharePoint.AvviaAggiornamento();
-
             // Una migrazione rimasta a metà all'avvio (AUDIT_SITI.md §7.7): Milano lavora con i file dove sono, e lo dice.
             if (PercorsiMilano.FileRimastiInRadice.Count is int rimasti and > 0)
             {
@@ -125,6 +121,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano
             _panoramica.Richiesta += Panoramica_Richiesta;
 
             // Le notifiche di Milano: variazioni dei file VERIFICHE, treni con verifiche entrati in cantiere, nuovo Realtime.
+            _sottoscrizioni.Add(bus.Sottoscrivi<OrigineDatiCambiata>(e => StatoDatiCondivisi.Predefinito.Applica(e)));
             _sottoscrizioni.Add(bus.Sottoscrivi<VerificheAggiornate>(OnVerificheAggiornate));
             _sottoscrizioni.Add(bus.Sottoscrivi<TreniConVerificheEntrati>(OnTreniEntrati));
             _sottoscrizioni.Add(bus.Sottoscrivi<VerificaRealtimeOutlookConclusa>(OnRealtimeScaricato));
@@ -333,7 +330,11 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano
             if (e.PropertyName == nameof(HomeViewModel.SchedaAttiva)) _cornice?.SincronizzaSottovoci();
         }
 
-        private void Finestra_Activated(object? sender, EventArgs e) => _cornice?.AggiornaStatoRete();
+        private void Finestra_Activated(object? sender, EventArgs e)
+        {
+            _cornice?.AggiornaStatoRete();
+            SincronizzazioneSharePoint.Corrente?.Ricontrolla();
+        }
 
         /// <summary>Un pulsante della Panoramica: la stessa pagina che si aprirebbe dalla barra laterale.</summary>
         private void Panoramica_Richiesta(object? sender, RichiestaPanoramica richiesta)

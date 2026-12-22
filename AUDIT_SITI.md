@@ -532,7 +532,8 @@ Un commit per blocco, sul ramo `feature/cantieri` (PR #1). Ogni blocco lascia l'
 - **Z6. Statici solo dentro il proprio assembly**, azzerati da `DisattivaAsync` e verificati da un test (§2).
 - **Z7. «Reset a fabbrica» resta della shell**: sposta tutta la cartella dati, tutti e due i siti, come oggi.
 - **Z8. La rubrica SharePoint e i destinatari predefiniti sono solo di Milano.** Fiorenza ha la propria rubrica,
-  vuota.
+  vuota. *Superata il 22/12/2026: anche Fiorenza legge treni e rubrica da SharePoint, con file, codice e copie locali suoi
+  (`ARCHITECTURE_SITES.md` §8-bis). I destinatari per azione restano solo di Milano.*
 - **Z9. Nessuna pagina sopravvive al cambio di sito** (§7.5). Tornare su Milano ricarica le pagine dai file.
 - **Z10. La password di Sviluppo** resta un blocco contro le modifiche accidentali, una copia per sito.
 
@@ -803,7 +804,8 @@ completo.
   sito del registro vive nel suo assembly.
 - **Codice**: i termini vietati per Milano, Fiorenza, shell ed eseguibile. Messa alla prova con un termine piantato in
   un file di Milano e in uno della shell: tutte e due le guardie scattano.
-- **Ciclo di vita**: Fiorenza non ha campi statici modificabili, né watcher o timer.
+- **Ciclo di vita**: Fiorenza non ha campi statici modificabili, né watcher o timer. *(Dal 22/12/2026 watcher e timer sono
+  ammessi solo nella sua `SincronizzazioneSharePoint`.)*
 
 **Differenze dal §7.9.**
 - **Il nome a video «IMC AV Milano» resta ammesso in Fiorenza.** Le sue pagine spiegano all'utente che cosa è separato

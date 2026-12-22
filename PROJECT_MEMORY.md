@@ -6893,7 +6893,7 @@ non contiene dati personali e resta un seed incorporato.
 Copiati il 14/12/2026 da questo PC: la rubrica del progetto e quella della cartella dati erano identiche (`user_version` 2,
 23 righe).
 
-**Come arrivano: `Modules.Database.DatiCondivisiSharePoint`.**
+**Come arrivano: `Modules.Database.DatiCondivisiSharePoint`** *(sostituito da `Core.Condivisi`, §6.1-octogies-bis)***.**
 - `App`, passo 2-ter: `AvviaAggiornamento()` una sola volta, su un thread del pool, dopo la sincronizzazione del seed
   flotte. Mai bloccante.
 - Cartella: `HitachiPathResolver.ResolveRoot()` più i due segmenti.
@@ -8096,6 +8096,36 @@ nuovo con le stesse regole li ritrova in quel commit.
 
 **Verifica.** Suite 1730/1730. Pagina disegnata con i dati veri: elenco, cella modificata e salvata, valore non valido, riga
 nuova ed eliminata, rubrica. Aggiornamento dalla versione 3 provato su una copia del database in uso: 130 treni su 130 come nell'Excel.
+
+### 6.1-octogies-bis SharePoint prima, copia locale di riserva, in tutti e due i siti (ramo `feature/cantieri`) ⭐⭐⭐
+
+**Richiesta.** Treni e indirizzi mail si leggono da SharePoint e si aggiornano da soli; senza rete si lavora con la copia sul
+PC, senza popup né blocchi. Per ora i due siti usano la **stessa cartella** (`OLD MAGAZZINO ETR500 MILANO`): il committente
+creerà più avanti una soluzione dedicata.
+
+**Com'è fatto.** Il giro, i file, le regole e dove si cambia la cartella sono in `ARCHITECTURE_SITES.md` §8-bis. Il codice è una
+copia per sito: `core/Condivisi/` di Milano, che sostituisce `DatiCondivisiSharePoint`, e `Condivisi/` di Fiorenza.
+
+**Scelte da non rifare.**
+- **Una modifica a mano vince su SharePoint**, e la pagina la elenca. Sovrascriverla sarebbe una perdita silenziosa. Il
+  confronto è a tre vie: senza l'ultima copia condivisa (`condivisi\`) non si distingue una modifica locale da una vecchia.
+- **Un file non valido si rifiuta per intero**, anche per una sola riga: mezza flotta è peggio della versione di ieri.
+- **Il seed dei treni di Milano** aggiorna `flotte` solo finché non è arrivata una versione da SharePoint; poi comanda quella.
+- **`destinatari.json` che esiste ma non si legge** non si riscrive più con i predefiniti: prima un blocco momentaneo poteva
+  cancellare le personalizzazioni.
+- **`emails.db` e `destinatari_predefiniti.json` non cambiano nome né formato**: li legge anche la 2.0.16 già installata.
+
+**File esportati su SharePoint (22/12/2026)**, una volta, a mano; i due già presenti non sono stati toccati:
+- `train_software.db`: 278 righe di `flotte` di Milano, uguali al seed;
+- `treni_fiorenza.db`: 130 treni, uguali a `flotte_iniziali.sql`;
+- `emails_fiorenza.db`: 25 contatti. Vengono dal database di Fiorenza salvato dal «Reset a fabbrica» del 21/12, l'ultimo
+  esistente.
+
+Per aggiornarli si sostituisce il file intero; il programma non ci scrive. Nessuna copia va nel repository.
+
+**Verifica.** Suite 1794/1794, compresi i file veri letti in sola lettura. Con l'eseguibile: tutti e due i siti da SharePoint,
+cambio Milano → Fiorenza → Milano, CPU a riposo 0–16 ms ogni 5 s. Con la finestra vera su dati di prova: cartella tolta e
+rimessa in entrambi i siti, passaggio ad ambra e ritorno al verde in circa mezzo secondo.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

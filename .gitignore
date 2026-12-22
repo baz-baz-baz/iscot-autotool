@@ -106,7 +106,7 @@ log_dump_path*.json
 # SharePoint condivisa, non nel repository né nell'eseguibile; eventuali copie locali qui non vanno mai committate.
 # Il formato dei destinatari è in destinatari_predefiniti.esempio.json.
 PersonalAutomationTool.Sites.ImcAvMilano/modules/database/emails.db
-PersonalAutomationTool.Sites.ImcAvMilano/modules/destinatari_mail/destinatari_predefiniti.json
+destinatari_predefiniti.json
 # L'eseguibile di release pubblicato nella radice per `gh release create`: un binario da 100 MB, mai nel repository.
 /PersonalAutomationTool.exe
 # SQLite in modalità WAL: file di lavoro, mai dati sorgente.
@@ -143,7 +143,8 @@ app_prefs*.json
 **/sites/imc_*/
 archivio_pre_siti/
 .migrazione.json
-# Configurazioni di Milano con percorsi personali o indirizzi email.
+# Configurazioni dei siti con percorsi personali o indirizzi email.
+sharepoint_config*.json
 destinatari.json
 shortcuts.json
 hitachi_paths*.json

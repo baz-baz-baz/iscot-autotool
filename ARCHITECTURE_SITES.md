@@ -79,7 +79,8 @@ successivo.
 
 **Servizi in background** (watcher, timer, Outlook): ogni servizio è un `IServizioSito` registrato in un
 `ContestoServizi` dell'attivazione. Partono fuori dal thread UI e si fermano in ordine inverso, ciascuno con un tempo
-massimo. Un sito senza servizi non ha thread, watcher né timer, e la CPU resta a riposo.
+massimo. Un sito senza servizi non ha thread, watcher né timer, e la CPU resta a riposo. I dati condivisi (§8-bis) sono
+un servizio di ciascun sito.
 
 ## 5. Il cambio a caldo
 
@@ -104,8 +105,8 @@ Ogni sito ha la sua password di Sviluppo, che è un blocco contro le modifiche a
 ├─ crash.log                    crash del processo, anomalie della shell, migrazione all'avvio
 ├─ archivio_pre_siti\<data>\    originali della vecchia struttura, mai cancellati in automatico
 └─ sites\
-   ├─ imc_av_milano\            database\, configurazioni, logs\anomalie.log, temp\
-   └─ imc_fiorenza\             database\imc_fiorenza.db, profilo_utente.json, logs\anomalie.log
+   ├─ imc_av_milano\            database\, condivisi\, configurazioni, logs\anomalie.log, temp\
+   └─ imc_fiorenza\             database\imc_fiorenza.db, condivisi\, profilo_utente.json, logs\anomalie.log
 ```
 
 - Un sito conosce solo la propria cartella (`ISiteHost.CartellaSito`), mai quella dell'altro.
@@ -116,6 +117,8 @@ Ogni sito ha la sua password di Sviluppo, che è un blocco contro le modifiche a
   - le anomalie della shell.
 
   Se il log del sito non è scrivibile, la voce va in `crash.log`.
+- `condivisi\` contiene l'ultima copia valida di ogni file SharePoint del sito (§8-bis). Non è una cache da svuotare: è
+  la base con cui si riconoscono le modifiche locali.
 - Il «reset a fabbrica» è della shell e sposta l'intera cartella dati, tutti i siti.
 
 ## 7. Stato statico
@@ -145,6 +148,41 @@ nelle tabelle dell'altro.
   - I dati iniziali si scrivono una volta sola, con il passo 4 dello schema: ciò che l'utente cambia o elimina non torna.
     Per portare dati nuovi sulle macchine già in uso serve un passo in più, non una modifica a `flotte_iniziali.sql`.
 
+## 8-bis. Dati condivisi su SharePoint
+
+SharePoint è la fonte principale di treni e indirizzi mail; il database in `sites\<id>\database\` è la copia con cui il
+sito lavora sempre, anche senza rete. Ogni sito ha la sua sincronizzazione, copiata e non condivisa: Milano in
+`core/Condivisi/`, Fiorenza in `Condivisi/`.
+
+**I file.** Per ora i due siti leggono dalla **stessa cartella**, `Hitachi Group\SSB_SST - Interventi ETR500\OLD MAGAZZINO
+ETR500 MILANO`. A tenerli separati sono i nomi, che non devono mai coincidere (lo verifica un test):
+
+| Sito | Treni | Mail |
+|---|---|---|
+| Milano | `train_software.db` (`flotte`) | `emails.db` (rubrica), `destinatari_predefiniti.json` |
+| Fiorenza | `treni_fiorenza.db` (`flotte`) | `emails_fiorenza.db` (rubrica) |
+
+**Dove si cerca la cartella.** Desktop, profilo dell'utente, OneDrive e la giunzione `C:\SP_Sync`. Su un PC che la tiene
+altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_config.json` (Milano) o in
+`sharepoint_config.json` (Fiorenza). Per dare a un sito una cartella sua si cambia solo la sua `CartellaCondivisa`.
+
+**Il giro**, per ogni file, indipendente dagli altri:
+1. `LettoreFileSincronizzato`: apre in sola lettura con `FileShare.ReadWrite | Delete`, copia i byte, chiude, calcola
+   SHA-256. Riprova tre volte sui blocchi brevi, con un tempo massimo di 30 s. SQLite non apre mai il file di SharePoint.
+2. Impronta uguale all'ultima: fine.
+3. Convalida su una copia locale: struttura, righe, regole del sito. Un file non valido si rifiuta **per intero**.
+4. Fusione (`FusioneATreVie`) fra l'ultima copia condivisa, il database locale e il file nuovo. Arriva tutto, tranne le voci
+   modificate a mano su questo PC: restano, elencate nella pagina, finché l'utente non sceglie «Usa la versione di SharePoint».
+5. Scrittura in una transazione, poi la copia in `condivisi\` con `ScritturaAtomica`, poi l'evento sul bus del sito.
+
+**Regole.**
+- Il programma non scrive mai su SharePoint. Le modifiche di Sviluppo restano sul PC.
+- Una lettura fallita non svuota e non sostituisce nulla: si resta sui dati locali e lo dicono la barra di stato, Sviluppo e
+  Impostazioni. Nessun popup. Ogni passaggio SharePoint ↔ copia locale va in `logs\anomalie.log` con il motivo.
+- `SorveglianzaCartellaSincronizzata` segue la cartella e, se manca, l'antenato più vicino che esiste: il ritorno è
+  automatico. Solo durante il ripiego c'è anche un tentativo ogni 10 minuti; altrimenti nessun controllo periodico.
+- I quattro strumenti nominati qui stanno nella shell perché sono neutri e senza stato: file, byte e chiavi, mai treni.
+
 ## 9. Aggiungere un sito
 
 1. Un progetto `PersonalAutomationTool.Sites.<Nome>`: libreria WPF che referenzia solo la shell, con
@@ -159,9 +197,10 @@ nelle tabelle dell'altro.
 | Guardia | Dove |
 |---|---|
 | Riferimenti fra progetti | Il compilatore |
-| Progetti, assembly, termini vietati nel codice, statici di Fiorenza, watcher e timer di Fiorenza | `Tests/Architettura/ArchitetturaSitiTests.cs` |
+| Progetti, assembly, termini vietati nel codice, statici di Fiorenza, watcher e timer di Fiorenza solo nella sincronizzazione, nomi dei file SharePoint distinti fra i siti, nessun percorso personale | `Tests/Architettura/ArchitetturaSitiTests.cs` |
 | Statici di Milano azzerati | `Tests/Siti/ImcAvMilano/StatoMilanoTests.cs` |
 | Servizi di Milano fermi dopo la sospensione | `Tests/Siti/ImcAvMilano/ServiziMilanoTests.cs` |
+| Dati condivisi: ripiego, ritorno, file non validi, modifiche locali, arresto | `Tests/Siti/<sito>/Condivisi/` |
 | Cambio a caldo con Sviluppo sbloccato e una bozza | `Tests/Shell/MainWindowSitiTests.cs` |
 
 I termini vietati:

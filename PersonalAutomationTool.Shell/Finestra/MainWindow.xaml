@@ -458,7 +458,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="58"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="30"/>
+                <RowDefinition Height="Auto" MinHeight="30"/>
             </Grid.RowDefinitions>
 
             <!-- Intestazione: dove sono, la ricerca rapida (Ctrl+K), l'orologio e la campanella delle notifiche -->
@@ -526,24 +526,24 @@
                                    ToolTip="{Binding SuggerimentoInBackground}"/>
                         <TextBlock Text="{Binding Versione}" FontSize="12" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center" Margin="14,0,6,0"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" ClipToBounds="True">
-                        <Button x:Name="BtnStatoSito" Style="{StaticResource TemaVoceStato}" Click="SitoStato_Click"
+                    <DockPanel ClipToBounds="True">
+                        <Button x:Name="BtnStatoSito" DockPanel.Dock="Left" Height="29" VerticalAlignment="Top" Style="{StaticResource TemaVoceStato}" Click="SitoStato_Click"
                                 ToolTip="Il cantiere attivo: un clic per cambiarlo">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE707;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding Sito.Attivo.Nome}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <!-- Ciò che lavora in background per il sito attivo. -->
+                        <!-- Ciò che lavora in background per il sito attivo. In una finestra stretta le voci vanno a capo: nessuna sparisce. -->
                         <ItemsControl x:Name="VociStato" ItemsSource="{Binding VociBarraStato}" Focusable="False">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal"/>
+                                    <WrapPanel/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type siti:VoceBarraStato}">
-                                    <Button Style="{StaticResource TemaVoceStato}" Click="VoceStato_Click" ToolTip="{Binding Suggerimento}">
+                                    <Button Height="29" Style="{StaticResource TemaVoceStato}" Click="VoceStato_Click" ToolTip="{Binding Suggerimento}">
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse Style="{StaticResource TemaPunto}" Width="7" Height="7" Margin="0,0,6,0"
                                                      Fill="{Binding Livello, Converter={StaticResource ColoreLivello}}"/>
@@ -553,7 +553,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
+                    </DockPanel>
                 </DockPanel>
             </Border>
         </Grid>

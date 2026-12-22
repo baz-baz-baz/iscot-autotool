@@ -43,7 +43,10 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core
 
         private static readonly string[] VariabiliOneDrive = ["OneDriveCommercial", "OneDrive", "OneDriveConsumer"];
 
-        private static string ConfigFilePath => PercorsiMilano.DataFile("paths_config.json");
+        /// <summary>Gli override di questo PC, nella cartella del sito. Mai nel repository: contiene percorsi personali.</summary>
+        public const string NomeFileConfigurazione = "paths_config.json";
+
+        private static string ConfigFilePath => PercorsiMilano.DataFile(NomeFileConfigurazione);
 
         /// <summary>
         /// Risolve la radice <c>"Hitachi Group"</c> attiva su questa macchina, oppure
@@ -202,16 +205,24 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core
         /// deliberatamente un file letto, non gestito da un dialog, come richiesto: l'unico caso d'uso
         /// previsto è un intervento mirato di supporto.
         /// </summary>
-        internal static string? LeggiOverrideManuale()
+        internal static string? LeggiOverrideManuale() => LeggiConfigurazione()?.HitachiGroupRootOverride is { } radice && !string.IsNullOrWhiteSpace(radice)
+            ? radice
+            : null;
+
+        /// <summary>
+        /// La cartella con i dati condivisi (treni, rubrica, destinatari), se su questo PC non è quella solita: vedi
+        /// <see cref="Condivisi.CartellaCondivisa"/>.
+        /// </summary>
+        internal static string? LeggiOverrideCartellaDati() => LeggiConfigurazione()?.CartellaDatiCondivisi is { } cartella && !string.IsNullOrWhiteSpace(cartella)
+            ? cartella
+            : null;
+
+        private static PathsOverrideConfig? LeggiConfigurazione()
         {
             try
             {
                 string percorso = ConfigFilePath;
-                if (!File.Exists(percorso)) return null;
-
-                string json = File.ReadAllText(percorso);
-                var config = JsonSerializer.Deserialize<PathsOverrideConfig>(json);
-                return string.IsNullOrWhiteSpace(config?.HitachiGroupRootOverride) ? null : config.HitachiGroupRootOverride;
+                return File.Exists(percorso) ? JsonSerializer.Deserialize<PathsOverrideConfig>(File.ReadAllText(percorso)) : null;
             }
             catch (Exception ex)
             {
@@ -221,9 +232,13 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core
         }
     }
 
-    /// <summary>Schema di <c>paths_config.json</c>: un solo campo opzionale, per ora.</summary>
+    /// <summary>Schema di <c>paths_config.json</c>: tutti i campi sono opzionali.</summary>
     internal sealed class PathsOverrideConfig
     {
+        /// <summary>La radice "Hitachi Group", se non è in un posto noto (es. una giunzione).</summary>
         public string? HitachiGroupRootOverride { get; set; }
+
+        /// <summary>La cartella con i file condivisi di Milano, se non è quella solita sotto la radice.</summary>
+        public string? CartellaDatiCondivisi { get; set; }
     }
 }

@@ -1,6 +1,7 @@
 <UserControl x:Class="PersonalAutomationTool.Sites.ImcAvMilano.ImpostazioniMilanoView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:condivisi="clr-namespace:PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi"
              xmlns:controls="clr-namespace:PersonalAutomationTool.Shell.Controlli;assembly=PersonalAutomationTool.Shell"
              xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell">
     <!-- Le Impostazioni di IMC AV Milano, dentro la pagina Impostazioni della shell: cartella LOG & DUMP, connessione di rete,
@@ -130,6 +131,9 @@
                                Text="Host, utente e password sono cifrati per l'utente Windows corrente e non fanno parte del programma."/>
                 </StackPanel>
             </Border>
+
+            <!-- ===== Dati condivisi: origine di treni e mail ===== -->
+            <condivisi:OrigineDatiView x:Name="OrigineDati" ConSostituzione="False" Margin="0,0,0,14"/>
 
             <!-- ===== Percorsi Hitachi ===== -->
             <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">

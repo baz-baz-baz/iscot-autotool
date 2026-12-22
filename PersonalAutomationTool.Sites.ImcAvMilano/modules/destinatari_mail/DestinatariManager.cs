@@ -134,7 +134,8 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail
 
                 // Predefiniti non ancora arrivati da SharePoint (lettura in corso, OneDrive offline): la struttura serve
                 // subito, ma salvarla vuota la renderebbe definitiva — il file si crea quando i predefiniti ci sono.
-                if (Predefiniti is not null) SaveConfig(data);
+                // Un file che c'è ma ora non si legge (bloccato, accesso negato) non si riscrive: dentro ci sono i dati dell'utente.
+                if (Predefiniti is not null && !IlleggibileOra(path, json)) SaveConfig(data);
                 return data;
             }
 
@@ -151,8 +152,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail
 
         /// <summary>
         /// Destinatari predefiniti e aggiornamenti noti: indirizzi reali, quindi fuori dal codice e dall'eseguibile
-        /// pubblici. Li imposta <see cref="PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database.DatiCondivisiSharePoint"/> dopo averli
-        /// letti dalla cartella SharePoint condivisa (§6.1-sexagies-quinquies di PROJECT_MEMORY.md); i test li sostituiscono
+        /// pubblici. Li imposta <see cref="PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi.FonteDestinatari"/> dopo averli
+        /// letti dalla cartella SharePoint condivisa, o dal suo ultimo snapshot locale (§6.1-sexagies-quinquies di
+        /// PROJECT_MEMORY.md); i test li sostituiscono
         /// con indirizzi finti. <see langword="null"/> finché non sono arrivati: azioni con destinatari vuoti, nessun
         /// aggiornamento, e <see cref="LoadConfig"/> non crea <c>destinatari.json</c>.
         /// </summary>
@@ -212,12 +214,34 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail
             return true;
         }
 
+        /// <summary>Una scrittura alla volta: il salvataggio dell'utente e l'aggiornamento da SharePoint non si incrociano.</summary>
+        private static readonly object _scrittura = new();
+
+        /// <summary>Sostituisce <c>destinatari.json</c> in un colpo solo: chi lo legge non lo trova mai a metà.</summary>
         public static void SaveConfig(ObservableCollection<TrainConfig> config)
         {
-            string path = GetConfigPath();
-            string json = JsonSerializer.Serialize(config, _jsonOptions);
-            File.WriteAllText(path, json);
-            InvalidateCache();
+            byte[] json = JsonSerializer.SerializeToUtf8Bytes(config, _jsonOptions);
+            lock (_scrittura)
+            {
+                ScritturaAtomica.Scrivi(GetConfigPath(), json);
+                InvalidateCache();
+            }
+        }
+
+        private static bool IlleggibileOra(string percorso, string? json) => json is null && File.Exists(percorso);
+
+        /// <summary>Rilegge la configurazione, la passa a <paramref name="modifica"/> e la salva se questa dice di averla cambiata.</summary>
+        /// <exception cref="IOException">Il file c'è ma non si legge: non viene toccato.</exception>
+        internal static void Modifica(Func<ObservableCollection<TrainConfig>, bool> modifica)
+        {
+            ArgumentNullException.ThrowIfNull(modifica);
+            lock (_scrittura)
+            {
+                string percorso = GetConfigPath();
+                if (IlleggibileOra(percorso, ReadConfigJson(percorso))) throw new IOException("destinatari.json non si legge");
+                var config = LoadConfig();
+                if (modifica(config)) SaveConfig(config);
+            }
         }
 
         public static EmailActionConfig? GetRecipients(string trainType, string actionName)

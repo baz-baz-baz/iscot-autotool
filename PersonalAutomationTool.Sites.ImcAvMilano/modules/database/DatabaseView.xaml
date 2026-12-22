@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:condivisi="clr-namespace:PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800"
              Background="{DynamicResource BrushSfondo}"
@@ -19,7 +20,9 @@
 
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
             <TextBlock Text="Esploratore database SQLite" Style="{StaticResource TemaTitoloPagina}"/>
-            <TextBlock Text="Consulta e modifica le tabelle dei database del programma." Style="{StaticResource TemaSottotitoloPagina}"/>
+            <TextBlock Text="Consulta e modifica la copia locale dei database. Le modifiche restano su questo PC: SharePoint non viene scritto, e un suo aggiornamento non le cancella."
+                       Style="{StaticResource TemaSottotitoloPagina}" TextWrapping="Wrap"/>
+            <condivisi:OrigineDatiView x:Name="OrigineDati" Margin="0,14,0,0"/>
         </StackPanel>
 
         <Border Grid.Row="1" Style="{StaticResource TemaCard}" Padding="16,12" Margin="0,0,0,14">

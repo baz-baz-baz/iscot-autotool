@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -16,9 +17,9 @@ using Xunit;
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 {
     /// <summary>
-    /// Il modulo di IMC Fiorenza (AUDIT_SITI.md §7.6): nessun servizio in background, il profilo e il database nella sua
-    /// cartella, la sua sezione nelle Impostazioni, la sua pagina Sviluppo con la sua password, e nulla che sopravviva alla
-    /// disattivazione. Host senza finestra, cartella temporanea, sul thread WPF. Nella collezione del log degli errori
+    /// Il modulo di IMC Fiorenza (AUDIT_SITI.md §7.6): un solo servizio in background (i dati condivisi), il profilo e il
+    /// database nella sua cartella, la sua sezione nelle Impostazioni, la sua pagina Sviluppo con la sua password, e nulla che
+    /// sopravviva alla disattivazione. Host senza finestra, cartelle temporanee (anche quella condivisa), sul thread WPF. Nella collezione del log degli errori
     /// perché un database non disponibile si registra lì (su un file temporaneo).
     /// </summary>
     [Collection("CrashReporterLog")]
@@ -42,9 +43,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             try { File.Delete(_logErrori); } catch (IOException) { }
         }
 
+        /// <summary>La cartella SharePoint dei test: non c'è finché un test non la crea.</summary>
+        private string Condivisa => Path.Combine(_cartellaSito.FullName, "OneDrive", "condivisa");
+
         private ImcFiorenzaSiteModule Attiva()
         {
-            var modulo = new ImcFiorenzaSiteModule();
+            var modulo = new ImcFiorenzaSiteModule(() => Condivisa);
             var attivazione = modulo.AttivaAsync(new HostSpento(_cartellaSito.FullName, Dispatcher.CurrentDispatcher), CancellationToken.None);
             Assert.True(attivazione.IsCompletedSuccessfully);
             return modulo;
@@ -52,13 +56,32 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
         private static void Disattiva(ISiteModule modulo)
         {
-            Assert.True(modulo.DisattivaAsync().IsCompletedSuccessfully);
+            Attendi(modulo.DisattivaAsync());
             Assert.True(modulo.DisposeAsync().IsCompletedSuccessfully);
         }
 
-        /// <summary>Un sito non ancora configurato: niente che lavori in background, nessun motivo per trattenere un cambio.</summary>
+        /// <summary>Attende sul thread WPF senza bloccarlo: gli eventi e le continuazioni passano dal dispatcher.</summary>
+        private static void Attendi(Task compito)
+        {
+            var attesa = new DispatcherFrame();
+            _ = compito.ContinueWith(_ => attesa.Continue = false, TaskScheduler.Default);
+            Dispatcher.PushFrame(attesa);
+            compito.GetAwaiter().GetResult();
+        }
+
+        private static void AttendiFinoA(Func<bool> condizione)
+        {
+            var limite = DateTime.UtcNow + Attesa.Massima;
+            while (!condizione())
+            {
+                Assert.True(DateTime.UtcNow < limite, "condizione non raggiunta in tempo");
+                Attendi(Task.Delay(20));
+            }
+        }
+
+        /// <summary>Un solo servizio, i dati condivisi, detto nella barra di stato; nessun motivo per trattenere un cambio.</summary>
         [Fact]
-        public void Attivo_NessunServizioNessunaOperazione()
+        public void Attivo_SoloIDatiCondivisiInBackground()
         {
             AmbienteWpfTest.Esegui(() =>
             {
@@ -66,13 +89,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 try
                 {
                     Assert.Same(SitoImcFiorenza.Descrittore, modulo.Descrittore);
-                    Assert.Null(modulo.LavoroInBackground);
+                    Assert.Equal("sorvegliare i dati condivisi su SharePoint", modulo.LavoroInBackground);
                     Assert.Null(modulo.AvvisoUscita);
                     Assert.Null(modulo.OperazioneInCorso);
                     Assert.Null(modulo.ModificheNonSalvate());
                     Assert.Equal(0, modulo.ContatoreBadge);
                     Assert.False(Assert.Single(modulo.AvvisiImpostazioni).Visibile);
-                    Assert.Equal(LivelloStato.Spento, Assert.Single(modulo.VociBarraStato).Livello);
+                    AttendiFinoA(() => modulo.VociBarraStato.All(v => v.Livello == LivelloStato.Attenzione));
+                    Assert.Equal(["Treni: Memoria locale (SharePoint non raggiungibile)", "Mail: Memoria locale (SharePoint non raggiungibile)"],
+                        modulo.VociBarraStato.Select(v => v.Testo));
                     Assert.Equal("Cerca una pagina…", modulo.SegnapostoRicerca);
                 }
                 finally
@@ -141,10 +166,57 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
                 Assert.Null(modulo.CreaSezioneImpostazioni());
                 File.Delete(percorso);
-                // Nessuna anomalia: il log di Fiorenza non è nemmeno nato, e la cartella logs con lui.
-                Assert.False(Directory.Exists(Path.GetDirectoryName(LogDelSito)));
+                // Nessuna anomalia: nel log di Fiorenza al più la traccia del ripiego, senza SharePoint.
+                Assert.DoesNotContain("ANOMALIA", File.Exists(LogDelSito) ? File.ReadAllText(LogDelSito) : string.Empty);
             });
         }
+
+        /// <summary>
+        /// SharePoint compare a programma aperto: treni e rubrica arrivano da soli nella tabella a video, nelle Impostazioni e nei
+        /// Destinatari mail, senza riavvio. Una cella modificata e non salvata non si perde.
+        /// </summary>
+        [Fact]
+        public void SharePointCompare_LePagineAperteSiAggiornanoSenzaRiavvio()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var modulo = Attiva();
+                try
+                {
+                    var impostazioni = (ImpostazioniFiorenzaViewModel)((FrameworkElement)modulo.CreaSezioneImpostazioni()!).DataContext;
+                    var sviluppo = Assert.IsType<SviluppoFiorenzaView>(modulo.CreaPaginaSviluppo());
+                    Assert.Equal(130, sviluppo.Database.Griglia.Items.Count);
+                    Assert.Equal(Visibility.Visible, sviluppo.Database.OrigineDati.Visibility);
+                    Assert.Equal(Visibility.Visible, sviluppo.Destinatari.OrigineDati.Visibility);
+
+                    ScriviTreni("('ETR421', 18, 'ELO 1'), ('ETR521', 1, 'STB 1')");
+                    DatabaseDiProva.Sostituisci(Path.Combine(Condivisa, "emails_fiorenza.db"), p => DatabaseDiProva.Esegui(p,
+                        "CREATE TABLE indirizzi_email (id INTEGER PRIMARY KEY, nome TEXT, email TEXT, categoria TEXT)",
+                        "INSERT INTO indirizzi_email (email) VALUES ('uno@example.com')"));
+
+                    AttendiFinoA(() => modulo.VociBarraStato.All(v => v.Livello == LivelloStato.Ok));
+                    AttendiFinoA(() => sviluppo.Database.Griglia.Items.Count == 2);
+                    Assert.StartsWith("Treni: SharePoint (aggiornato ", modulo.VociBarraStato[0].Testo);
+                    Assert.Contains("2 treni · 1 indirizzo in rubrica", impostazioni.Riepilogo);
+                    Assert.StartsWith("La rubrica di IMC Fiorenza ha 1 contatto.", sviluppo.Destinatari.TxtRubrica.Text);
+                    Assert.Null(modulo.ModificheNonSalvate());
+
+                    ((System.Data.DataRowView)sviluppo.Database.Griglia.Items[0])["note"] = "in corso";
+                    ScriviTreni("('ETR421', 18, 'ELO 1'), ('ETR521', 1, 'STB 1'), ('ETR521', 2, 'STB 1')");
+                    AttendiFinoA(() => impostazioni.Stato!.Treni == 3);
+                    Assert.Equal("in corso", ((System.Data.DataRowView)sviluppo.Database.Griglia.Items[0])["note"]);
+                    Assert.Contains("versione nuova", sviluppo.Database.TxtEsito.Text);
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+            });
+        }
+
+        private void ScriviTreni(string righe) => DatabaseDiProva.Sostituisci(Path.Combine(Condivisa, "treni_fiorenza.db"), p => DatabaseDiProva.Esegui(p,
+            "CREATE TABLE flotte (id INTEGER PRIMARY KEY, tipo TEXT, treno INTEGER, software TEXT, note TEXT)",
+            $"INSERT INTO flotte (tipo, treno, software) VALUES {righe}"));
 
         /// <summary>
         /// Un database che non si può creare non ferma Fiorenza: parte lo stesso, il pallino accanto a Impostazioni si
@@ -180,7 +252,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
                     // Il resto del sito c'è.
                     Assert.NotNull(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica));
+                    // Senza un database non c'è dove mettere i dati condivisi: la sincronizzazione non parte.
                     Assert.Null(modulo.LavoroInBackground);
+                    Assert.All(modulo.VociBarraStato, v => Assert.Equal(LivelloStato.Errore, v.Livello));
                 }
                 finally
                 {

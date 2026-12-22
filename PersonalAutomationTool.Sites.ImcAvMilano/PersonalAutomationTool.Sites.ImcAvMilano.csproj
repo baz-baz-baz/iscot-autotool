@@ -55,7 +55,7 @@
 
   <!--
     Rubrica (emails.db) e destinatari predefiniti NON sono qui: contengono indirizzi reali e arrivano ai tecnici dalla
-    cartella SharePoint condivisa (Modules.Database.DatiCondivisiSharePoint, PROJECT_MEMORY.md §6.1-sexagies-quinquies).
+    cartella SharePoint condivisa (Core.Condivisi.SincronizzazioneSharePoint, PROJECT_MEMORY.md §6.1-sexagies-quinquies).
     Non aggiungerli come EmbeddedResource né come contenuto: l'eseguibile si scarica liberamente da GitHub.
   -->
 

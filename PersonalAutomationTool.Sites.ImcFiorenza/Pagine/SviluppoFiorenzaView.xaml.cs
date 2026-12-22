@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
@@ -73,6 +74,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (TxtPassword.Password.Length > 0) _stato?.DimenticaErrore();
         }
 
+        /// <summary>Da dove vengono treni e mail, in cima a tutte e due le schede.</summary>
+        internal void MostraOrigine(StatoDatiCondivisi condivisi)
+        {
+            Database.OrigineDati.DataContext = condivisi;
+            Destinatari.OrigineDati.DataContext = condivisi;
+        }
+
         /// <summary>Il database del cantiere non è disponibile: al posto della tabella, il motivo.</summary>
         internal void DatabaseAssente(string motivo)
         {
@@ -89,6 +97,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         internal void Stacca()
         {
             Database.Scollega();
+            Destinatari.OrigineDati.DataContext = null;
             if (_stato is not null) _stato.PropertyChanged -= Stato_PropertyChanged;
             _stato = null;
             DataContext = null;

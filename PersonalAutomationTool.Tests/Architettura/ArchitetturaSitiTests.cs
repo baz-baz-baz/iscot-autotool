@@ -7,10 +7,13 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using PersonalAutomationTool.Composizione;
+using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcAvMilano;
 using PersonalAutomationTool.Sites.ImcFiorenza;
 using Xunit;
+using CondivisiFiorenza = PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
+using CondivisiMilano = PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 
 namespace PersonalAutomationTool.Tests.Architettura
 {
@@ -101,17 +104,18 @@ namespace PersonalAutomationTool.Tests.Architettura
         }
 
         /// <summary>
-        /// IMC Fiorenza non configurato non sorveglia nulla (AUDIT_SITI.md §7.5): nessun suo tipo tiene un watcher o un timer.
-        /// Quando Fiorenza avrà servizi, nasceranno in un <see cref="IServizioSito"/> di <see cref="ContestoServizi"/>, e questa
-        /// guardia cambierà insieme a loro.
+        /// In IMC Fiorenza lavora in background una cosa sola, la sincronizzazione dei dati condivisi: nasce in un
+        /// <see cref="IServizioSito"/> di <see cref="ContestoServizi"/>, che la ferma lasciando il sito. Un watcher o un timer
+        /// altrove sopravviverebbe al cambio di cantiere.
         /// </summary>
         [Fact]
-        public void CicloDiVita_FiorenzaSenzaWatcherNeTimer()
+        public void CicloDiVita_FiorenzaWatcherETimerSoloNellaSincronizzazione()
         {
             Type[] vietati =
             [
                 typeof(FileSystemWatcher), typeof(System.Threading.Timer), typeof(System.Timers.Timer),
                 typeof(System.Windows.Threading.DispatcherTimer), typeof(System.Threading.PeriodicTimer),
+                typeof(SorveglianzaCartellaSincronizzata), typeof(SorveglianzaConFirma), typeof(Debouncer),
             ];
 
             var trovati = (
@@ -119,9 +123,26 @@ namespace PersonalAutomationTool.Tests.Architettura
                 from campo in tipo.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic |
                                              BindingFlags.DeclaredOnly)
                 where vietati.Any(v => v.IsAssignableFrom(campo.FieldType))
-                select $"{tipo.FullName}.{campo.Name} ({campo.FieldType.Name})").ToList();
+                select $"{tipo.Name}.{campo.Name} ({campo.FieldType.Name})").ToList();
 
-            Assert.Empty(trovati);
+            const string Servizio = nameof(CondivisiFiorenza.SincronizzazioneSharePoint);
+            Assert.Equal(
+                [$"{Servizio}._ritentativo (Timer)", $"{Servizio}._sorveglianza ({nameof(SorveglianzaCartellaSincronizzata)})"],
+                trovati.Order(StringComparer.Ordinal));
+        }
+
+        /// <summary>
+        /// Oggi i due cantieri leggono dalla stessa cartella SharePoint: a tenerli separati sono i nomi dei file, che non devono
+        /// mai coincidere.
+        /// </summary>
+        [Fact]
+        public void DatiCondivisi_NessunFileInComune()
+        {
+            string[] milano = [CondivisiMilano.CartellaCondivisa.NomeTreni, CondivisiMilano.CartellaCondivisa.NomeRubrica, CondivisiMilano.CartellaCondivisa.NomeDestinatari];
+            string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica];
+
+            Assert.Empty(milano.Intersect(fiorenza, StringComparer.OrdinalIgnoreCase));
+            Assert.All(fiorenza, nome => Assert.Contains("fiorenza", nome, StringComparison.Ordinal));
         }
 
         [Fact]
@@ -159,6 +180,20 @@ namespace PersonalAutomationTool.Tests.Architettura
                 (@"(?i)train_software|emails\.db|destinatari\.json", "un file di Milano"),
                 (@"PercorsiMilano|BusApplicazione|AnomalieMilano", "un servizio di Milano"),
             ]);
+        }
+
+        /// <summary>
+        /// Il repository è pubblico: nei sorgenti nessun percorso della cartella di un utente vero. Le radici si risolvono sul PC
+        /// (<c>Environment.SpecialFolder</c>); negli esempi si scrive <c>C:\Users\tecnico</c> o <c>utente</c>.
+        /// </summary>
+        [Theory]
+        [InlineData(Shell)]
+        [InlineData(Milano)]
+        [InlineData(Fiorenza)]
+        [InlineData(Eseguibile)]
+        public void Codice_NessunPercorsoPersonale(string progetto)
+        {
+            AssertNessunTermine(progetto, [(@"(?i)[a-z]:\\{1,2}Users\\{1,2}(?!(?:tecnico|utente|X|Public)\b)[^\\\s""<>|]+", "la cartella di un utente")]);
         }
 
         /// <summary>La shell non conosce nessun sito e nessun dominio: niente flotte, treni, cartelle di lavoro o SQL.</summary>

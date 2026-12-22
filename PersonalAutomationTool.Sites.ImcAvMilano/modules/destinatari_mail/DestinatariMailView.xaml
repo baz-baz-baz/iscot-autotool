@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:condivisi="clr-namespace:PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi"
              mc:Ignorable="d"
              d:DesignHeight="800" d:DesignWidth="1000"
              Background="{DynamicResource BrushSfondo}"
@@ -31,8 +32,11 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+
+        <condivisi:OrigineDatiView x:Name="OrigineDati" Grid.Row="1" Margin="28,0,28,14"/>
 
         <!-- Intestazione di pagina: resta ferma mentre l'elenco scorre. -->
         <Grid Grid.Row="0" Margin="28,24,28,14">
@@ -65,7 +69,7 @@
         </Grid>
 
         <!-- Elenco: una card per ogni treno -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding TrainConfigs}" Margin="28,0,28,28">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
