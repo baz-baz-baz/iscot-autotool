@@ -8,16 +8,20 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Shell.Notifiche;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
+using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 {
     /// <summary>
-    /// Il modulo di IMC Fiorenza (AUDIT_SITI.md §7.6): un solo servizio in background (i dati condivisi), il profilo e il
+    /// Il modulo di IMC Fiorenza (AUDIT_SITI.md §7.6): un solo servizio in background (i dati condivisi), la cartella di lavoro, il profilo e il
     /// database nella sua cartella, la sua sezione nelle Impostazioni, la sua pagina Sviluppo con la sua password, e nulla che
     /// sopravviva alla disattivazione. Host senza finestra, cartelle temporanee (anche quella condivisa), sul thread WPF. Nella collezione del log degli errori
     /// perché un database non disponibile si registra lì (su un file temporaneo).
@@ -46,9 +50,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         /// <summary>La cartella SharePoint dei test: non c'è finché un test non la crea.</summary>
         private string Condivisa => Path.Combine(_cartellaSito.FullName, "OneDrive", "condivisa");
 
-        private ImcFiorenzaSiteModule Attiva()
+        /// <summary>Il Desktop dei test: quello vero non si tocca.</summary>
+        private string Desktop => Path.Combine(_cartellaSito.FullName, "Desktop di prova");
+
+        private string Work => Path.Combine(Desktop, "work");
+        private string Blueprints => Path.Combine(Work, "Blueprints");
+
+        private ImcFiorenzaSiteModule Attiva(params (string Chiave, IDocumento Documento)[] documenti)
         {
-            var modulo = new ImcFiorenzaSiteModule(() => Condivisa);
+            var modulo = new ImcFiorenzaSiteModule(() => Condivisa, () => Desktop, documenti.Length == 0 ? null : () => documenti);
             var attivazione = modulo.AttivaAsync(new HostSpento(_cartellaSito.FullName, Dispatcher.CurrentDispatcher), CancellationToken.None);
             Assert.True(attivazione.IsCompletedSuccessfully);
             return modulo;
@@ -89,16 +99,16 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 try
                 {
                     Assert.Same(SitoImcFiorenza.Descrittore, modulo.Descrittore);
-                    Assert.Equal("sorvegliare i dati condivisi su SharePoint", modulo.LavoroInBackground);
+                    Assert.Equal("sorvegliare i dati condivisi su SharePoint e la cartella work", modulo.LavoroInBackground);
                     Assert.Null(modulo.AvvisoUscita);
                     Assert.Null(modulo.OperazioneInCorso);
                     Assert.Null(modulo.ModificheNonSalvate());
                     Assert.Equal(0, modulo.ContatoreBadge);
-                    Assert.False(Assert.Single(modulo.AvvisiImpostazioni).Visibile);
+                    Assert.All(modulo.AvvisiImpostazioni, a => Assert.False(a.Visibile));
                     AttendiFinoA(() => modulo.VociBarraStato.All(v => v.Livello == LivelloStato.Attenzione));
                     Assert.Equal(["Treni: Memoria locale (SharePoint non raggiungibile)", "Mail: Memoria locale (SharePoint non raggiungibile)"],
                         modulo.VociBarraStato.Select(v => v.Testo));
-                    Assert.Equal("Cerca una pagina…", modulo.SegnapostoRicerca);
+                    Assert.Equal("Cerca una pagina o un intervento…", modulo.SegnapostoRicerca);
                 }
                 finally
                 {
@@ -108,7 +118,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         }
 
         [Fact]
-        public void Pagine_SoloLaPanoramica()
+        public void Pagine_LaPanoramicaSiApre_LeAltreNo()
         {
             AmbienteWpfTest.Esegui(() =>
             {
@@ -116,7 +126,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 try
                 {
                     Assert.Equal(ImcFiorenzaSiteModule.ChiavePanoramica, modulo.VoceIniziale);
-                    Assert.Equal(ImcFiorenzaSiteModule.ChiavePanoramica, modulo.VociNavigazione[0].Chiave);
+                    Assert.Equal([ImcFiorenzaSiteModule.ChiaveNuovoIntervento, ImcFiorenzaSiteModule.ChiavePanoramica], modulo.VociNavigazione.Take(2).Select(v => v.Chiave));
 
                     var pagina = modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica);
                     Assert.NotNull(pagina);
@@ -124,14 +134,148 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     Assert.Equal("Panoramica", pagina.Titolo);
                     Assert.Same(pagina.Contenuto, modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica)!.Contenuto);
 
-                    Assert.Null(modulo.ApriPagina("interventi"));
+                    var interventi = modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi);
+                    Assert.IsType<InterventiView>(interventi!.Contenuto);
+                    Assert.Equal(("Interventi", ImcFiorenzaSiteModule.ChiaveInterventi), (interventi.Titolo, interventi.VoceEvidenziata));
+                    Assert.Null(modulo.ApriPagina("verifiche"));
                     Assert.Null(modulo.ApriPagina(ChiaviShell.Impostazioni));
-                    Assert.Equal(["Panoramica", "Impostazioni", "Sviluppo (protetto)"], modulo.VociRicerca().Select(v => v.Etichetta));
+                    Assert.Equal(["Panoramica", "Interventi", "Foglio di lavoro", "Dichiarazione di conformità (DDC)", "NC manuale (rapporto di non conformità)", "Impostazioni", "LOG & DUMP (cartella work): cambia posizione", "Sviluppo (protetto)", "Nuovo intervento – crea cartelle LOG e DUMP"], modulo.VociRicerca().Select(v => v.Etichetta));
                 }
                 finally
                 {
                     Disattiva(modulo);
                 }
+            });
+        }
+
+        /// <summary>
+        /// «Nuovo intervento» è l'azione principale, con Ctrl+N: i treni del database del cantiere, il cognome del profilo, e le cartelle
+        /// nella sua «work». Ciò che si crea o si elimina a mano in work, e un treno cambiato in Sviluppo, si vedono senza riaprire.
+        /// </summary>
+        [Fact]
+        public void NuovoIntervento_DaiDatiDelCantiereAWork()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var modulo = Attiva();
+                NuovoInterventoViewModel vm;
+                try
+                {
+                    var voce = modulo.VociNavigazione[0];
+                    Assert.Equal((TipoVoce.AzionePrincipale, "Nuovo intervento", "Ctrl N"), (voce.Tipo, voce.Testo, voce.Scorciatoia));
+                    Assert.NotNull(voce.Gesto);
+                    Assert.Null(modulo.Profilo.Salva("Anna", "Bianchi", ""));
+
+                    var pagina = modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveNuovoIntervento)!;
+                    Assert.Equal(("Nuovo intervento", null), (pagina.Titolo, pagina.VoceEvidenziata));
+                    Assert.Same(pagina.Contenuto, modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveNuovoIntervento)!.Contenuto);
+                    vm = (NuovoInterventoViewModel)((NuovoInterventoView)pagina.Contenuto).DataContext;
+                    modulo.PaginaMostrata(ImcFiorenzaSiteModule.ChiaveNuovoIntervento);
+                    AttendiFinoA(() => vm.Tipi.SequenceEqual(["ETR421", "ETR521", "ETR521-S1"]));
+
+                    vm.Tipo = "ETR521";
+                    vm.Treno1 = "24";
+                    vm.Cabina1 = "1";
+                    vm.Ticket1 = "1250031";
+                    Attendi(vm.CreaAsync());
+                    string treno = Path.Combine(Work, "ETR521_024");
+                    Assert.Single(Directory.GetDirectories(treno, "SR1250031 LOG ETR521CAB1_024 STB 08.00.0015 ?????? Bianchi"));
+                    Assert.Null(modulo.OperazioneInCorso);
+                    Assert.Null(modulo.ModificheNonSalvate());
+
+                    // Il modulo torna vuoto e il lavoro continua in «Interventi», con ciò che si sa già.
+                    Assert.Equal(("", (string?)null), (vm.Ticket1, vm.Tipo));
+                    var interventi = (InterventiViewModel)((InterventiView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi)!.Contenuto).DataContext;
+                    Assert.Equal(("ETR521-024 Cab1", "Bianchi A", 1), (interventi.Dettaglio!.Titolo, interventi.Dettaglio.Tecnico, interventi.NumeroAperti));
+                    var menu = modulo.VociNavigazione.Single(v => v.Chiave == ImcFiorenzaSiteModule.ChiaveInterventi);
+                    Assert.Equal("1", menu.Badge);
+                    Assert.Contains(modulo.VociRicerca(), v => v.Etichetta == "ETR521-024 Cab1 · SR1250031");
+
+                    vm.Tipo = "ETR521";
+                    vm.Treno1 = "24";
+                    vm.Cabina1 = "1";
+                    vm.Ticket1 = "1250031";
+                    AttendiFinoA(() => vm.Anteprima[1].Stato == "esistente");
+                    AttendiSorveglianza();
+                    Directory.Delete(treno, recursive: true);
+                    AttendiFinoA(() => vm.Anteprima[1].Stato == "nuova");
+
+                    var tabella = Assert.IsType<SviluppoFiorenzaView>(modulo.CreaPaginaSviluppo()).Database;
+                    var riga = tabella.Griglia.Items.Cast<System.Data.DataRowView>().Single(r => (string)r["tipo"] == "ETR521" && (long)r["treno"] == 24);
+                    riga["software"] = "STB 2";
+                    tabella.BtnNuovaRiga.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); // salva prima la modifica
+                    AttendiFinoA(() => vm.Software1 == "STB 2");
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+                Assert.Null(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveNuovoIntervento));
+                vm.Treno1 = "28"; // la pagina lasciata non tocca più né disco né database
+                File.Delete(Path.Combine(_cartellaSito.FullName, "database", "imc_fiorenza.db"));
+            });
+        }
+
+        /// <summary>Senza i modelli in Blueprints le pagine si aprono lo stesso e dicono che cosa manca e dove metterlo.</summary>
+        [Fact]
+        public void Documenti_SenzaModelli_LaPaginaDiceCosaManca()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var modulo = Attiva();
+                try
+                {
+                    foreach (var (chiave, titolo) in new[] { (ImcFiorenzaSiteModule.ChiaveFoglio, "Foglio di lavoro"), (ImcFiorenzaSiteModule.ChiaveDdc, "Dichiarazione di conformità"), (ImcFiorenzaSiteModule.ChiaveNc, "NC manuale") })
+                    {
+                        Assert.Contains(modulo.VociNavigazione, v => v.Chiave == chiave);
+                        var pagina = modulo.ApriPagina(chiave)!;
+                        Assert.Equal((titolo, chiave), (pagina.Titolo, pagina.VoceEvidenziata));
+                        Assert.Same(pagina.Contenuto, modulo.ApriPagina(chiave)!.Contenuto);
+
+                        var vm = (DocumentoViewModel)((DocumentoView)pagina.Contenuto).DataContext;
+                        Assert.False(vm.HaMessaggio); // finché non è a video non legge nulla
+                        modulo.PaginaMostrata(chiave);
+                        AttendiFinoA(() => vm.HaMessaggio && !vm.InCorso);
+                        Assert.Contains(Blueprints, vm.Messaggio);
+                        Assert.True(vm.DaRicaricare);
+                    }
+                    Assert.Null(modulo.ModificheNonSalvate());
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+            });
+        }
+
+        /// <summary>Un documento compilato e non salvato si annuncia prima di lasciare il cantiere o di chiudere il programma.</summary>
+        [Fact]
+        public void Documenti_CompilatiENonSalvati_SiAnnunciano()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var modulo = Attiva((ImcFiorenzaSiteModule.ChiaveDdc, new DocumentoViewModelTests.DocumentoFinto()));
+                try
+                {
+                    AttendiFinoA(() => Directory.Exists(Blueprints));
+                    File.WriteAllText(Path.Combine(Blueprints, "modello.bin"), "uno");
+                    var vm = (DocumentoViewModel)((DocumentoView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveDdc)!.Contenuto).DataContext;
+                    modulo.PaginaMostrata(ImcFiorenzaSiteModule.ChiaveDdc);
+                    AttendiFinoA(() => vm.Pronto && !vm.InCorso);
+                    Assert.Null(modulo.ModificheNonSalvate());
+
+                    vm.Campi[0].Valore = "scritto";
+                    modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica); // cambiare pagina non perde nulla
+
+                    Assert.Equal("dati non salvati nel documento «Documento finto»", modulo.ModificheNonSalvate());
+                    Assert.Equal("Andranno persi i dati non salvati nel documento «Documento finto».", modulo.AvvisoUscita);
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+                Assert.Null(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveDdc));
+                Assert.Null(modulo.ModificheNonSalvate());
             });
         }
 
@@ -233,8 +377,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 var modulo = Attiva();
                 try
                 {
-                    var avviso = Assert.Single(modulo.AvvisiImpostazioni);
-                    Assert.True(avviso.Visibile);
+                    var avviso = Assert.Single(modulo.AvvisiImpostazioni, a => a.Visibile);
                     Assert.Equal(LivelloStato.Errore, avviso.Livello);
                     Assert.Contains("Impostazioni", avviso.Suggerimento);
 
@@ -250,10 +393,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     Assert.Equal(Visibility.Collapsed, sviluppo.Database.Visibility);
                     Assert.Equal(impostazioni.Errore, sviluppo.TxtDatabaseAssente.Text);
 
-                    // Il resto del sito c'è.
+                    // Il resto del sito c'è, compresa la cartella di lavoro.
+                    AttendiFinoA(() => Directory.Exists(Work));
+                    Assert.Equal(Work, impostazioni.Work!.CartellaAttiva);
                     Assert.NotNull(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica));
                     // Senza un database non c'è dove mettere i dati condivisi: la sincronizzazione non parte.
-                    Assert.Null(modulo.LavoroInBackground);
+                    Assert.Equal("tenere al suo posto la cartella work", modulo.LavoroInBackground);
                     Assert.All(modulo.VociBarraStato, v => Assert.Equal(LivelloStato.Errore, v.Livello));
                 }
                 finally
@@ -285,7 +430,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 var modulo = Attiva();
                 try
                 {
-                    Assert.True(Assert.Single(modulo.AvvisiImpostazioni).Visibile);
+                    Assert.Single(modulo.AvvisiImpostazioni, a => a.Visibile);
                     var impostazioni = Assert.IsType<ImpostazioniFiorenzaViewModel>(
                         Assert.IsType<ImpostazioniFiorenzaView>(modulo.CreaSezioneImpostazioni()).DataContext);
                     Assert.False(impostazioni.Pronto);
@@ -312,7 +457,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             {
                 var prima = Attiva();
                 Assert.True(prima.Profilo.Vuoto);
-                Assert.Null(prima.Profilo.Salva("Anna", "Bianchi"));
+                Assert.Null(prima.Profilo.Salva("Anna", "Bianchi", " 0012345 "));
                 Assert.Equal("Anna Bianchi", prima.Profilo.NomeCompleto);
                 Disattiva(prima);
 
@@ -324,6 +469,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 {
                     Assert.Equal("Anna", dopo.Profilo.Nome);
                     Assert.Equal("Bianchi", dopo.Profilo.Cognome);
+                    Assert.Equal("0012345", dopo.Profilo.Cid);
                     Assert.Equal("AB", dopo.Profilo.Iniziali);
                 }
                 finally
@@ -333,12 +479,37 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             });
         }
 
+        /// <summary>I profili salvati prima che ci fosse il CID restano validi: il CID è vuoto finché non lo si scrive.</summary>
+        [Fact]
+        public void Profilo_FileSenzaCid_SiLeggeLoStesso()
+        {
+            string file = Path.Combine(_cartellaSito.FullName, ProfiloFiorenza.NomeFile);
+            File.WriteAllText(file, """{ "nome": "Anna", "cognome": "Bianchi" }""");
+            var profilo = new ProfiloFiorenza();
+            profilo.Carica(_cartellaSito.FullName);
+            Assert.Equal(("Anna Bianchi", ""), (profilo.NomeCompleto, profilo.Cid));
+
+            var cambiate = new System.Collections.Generic.List<string?>();
+            profilo.PropertyChanged += (_, e) => cambiate.Add(e.PropertyName);
+            Assert.Null(profilo.Salva("Anna", "Bianchi", "12345"));
+
+            Assert.Contains(nameof(ProfiloFiorenza.Cid), cambiate);
+            Assert.Equal(("Anna", "Bianchi", "12345"), ProfiloFiorenza.Leggi(file));
+            Assert.Equal("Bianchi Anna - 12345", profilo.Manutentore);
+            Assert.Equal("12345 - Bianchi Anna", profilo.Tecnico); // la NC manuale vuole prima il CID
+            profilo.Salva("", "", "12345");
+            Assert.Equal("", profilo.Manutentore); // un CID da solo non dice chi ha lavorato
+            Assert.Equal("", profilo.Tecnico);
+            profilo.Salva("Anna", "Bianchi", "");
+            Assert.Equal("Bianchi Anna", profilo.Tecnico);
+        }
+
         [Fact]
         public void Profilo_SenzaAttivazione_NonSiSalva()
         {
             var profilo = new ProfiloFiorenza();
 
-            Assert.NotNull(profilo.Salva("Anna", "Bianchi"));
+            Assert.NotNull(profilo.Salva("Anna", "Bianchi", "12345"));
             Assert.True(profilo.Vuoto);
         }
 
@@ -392,6 +563,223 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 Assert.Contains("131 treni", impostazioni.Riepilogo);
                 Disattiva(modulo);
             });
+        }
+
+        /// <summary>
+        /// «work» nasce all'attivazione, sul Desktop e con «Blueprints» dentro. Finché il cantiere è aperto tornano da sole, senza
+        /// che l'utente faccia nulla: eliminata Blueprints, eliminata work, rinominata work. Lasciato il cantiere, nessuno le
+        /// ricrea più.
+        /// </summary>
+        [Fact]
+        public void Work_ConBlueprints_TornanoDaSoleFinchéIlSitoÈAttivo()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                Assert.False(Directory.Exists(Work));
+                var modulo = Attiva();
+                AttendiFinoA(() => Directory.Exists(Blueprints));
+                Assert.Equal([Blueprints], Directory.GetFileSystemEntries(Work));
+                AttendiSorveglianza();
+
+                Directory.Delete(Blueprints);
+                AttendiFinoA(() => Directory.Exists(Blueprints));
+                AttendiSorveglianza();
+
+                Directory.Delete(Work, recursive: true);
+                AttendiFinoA(() => Directory.Exists(Blueprints));
+                AttendiSorveglianza();
+
+                // Rinominata: quella dell'utente resta com'è, e si sorveglia la nuova.
+                Directory.Move(Work, Work + " vecchia");
+                AttendiFinoA(() => Directory.Exists(Blueprints));
+                Assert.True(Directory.Exists(Path.Combine(Work + " vecchia", "Blueprints")));
+                AttendiSorveglianza();
+                Directory.Delete(Blueprints);
+                AttendiFinoA(() => Directory.Exists(Blueprints));
+
+                Disattiva(modulo);
+                Directory.Delete(Work, recursive: true);
+                modulo.VisibilitaCambiata(inVista: true);
+                AttendiSorveglianza();
+                Assert.False(Directory.Exists(Work));
+            });
+        }
+
+        /// <summary>Il tempo perché un evento arrivi e la sorveglianza torni a riposo, armata sulle cartelle di adesso.</summary>
+        private static void AttendiSorveglianza() => Attendi(Task.Delay(SorveglianzaWork.Ritardo * 2.5));
+
+        /// <summary>Un host senza finestra che ricorda le pagine richieste.</summary>
+        private sealed class HostCheNaviga(string cartellaSito, System.Collections.Generic.List<string> navigazioni) : ISiteHost
+        {
+            public string CartellaSito => cartellaSito;
+            public Dispatcher Dispatcher { get; } = Dispatcher.CurrentDispatcher;
+            public bool FinestraInVista => false;
+            public void Notifica(string titolo, string testo, string icona, TonoNotifica tono = TonoNotifica.Info, object? contesto = null,
+                                 bool avvisoDiSistema = true) { }
+            public void Naviga(string chiave) => navigazioni.Add(chiave);
+            public void StatoCambiato() { }
+            public void SegnalaInBarra() { }
+        }
+
+        /// <summary>Dalla Panoramica e dalla ricerca si arriva dove la cartella si sposta.</summary>
+        [Fact]
+        public void Work_CambiaPosizione_DallaPanoramicaEDallaRicerca()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var navigazioni = new System.Collections.Generic.List<string>();
+                var modulo = new ImcFiorenzaSiteModule(() => Condivisa, () => Desktop);
+                Assert.True(modulo.AttivaAsync(new HostCheNaviga(_cartellaSito.FullName, navigazioni), CancellationToken.None).IsCompletedSuccessfully);
+                try
+                {
+                    var pagina = (PanoramicaFiorenzaView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica)!.Contenuto;
+                    pagina.Measure(new Size(1100, 900));
+                    pagina.Arrange(new Rect(0, 0, 1100, 900));
+                    pagina.UpdateLayout();
+                    Assert.Equal(Visibility.Visible, pagina.SchedaWork.Visibility);
+                    // LOG & DUMP è in alto a sinistra, prima di tutto il resto, con percorso, Sfoglia, Applica / Sposta e Apri.
+                    Assert.Equal(Work, pagina.SchedaWork.TxtInUso.ToolTip);
+                    Assert.Same(pagina.SchedaWork, pagina.Sinistra.Children[0]);
+                    var angolo = pagina.SchedaWork.TranslatePoint(new Point(), pagina.Pagina);
+                    Assert.Equal(0, angolo.X);
+                    Assert.True(pagina.Destra.TranslatePoint(new Point(), pagina.Pagina).X > pagina.SchedaWork.ActualWidth);
+                    Assert.Equal((Visibility.Visible, Visibility.Visible), (pagina.SchedaLogDump.Visibility, pagina.SchedaInterventi.Visibility));
+
+                    modulo.VociRicerca().Single(v => v.Etichetta.StartsWith("LOG & DUMP", StringComparison.Ordinal)).Esegui();
+                    pagina.BtnInterventi.Command.Execute(null);
+                    Assert.Equal([ImcFiorenzaSiteModule.ChiavePanoramica, ImcFiorenzaSiteModule.ChiaveInterventi], navigazioni);
+
+                    // Anche «Nuovo intervento» si apre dalla Panoramica e dalla ricerca.
+                    navigazioni.Clear();
+                    pagina.BtnNuovoIntervento.Command.Execute(null);
+                    modulo.VociRicerca().Single(v => v.Etichetta.StartsWith("Nuovo intervento", StringComparison.Ordinal)).Esegui();
+                    Assert.Equal([ImcFiorenzaSiteModule.ChiaveNuovoIntervento, ImcFiorenzaSiteModule.ChiaveNuovoIntervento], navigazioni);
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+            });
+        }
+
+        /// <summary>Da un intervento alla pagina del documento e ritorno; la notifica riporta all'intervento. Riaprendo il cantiere si ritrova tutto.</summary>
+        [Fact]
+        public void Intervento_CorreggiUnDocumento_ENotifica()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var navigazioni = new System.Collections.Generic.List<string>();
+                (string, IDocumento)[] documenti = [(ImcFiorenzaSiteModule.ChiaveFoglio, new Interventi.DocumentoDiTesto("report")), (ImcFiorenzaSiteModule.ChiaveDdc, new Interventi.DocumentoDiTesto("ddc"))];
+                string id = string.Empty;
+                for (int volta = 0; volta < 2; volta++)
+                {
+                    var modulo = new ImcFiorenzaSiteModule(() => Condivisa, () => Desktop, () => documenti, () => new Posta.PostaFinta());
+                    Assert.True(modulo.AttivaAsync(new HostCheNaviga(_cartellaSito.FullName, navigazioni), CancellationToken.None).IsCompletedSuccessfully);
+                    try
+                    {
+                        var vm = (InterventiViewModel)((InterventiView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi)!.Contenuto).DataContext;
+                        if (volta == 1)
+                        {
+                            Assert.Equal((id, 1), (vm.Scelto!.Id, vm.NumeroAperti));
+                            Assert.Equal("nota", vm.Dettaglio!.Intervento.Correzioni["report/17"]["B49"]);
+                            continue;
+                        }
+
+                        vm.Comincia(Interventi.InterventoDiProva.Crea("1"), "creato");
+                        id = vm.Scelto!.Id;
+                        AttendiFinoA(() => vm.Dettaglio!.Passi.Count > 0);
+                        vm.Dettaglio!.Passi.Single(p => p.Titolo == "Report Cab1").Correggi!.Execute(null);
+                        Assert.Equal([ImcFiorenzaSiteModule.ChiaveFoglio], navigazioni);
+
+                        var foglio = (DocumentoViewModel)((DocumentoView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveFoglio)!.Contenuto).DataContext;
+                        AttendiFinoA(() => foglio.Pronto && !foglio.InCorso);
+                        Assert.Equal("Report Cab1 · SR1250031", foglio.Collegamento);
+                        foglio.Campi.Single(c => c.Campo.Id == "B49").Valore = "nota";
+                        Assert.Contains("documento «report»", modulo.ModificheNonSalvate());
+                        Attendi(foglio.GeneraAsync(".pdf"));
+                        Assert.True(File.Exists(Path.Combine(Work, vm.Dettaglio.Intervento.CartellaDi(vm.Dettaglio.Intervento.Lavori[0]), "Report ETR522-017 Cab1 IMC Fiorenza 211226 Verdi M.pdf")), foglio.Messaggio);
+                        AttendiFinoA(() => vm.Dettaglio.Passi.Any(p => p.Titolo == "Report Cab1" && p.Stato == "compilato"));
+
+                        navigazioni.Clear();
+                        modulo.GestisciClicNotifica(id);
+                        modulo.GestisciClicNotifica(null);
+                        Assert.Equal([ImcFiorenzaSiteModule.ChiaveInterventi], navigazioni);
+                    }
+                    finally
+                    {
+                        Disattiva(modulo);
+                    }
+                    Assert.Null(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi));
+                }
+            });
+        }
+
+        /// <summary>Una cartella «work» che c'è già si usa così com'è, con in più «Blueprints».</summary>
+        [Fact]
+        public void Work_GiàPresente_NonToccata()
+        {
+            Directory.CreateDirectory(Work);
+            File.WriteAllText(Path.Combine(Work, "appunti.txt"), "miei");
+
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var modulo = Attiva();
+                Disattiva(modulo); // attende la verifica
+            });
+
+            Assert.Equal("miei", File.ReadAllText(Path.Combine(Work, "appunti.txt")));
+            Assert.Equal(["appunti.txt", "Blueprints"], Directory.GetFileSystemEntries(Work).Select(Path.GetFileName).Order(StringComparer.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// «work» che non si può creare: Fiorenza parte lo stesso, si accende il pallino delle Impostazioni e il motivo va nel log
+        /// del sito. Quando torna raggiungibile, il pallino si spegne da sé.
+        /// </summary>
+        [Fact]
+        public void Work_NonRaggiungibile_AvvisoELog_PoiSiSpegne()
+        {
+            File.WriteAllText(Desktop, "non è una cartella");
+
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var modulo = Attiva();
+                try
+                {
+                    AttendiFinoA(() => modulo.AvvisiImpostazioni.Any(a => a.Visibile));
+                    var avviso = Assert.Single(modulo.AvvisiImpostazioni, a => a.Visibile);
+                    Assert.Equal("La cartella work di IMC Fiorenza non è raggiungibile", avviso.Suggerimento);
+                    Assert.Contains("La cartella work di IMC Fiorenza non è raggiungibile", File.ReadAllText(LogDelSito));
+                    Assert.NotNull(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica));
+
+                    File.Delete(Desktop);
+                    modulo.VisibilitaCambiata(inVista: true);
+                    AttendiFinoA(() => !avviso.Visibile);
+                    Assert.True(Directory.Exists(Work));
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+            });
+        }
+
+        /// <summary>La posizione scelta sta nella cartella di Fiorenza, e un'attivazione nuova la ritrova senza più usare il Desktop.</summary>
+        [Fact]
+        public void Work_PosizioneScelta_RitrovataAllaProssimaAttivazione()
+        {
+            string dati = Directory.CreateDirectory(Path.Combine(_cartellaSito.FullName, "Dati di prova")).FullName;
+            new CartellaWork(_cartellaSito.FullName, () => Desktop, (_, _) => { }).ImpostaCartellaBase(dati);
+
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var modulo = Attiva();
+                var work = ((ImpostazioniFiorenzaViewModel)((FrameworkElement)modulo.CreaSezioneImpostazioni()!).DataContext).Work!;
+                Assert.Equal(Path.Combine(dati, "work"), work.CartellaAttiva);
+                Disattiva(modulo);
+            });
+
+            Assert.True(Directory.Exists(Path.Combine(dati, "work")));
+            Assert.False(Directory.Exists(Desktop));
         }
 
         /// <summary>Un modulo disattivato non riparte: al ritorno su Fiorenza la shell ne crea uno nuovo (nessuno stato sopravvive).</summary>

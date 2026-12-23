@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
+
+namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
+{
+    /// <summary>
+    /// Il controllo di ogni documento prima di consegnarlo: fuori dai campi compilati la pagina dev'essere identica a quella del
+    /// modello, pixel per pixel, e ogni testo scritto deve comparire per intero dentro il suo riquadro.
+    /// </summary>
+    internal static class ConfrontoPagine
+    {
+        /// <summary>I pixel in larghezza delle immagini confrontate: circa 220 per pollice su un A4.</summary>
+        public const int Larghezza = 1800;
+
+        /// <summary>Quanto un testo può sporgere dal riquadro, in punti: lo spessore di un bordo.</summary>
+        private const double Tolleranza = 0.75;
+
+        /// <summary>Conta i pixel diversi fuori dai <paramref name="esclusi"/> (in punti).</summary>
+        public static int PixelDiversi(BitmapSource modello, BitmapSource documento, Size formato, IEnumerable<Rect> esclusi)
+        {
+            int larghezza = modello.PixelWidth, altezza = modello.PixelHeight;
+            if (documento.PixelWidth != larghezza || documento.PixelHeight != altezza) return larghezza * altezza;
+
+            var a = new uint[larghezza * altezza];
+            var b = new uint[larghezza * altezza];
+            modello.CopyPixels(a, larghezza * 4, 0);
+            documento.CopyPixels(b, larghezza * 4, 0);
+
+            double sx = larghezza / formato.Width, sy = altezza / formato.Height;
+            foreach (var riquadro in esclusi)
+            {
+                int da = Math.Clamp((int)Math.Floor(riquadro.Left * sx), 0, larghezza), a2 = Math.Clamp((int)Math.Ceiling(riquadro.Right * sx), 0, larghezza);
+                int sopra = Math.Clamp((int)Math.Floor(riquadro.Top * sy), 0, altezza), sotto = Math.Clamp((int)Math.Ceiling(riquadro.Bottom * sy), 0, altezza);
+                for (int y = sopra; y < sotto; y++) Array.Copy(a, y * larghezza + da, b, y * larghezza + da, a2 - da);
+            }
+
+            int diversi = 0;
+            for (int i = 0; i < a.Length; i++)
+                if (((a[i] ^ b[i]) & 0xFFFFFF) != 0) diversi++;
+            return diversi;
+        }
+
+        /// <summary>Legge le lettere della prima pagina di un PDF.</summary>
+        public static IReadOnlyList<Lettera> Lettere(byte[] pdf)
+        {
+            using var documento = PdfDocument.Open(pdf);
+            Page pagina = documento.GetPage(1);
+            double altezza = pagina.Height;
+            return
+            [
+                .. pagina.Letters.Where(l => !string.IsNullOrWhiteSpace(l.Value)).Select(l => new Lettera(
+                    l.Value,
+                    Sinistra: Math.Min(l.StartBaseLine.X, l.EndBaseLine.X),
+                    Destra: Math.Max(l.StartBaseLine.X, l.EndBaseLine.X),
+                    Sopra: altezza - Math.Max(l.BoundingBox.Top, l.StartBaseLine.Y),
+                    Base: altezza - l.StartBaseLine.Y,
+                    Corpo: l.PointSize)),
+            ];
+        }
+
+        /// <summary>Vero se <paramref name="testo"/> si legge tutto dentro <paramref name="riquadro"/>, spazi a parte.</summary>
+        public static bool Contiene(IReadOnlyList<Lettera> lettere, Rect riquadro, string testo) =>
+            string.Equals(SenzaSpazi(string.Concat(Dentro(lettere, riquadro).Select(l => l.Testo))), SenzaSpazi(testo), StringComparison.Ordinal);
+
+        /// <summary>Le lettere che stanno per intero in <paramref name="riquadro"/>.</summary>
+        public static IEnumerable<Lettera> Dentro(IReadOnlyList<Lettera> lettere, Rect riquadro)
+        {
+            var dentro = Rect.Inflate(riquadro, Tolleranza, Tolleranza);
+            return lettere.Where(l => l.Sinistra >= dentro.Left && l.Destra <= dentro.Right && l.Sopra >= dentro.Top && l.Base <= dentro.Bottom);
+        }
+
+        private static string SenzaSpazi(string testo) =>
+            string.Concat(testo.Normalize(NormalizationForm.FormKC).Where(c => !char.IsWhiteSpace(c) && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format));
+
+        /// <summary>Una lettera del PDF e dove cade, in punti dall'angolo in alto a sinistra.</summary>
+        /// <param name="Corpo">L'altezza del carattere, in punti.</param>
+        internal sealed record Lettera(string Testo, double Sinistra, double Destra, double Sopra, double Base, double Corpo);
+    }
+}

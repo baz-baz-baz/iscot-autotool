@@ -90,6 +90,25 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             Assert.Equal([(new TimeOnly(20, 0), new TimeOnly(8, 0))], PanoramicaFiorenzaViewModel.IntervalliFuoriTurno(solo));
         }
 
+        /// <summary>La cartella di lavoro resta in alto a sinistra; nella finestra stretta il resto le va sotto.</summary>
+        [Theory]
+        [InlineData(1100, 0, 2)]
+        [InlineData(700, 1, 0)]
+        public void Colonne_SecondoLaLarghezza(double larghezza, int riga, int colonna) => AmbienteWpfTest.Esegui(() =>
+        {
+            var vista = new PanoramicaFiorenzaView { DataContext = Crea() };
+            for (int giro = 0; giro < 2; giro++)
+            {
+                vista.Measure(new Size(larghezza, 900));
+                vista.Arrange(new Rect(0, 0, larghezza, 900));
+                vista.UpdateLayout();
+            }
+
+            Assert.Equal((riga, colonna), (System.Windows.Controls.Grid.GetRow(vista.Destra), System.Windows.Controls.Grid.GetColumn(vista.Destra)));
+            Assert.InRange(vista.Destra.ActualWidth, 1, larghezza);
+            Assert.InRange(vista.SchedaWork.TranslatePoint(new Point(0, 0), vista).X, 0, 60);
+        });
+
         [Fact]
         public void PagineDiFiorenza_SiCaricano()
         {
@@ -108,9 +127,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
                 var testi = Testi(panoramica);
                 Assert.Contains("IMC Fiorenza", testi);
-                Assert.Contains("Cantiere in allestimento", testi);
+                Assert.Contains("Separato da IMC AV Milano", testi);
+                Assert.DoesNotContain(testi, t => t.Contains("allestimento", StringComparison.OrdinalIgnoreCase));
+                // Senza un modulo dietro, le schede che gli servono non si vedono.
+                Assert.All(new[] { panoramica.SchedaWork, (FrameworkElement)panoramica.SchedaLogDump, panoramica.SchedaInterventi, destinatari.SchedaDestinatari },
+                    s => Assert.Equal(Visibility.Collapsed, s.Visibility));
                 Assert.Contains("Tecnico SSB · 1° Turno · 09:00–18:00", testi);
-                Assert.Contains("Destinatari mail di IMC Fiorenza", Testi(destinatari));
+                destinatari.MostraRubrica(2);
+                Assert.Contains("La rubrica di IMC Fiorenza ha 2 contatti", destinatari.TxtRubrica.Text);
             });
         }
 

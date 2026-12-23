@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
+using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
 {
@@ -27,8 +28,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
     }
 
     /// <summary>
-    /// I dati condivisi di IMC Fiorenza, prima da SharePoint e altrimenti da ciò che c'è già nel suo database: treni e rubrica,
-    /// ognuno per conto suo.
+    /// I dati condivisi di IMC Fiorenza, prima da SharePoint e altrimenti da ciò che c'è già su questo PC: treni, rubrica e
+    /// destinatari delle mail, ognuno per conto suo.
     ///
     /// <para>
     /// <b>Lettura.</b> All'attivazione, quando un file condiviso cambia (watcher con debounce), e su richiesta. Un contenuto
@@ -50,6 +51,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         private readonly EventBus _bus;
         private readonly Func<string> _cartella;
         private readonly FonteTabella _treni, _rubrica;
+        private readonly FonteDestinatari? _destinatari;
         private readonly TempiSincronizzazione _tempi;
         private readonly SorveglianzaCartellaSincronizzata _sorveglianza;
         private readonly Timer _ritentativo;
@@ -63,8 +65,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
 
         /// <param name="cartella">La cartella condivisa, risolta di nuovo a ogni lettura.</param>
         internal SincronizzazioneSharePoint(EventBus bus, Func<string> cartella, string cartellaSnapshot, FonteTabella treni, FonteTabella rubrica,
-                                            RegistroAnomalie anomalie, TempiSincronizzazione? tempi = null)
+                                            RegistroAnomalie anomalie, TempiSincronizzazione? tempi = null, FonteDestinatari? destinatari = null)
         {
+            _destinatari = destinatari;
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _cartella = cartella ?? throw new ArgumentNullException(nameof(cartella));
             _cartellaSnapshot = cartellaSnapshot;
@@ -72,7 +75,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
             _anomalie = anomalie ?? throw new ArgumentNullException(nameof(anomalie));
             _tempi = tempi ?? new TempiSincronizzazione();
             _sorveglianza = new SorveglianzaCartellaSincronizzata(
-                nome => Fonti.Any(f => f.NomeFile.Equals(nome, StringComparison.OrdinalIgnoreCase)),
+                nome => Fonti.Select(f => f.NomeFile).Append(FonteDestinatari.NomeFile).Contains(nome, StringComparer.OrdinalIgnoreCase),
                 () => _ = AggiornaAsync("file condivisi cambiati"), _tempi.Debounce,
                 (contesto, ex) => _anomalie.RegistraAnomalia($"Dati condivisi · {contesto}", ex));
             _ritentativo = new Timer(_ => _ = AggiornaAsync("ritentativo periodico"), null, Timeout.Infinite, Timeout.Infinite);
@@ -81,13 +84,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         /// <summary>La sincronizzazione vera, sul database del cantiere.</summary>
         /// <param name="cartellaSito">La cartella di IMC Fiorenza: ci stanno gli snapshot e l'eventuale configurazione del percorso.</param>
         /// <param name="cartellaCondivisa">Sostituisce la ricerca della cartella SharePoint; null per quella vera.</param>
+        /// <param name="destinatari">Chi riceve le mail «DDC &amp; Report»; null per non leggerli.</param>
         internal static SincronizzazioneSharePoint Crea(EventBus bus, string cartellaSito, DatabaseFiorenza database, RegistroAnomalie anomalie,
-                                                        Func<string>? cartellaCondivisa = null)
+                                                        Func<string>? cartellaCondivisa = null, FonteDestinatari? destinatari = null)
         {
             string snapshot = Path.Combine(cartellaSito, FonteTabella.NomeCartellaSnapshot);
             cartellaCondivisa ??= new CartellaCondivisa(cartellaSito, (contesto, ex) => anomalie.RegistraAnomalia(contesto, ex)).Risolvi;
             return new SincronizzazioneSharePoint(bus, cartellaCondivisa, snapshot,
-                new FonteTreni(snapshot, database, anomalie), new FonteRubrica(snapshot, database, anomalie), anomalie);
+                new FonteTreni(snapshot, database, anomalie), new FonteRubrica(snapshot, database, anomalie), anomalie, destinatari: destinatari);
         }
 
         private IReadOnlyList<FonteTabella> Fonti => [_treni, _rubrica];
@@ -142,7 +146,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
             if (_fermata != 0 || Environment.TickCount64 - Interlocked.Read(ref _ultimoTentativo) < _tempi.IntervalloMinimoFinestra.TotalMilliseconds) return;
             _ = Task.Run(() =>
             {
-                bool serve = Fonti.Any(f => f.Stato.Origine != OrigineDati.SharePoint) || !Directory.Exists(_cartella());
+                bool serve = InRipiego() || !Directory.Exists(_cartella());
                 return serve ? AggiornaAsync("ritorno sulla finestra") : Task.CompletedTask;
             });
         }
@@ -175,6 +179,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
                         await AggiornaFonteAsync(fonte, Path.Combine(cartella, fonte.NomeFile), perche, manuale, vince?.Invoke(fonte) == true).ConfigureAwait(false);
                         Pubblica(letturaInCorso: true); // ognuna appena pronta: un file lento non trattiene gli altri
                     }
+                    await AggiornaDestinatariAsync(Path.Combine(cartella, FonteDestinatari.NomeFile), perche, manuale).ConfigureAwait(false);
                 }, _arresto.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -187,8 +192,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
             }
             finally
             {
-                bool inRipiego = Fonti.Any(f => f.Stato.Origine != OrigineDati.SharePoint);
-                try { if (_fermata == 0) _ritentativo.Change(inRipiego ? _tempi.RitentativoInRipiego : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); }
+                try { if (_fermata == 0) _ritentativo.Change(InRipiego() ? _tempi.RitentativoInRipiego : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); }
                 catch (ObjectDisposedException) { }
                 _turno.Release();
             }
@@ -235,6 +239,51 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
                     Ripiega(fonte, "copia locale non aggiornabile", ex.Message, perche, fileRaggiunto: true);
                     return;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Qualcosa manca da SharePoint e può tornare. Un file dei destinatari che nessuno ha ancora messo non conta: quando arriverà lo dirà il
+        /// watcher, e intanto non serve riprovare a intervalli.
+        /// </summary>
+        private bool InRipiego() => Fonti.Any(f => f.Stato.Origine != OrigineDati.SharePoint) || _destinatari is { Stato: { Origine: not OrigineDati.SharePoint, FileAssente: false } };
+
+        private async Task AggiornaDestinatariAsync(string percorso, string perche, bool registra)
+        {
+            if (_destinatari is not { } fonte) return;
+            for (int tentativo = 1; ; tentativo++)
+            {
+                var prima = fonte.Stato;
+                var esito = await fonte.Lettore.LeggiAsync(percorso, _arresto.Token).ConfigureAwait(false);
+                _arresto.Token.ThrowIfCancellationRequested();
+                try
+                {
+                    if (esito.Contenuto is { } contenuto)
+                    {
+                        bool nuovi = fonte.Accetta(contenuto);
+                        fonte.Stato = new StatoFonte(OrigineDati.SharePoint, DateTime.Now, null, []);
+                        if (registra || nuovi || prima.Origine != OrigineDati.SharePoint)
+                            _anomalie.RegistraDiagnostica($"Dati condivisi · destinatari mail: {Origine(prima)} → SharePoint ({(nuovi ? "nuova versione applicata" : "nessuna differenza")}; {perche})");
+                        return;
+                    }
+                    fonte.Stato = prima with
+                    {
+                        Origine = OrigineDati.MemoriaLocale, Motivo = EsitoLettura.Descrivi(esito.Motivo ?? MotivoNonLetto.ErroreDiLettura),
+                        FileRaggiunto = false, FileAssente = esito.Motivo == MotivoNonLetto.FileMancante,
+                    };
+                }
+                catch (InvalidDataException) when (tentativo == 1)
+                {
+                    await Task.Delay(_tempi.AttesaContenutoNonValido, _arresto.Token).ConfigureAwait(false); // forse un salvataggio a metà
+                    continue;
+                }
+                catch (InvalidDataException ex)
+                {
+                    fonte.Stato = prima with { Origine = OrigineDati.MemoriaLocale, Motivo = $"contenuto non valido: {ex.Message}", FileRaggiunto = true, FileAssente = false };
+                }
+                if (prima.Origine != OrigineDati.MemoriaLocale || prima.Motivo != fonte.Stato.Motivo)
+                    _anomalie.RegistraDiagnostica($"Dati condivisi · destinatari mail: {Origine(prima)} → copia locale ({fonte.Stato.Motivo}; {perche}). {esito.Dettaglio}");
+                return;
             }
         }
 
@@ -297,14 +346,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
             }
         }
 
-        /// <summary>«Mail» a Fiorenza è la rubrica: destinatari per azione non ne ha ancora.</summary>
+        /// <summary>«Mail» a Fiorenza è la rubrica; chi riceve le «DDC &amp; Report» è a parte.</summary>
         internal StatoFonte StatoMail() => _rubrica.Stato;
 
         internal StatoFonte StatoTreni() => _treni.Stato;
 
         private void Pubblica(bool letturaInCorso)
         {
-            if (_fermata == 0) _bus.Pubblica(new OrigineDatiCambiata(StatoTreni(), StatoMail(), letturaInCorso));
+            if (_fermata == 0) _bus.Pubblica(new OrigineDatiCambiata(StatoTreni(), StatoMail(), letturaInCorso, _destinatari?.Stato));
         }
 
         /// <summary>Le copie di lavoro di un'attivazione interrotta a metà.</summary>

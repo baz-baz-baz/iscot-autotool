@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using PersonalAutomationTool.Shell.Siti;
+
+namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
+{
+    /// <summary>A che punto è un intervento, in poche parole.</summary>
+    public sealed record FaseIntervento(LivelloStato Livello, string Testo)
+    {
+        /// <summary>Senza guardare il disco: per gli elenchi.</summary>
+        public static FaseIntervento Di(Intervento i)
+        {
+            ArgumentNullException.ThrowIfNull(i);
+            if (i.Concluso) return new(LivelloStato.Ok, "Mail preparata");
+            if (CatenaIntervento.Manca(i) is not null) return new(LivelloStato.Attenzione, "Da compilare");
+            return i.Generati.Count == 0 ? new(LivelloStato.Attenzione, "Da completare") : new(LivelloStato.Attenzione, "Mail da preparare");
+        }
+    }
+
+    /// <summary>Un documento dell'intervento e a che punto è.</summary>
+    public sealed record RigaDocumento(DocumentoPrevisto Documento, StatoDocumento Stato);
+
+    /// <summary>Ciò che di un intervento c'è davvero in «work».</summary>
+    /// <param name="Cartelle">Le cartelle LOG e DUMP che ci sono.</param>
+    /// <param name="Vuote">Quante di queste non hanno ancora nessun file.</param>
+    /// <param name="Archivi">Quanti <c>.zip</c> ci sono.</param>
+    public sealed record StatoIntervento(int Cartelle, int Vuote, int Archivi, IReadOnlyList<RigaDocumento> Documenti)
+    {
+        /// <summary>Tocca il disco: fuori dal thread UI. Ciò che non si legge conta come mancante.</summary>
+        public static StatoIntervento Leggi(Intervento i, ProfiloFiorenza profilo, string work)
+        {
+            ArgumentNullException.ThrowIfNull(i);
+            int cartelle = 0, vuote = 0, archivi = 0;
+            foreach (string cartella in i.CartelleLogDump().Select(c => Path.Combine(work, c)))
+            {
+                if (File.Exists(cartella + ".zip")) archivi++;
+                if (!Directory.Exists(cartella)) continue;
+                cartelle++;
+                try { if (!Directory.EnumerateFiles(cartella, "*", SearchOption.AllDirectories).Any()) vuote++; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            return new StatoIntervento(cartelle, vuote, archivi,
+                [.. DocumentiIntervento.Previsti(i, profilo).Select(d => new RigaDocumento(d, DocumentiIntervento.Stato(i, d, work, DocumentiIntervento.ImprontaDati(i, d, profilo))))]);
+        }
+
+        /// <summary>Che cosa resta da fare al tecnico.</summary>
+        public string ProssimoPasso(Intervento i)
+        {
+            ArgumentNullException.ThrowIfNull(i);
+            if (CatenaIntervento.Manca(i) is { } manca) return manca;
+            if (Documenti.Any(d => d.Stato is StatoDocumento.Mancante or StatoDocumento.Superato)) return "Premi «Completa intervento»: compila i documenti, crea gli ZIP e li invia in rete.";
+            if (Documenti.Any(d => d.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc && d.Stato == StatoDocumento.Pronto)) return "Firma la DDC e salvala con lo stesso nome, poi premi «Completa intervento» per le mail.";
+            return i.Concluso ? "Controlla le mail in Outlook e inviale." : "La DDC è firmata: premi «Completa intervento» per preparare le mail.";
+        }
+    }
+}

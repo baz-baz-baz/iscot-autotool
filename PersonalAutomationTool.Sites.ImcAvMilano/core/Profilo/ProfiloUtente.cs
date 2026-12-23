@@ -5,18 +5,19 @@ using System.Text.RegularExpressions;
 namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo
 {
     /// <summary>
-    /// Nome e cognome del tecnico che usa questo PC, impostati una volta dal riquadro in basso a sinistra
+    /// Nome, cognome e CID del tecnico che usa questo PC, impostati una volta dal riquadro in basso a sinistra
     /// della barra laterale (o da IMPOSTAZIONI). Servono solo a <b>precompilare</b> i campi in cui
     /// l'applicazione chiede chi sta lavorando: "Utente" in NUOVO INTERVENTO, il cognome di "Verifica
     /// eseguita" in VERIFICHE, nome e cognome del PASSAGGIO CONSEGNE. Ogni campo resta modificabile, perché
     /// capita di chiudere un intervento di un collega.
     /// </summary>
-    public sealed partial record ProfiloUtente(string Nome, string Cognome)
+    /// <param name="Cid">Il CID del tecnico, facoltativo. È un testo: gli zeri iniziali contano. Per ora non precompila nulla.</param>
+    public sealed partial record ProfiloUtente(string Nome, string Cognome, string Cid = "")
     {
         /// <summary>Profilo non ancora impostato: nessun campo viene precompilato.</summary>
         public static ProfiloUtente Vuoto { get; } = new(string.Empty, string.Empty);
 
-        /// <summary>Né nome né cognome.</summary>
+        /// <summary>Né nome né cognome: un CID da solo non dice chi lavora.</summary>
         public bool IsVuoto => Nome.Length == 0 && Cognome.Length == 0;
 
         /// <summary>"Nome Cognome", senza spazi in eccesso; vuoto se il profilo è vuoto.</summary>
@@ -31,13 +32,13 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo
 
         /// <summary>
         /// Motivo per cui il profilo non si può salvare, o <see langword="null"/> se va bene. Il cognome è
-        /// obbligatorio appena c'è un nome, perché è l'<see cref="Utente"/>: un profilo con il solo nome
+        /// obbligatorio appena c'è un nome o un CID, perché è l'<see cref="Utente"/>: un profilo con il solo nome
         /// lascerebbe vuoti proprio i campi che deve precompilare. Tutto vuoto invece si può: nessun profilo.
         /// </summary>
         public string? ErroreSalvataggio()
         {
             var pulito = Normalizzato();
-            return pulito.Nome.Length > 0 && pulito.Cognome.Length == 0
+            return (pulito.Nome.Length > 0 || pulito.Cid.Length > 0) && pulito.Cognome.Length == 0
                 ? "Manca il cognome: è quello che il programma usa come «Utente»."
                 : null;
         }
@@ -68,11 +69,11 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo
         }
 
         /// <summary>
-        /// Stesso profilo con nome e cognome ripuliti: spazi ai bordi tolti e spazi interni ridotti a uno solo.
+        /// Stesso profilo con nome, cognome e CID ripuliti: spazi ai bordi tolti e spazi interni ridotti a uno solo.
         /// Il cognome finisce nel nome delle cartelle LOG/DUMP, dove i separatori sono <b>spazi singoli</b>
         /// (§5.1 di PROJECT_MEMORY.md): uno spazio doppio romperebbe il parsing per posizione.
         /// </summary>
-        public ProfiloUtente Normalizzato() => new(Pulisci(Nome), Pulisci(Cognome));
+        public ProfiloUtente Normalizzato() => new(Pulisci(Nome), Pulisci(Cognome), Pulisci(Cid));
 
         private static string Pulisci(string? testo) =>
             string.IsNullOrWhiteSpace(testo) ? string.Empty : SpaziMultipli().Replace(testo.Trim(), " ");

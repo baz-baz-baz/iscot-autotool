@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
+
+namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
+{
+    /// <summary>
+    /// Come mail e documenti di Fiorenza chiamano treni e file, in un punto solo. Le forme vengono dalle mail «DDC &amp; Report» del
+    /// cantiere: il treno che nel database e nelle cartelle è un ETR521-S1, lì è un ETR522. Funzioni pure.
+    /// </summary>
+    public static class NomiFiorenza
+    {
+        /// <summary>Es. «ETR522» per un ETR521-S1.</summary>
+        public static string Flotta(string tipo) => tipo == "ETR521-S1" ? "ETR522" : tipo;
+
+        /// <summary>Il numero con tre cifre, es. «017».</summary>
+        public static string Numero(string treno) => treno.PadLeft(3, '0');
+
+        /// <summary>Es. «ETR522-017».</summary>
+        public static string Treno(string tipo, string treno) => $"{Flotta(tipo)}-{Numero(treno)}";
+
+        /// <summary>Come lo vuole il foglio di lavoro: «ETR522 (521-S1) - 017 - Cab1 &amp; Cab2».</summary>
+        public static string Rotabile(string tipo, string treno, IEnumerable<string> cabine) => string.Join(" - ",
+            Flotta(tipo) switch { "ETR522" => "ETR522 (521-S1)", "ETR521" => "ETR521 (ALA-RV)", var altra => altra },
+            Numero(treno), string.Join(" & ", cabine.Select(c => $"Cab{c}")));
+
+        /// <summary>Come lo vuole la NC manuale: «ETR521CAB1FNM».</summary>
+        public static string Veicolo(string tipo, string cabina)
+        {
+            const string Segnaposto = "000";
+            return PianoIntervento.Sigla(tipo, Segnaposto, cabina).Replace("_" + Segnaposto, string.Empty, StringComparison.Ordinal);
+        }
+
+        /// <summary>Chi firma i file: «Rossi M».</summary>
+        public static string Tecnico(string cognome, string nome) => nome.Length == 0 ? cognome : $"{cognome} {char.ToUpper(nome[0], CultureInfo.CurrentCulture)}";
+
+        /// <summary>L'oggetto della mail: «DDC &amp; Report ETR522 - Cab2 064 IMC Fiorenza 211226 Rossi M».</summary>
+        public static string Oggetto(Intervento i, LavoroCabina l) =>
+            $"DDC & Report {Flotta(i.Tipo)} - Cab{l.Cabina} {Numero(l.Treno)} {i.Impianto} {Giorno(i)} {i.Tecnico}".TrimEnd();
+
+        /// <summary>«Report ETR522-064 Cab2 IMC Fiorenza 211226 Rossi M.pdf»; con «DDC» davanti, la dichiarazione.</summary>
+        private static string Documento(string che, Intervento i, LavoroCabina l) =>
+            ModelliBlueprints.NomeFile(che, Treno(i.Tipo, l.Treno), $"Cab{l.Cabina}", i.Impianto, Giorno(i), i.Tecnico) + ".pdf";
+
+        public static string Report(Intervento i, LavoroCabina l) => Documento("Report", i, l);
+
+        public static string Ddc(Intervento i, LavoroCabina l) => Documento("DDC", i, l);
+
+        /// <summary>«NC ETR522-017 Cab2 SR1250031 IMC Camnago 221226 Rossi M.pdf».</summary>
+        /// <param name="n">Quale degli apparati sostituiti nella cabina, da zero.</param>
+        public static string Nc(Intervento i, LavoroCabina l, int n) =>
+            ModelliBlueprints.NomeFile("NC", Treno(i.Tipo, l.Treno), $"Cab{l.Cabina}", RiferimentoNc(l, n), i.Impianto, Giorno(i), i.Tecnico) + ".pdf";
+
+        /// <summary>Ciò che distingue una NC dalle altre della stessa cabina: «SR1250031», o «SR1250031 n.2» se il ticket è lo stesso.</summary>
+        public static string RiferimentoNc(LavoroCabina l, int n)
+        {
+            string ticket = TicketNc(l, n);
+            int uguali = Enumerable.Range(0, n).Count(k => TicketNc(l, k) == ticket);
+            return $"SR{ticket}" + (uguali == 0 ? string.Empty : $" n.{uguali + 1}");
+        }
+
+        public static string TicketNc(LavoroCabina l, int n) => l.Sostituzioni[n].Ticket is { Length: > 0 } suo ? suo : l.Ticket;
+
+        /// <summary>
+        /// Un apparato come lo scrive il foglio di lavoro, che per il maiuscolo della NC non ha spazio: «Piastra Pneumatica N». Le sigle (BTM, STPS)
+        /// restano com'erano.
+        /// </summary>
+        public static string ApparatoNelFoglio(string apparato) => string.Join(' ', apparato.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Length > 4 && p.All(char.IsUpper) ? p[0] + p[1..].ToLowerInvariant() : p));
+
+        private static string Giorno(Intervento i) => i.Giorno.ToString("ddMMyy", CultureInfo.InvariantCulture);
+    }
+}

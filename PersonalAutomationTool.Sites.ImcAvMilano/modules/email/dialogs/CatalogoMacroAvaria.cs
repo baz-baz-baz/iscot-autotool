@@ -37,7 +37,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Email.Dialogs
     {
         /// <summary>
         /// I testi, copiati alla lettera dai gestori dei pulsanti tolti (<c>E404PView</c> e <c>ETR1000View</c>,
-        /// commit 246d332). R2 ed ETR1000 3R1, e le scadenze 6/12 mesi di ETR1001FH e ETR1000 I-F, avevano gestori
+        /// commit 6511f67). R2 ed ETR1000 3R1, e le scadenze 6/12 mesi di ETR1001FH e ETR1000 I-F, avevano gestori
         /// vuoti: non scrivevano alcun testo. ETR700, ETR421, ETR521 ed ETR522 non avevano scadenze.
         /// </summary>
         public static IReadOnlyList<ScadenzaAutomatica> Scadenze { get; } =

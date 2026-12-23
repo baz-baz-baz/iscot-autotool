@@ -376,7 +376,10 @@ pulsante "Aggiorna da VERIFICHE".
 | `network_config.dat` | `PercorsiMilano.Cartella` (`ConfigurazioneReteStore`) | configurazione di "LOG e DUMP in rete" (protocollo, host, porta, utente, password, impronta del server), **cifrata per intero con DPAPI** (utente Windows corrente). Mai nel repository (`.gitignore`) |
 | `network_upload.log` | `PercorsiMilano.Cartella` (`CaricamentoReteLog`) | registro degli invii in rete, senza host, utente né password; ruotato in `network_upload.log.1` oltre 1 MB |
 | `imc_fiorenza.db` | `sites\imc_fiorenza\database\` (`DatabaseFiorenza`, progetto di Fiorenza) | **solo di IMC Fiorenza**: `flotte(id, tipo, treno, software, note)`, una riga per treno, e `indirizzi_email(id, nome, email, categoria)`. Nasce alla prima attivazione di Fiorenza con i 130 treni di `Dati/flotte_iniziali.sql`; si modifica in Sviluppo › Database; versione dello schema in `PRAGMA user_version` (§5.11, §6.1-septuagies-novies, §6.1-octogies-semel) |
-| `profilo_utente.json` (Fiorenza) | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | nome e cognome del tecnico per IMC Fiorenza, indipendente da quello di Milano |
+| `interventi.json` (Fiorenza) | `sites\imc_fiorenza\` (`ArchivioInterventi`) | gli interventi di Fiorenza, dal più recente: dati, correzioni ai documenti, impronte dei file generati (§6.1-octogies-sexies). Un file illeggibile si mette da parte, non si perde |
+| `destinatari_fiorenza.json` | cartella SharePoint, copia in `sites\imc_fiorenza\condivisi\` (`FonteDestinatari`) | chi va in A e chi in CC nelle mail «DDC & Report». Mai nel repository |
+| `network_config.dat`, `network_upload.log` (Fiorenza) | `sites\imc_fiorenza\` (`ArchivioRete`, `InvioInRete`) | come quelli di Milano, ma di un altro server: i due siti non si leggono a vicenda |
+| `profilo_utente.json` (Fiorenza) | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | nome, cognome e CID del tecnico per IMC Fiorenza, indipendenti da quelli di Milano |
 
 `DatabaseManager` incapsula SQLite (`Microsoft.Data.Sqlite`) e serializza gli accessi con un `lock`
 **per istanza** (era statico e condiviso fra tutte le istanze fino al §6.1-bis: si veda lì per il
@@ -3868,7 +3871,7 @@ Pubblicata il **13 settembre 2026** su `github.com/baz-baz-baz/iscot-autotool` �
 del repository, quindi la prima che attiva davvero l'auto-update sui client. Verificata dall'API
 pubblica (nessuna autenticazione necessaria in lettura): `tag_name` `v2.0.0`, non draft e non
 prerelease (altrimenti non comparirebbe in `/releases/latest`, che è l'endpoint interrogato da
-`AutoUpdateService`), tag su `ef7d824c4a2865c25f2d6696a381ad4c98d308d5` — esattamente il commit
+`AutoUpdateService`), tag su `2b04342ea8a410147bfe7e35d1130535e141c2c4` — esattamente il commit
 riportato nel `ProductVersion` del binario — e un solo asset `.exe` da **85 121 205 byte**, identico
 al file locale. L'asset risponde **HTTP 200 a una richiesta non autenticata**: è la condizione da cui
 dipende l'intera catena, e vale perché il repository è **pubblico** (su un repository privato
@@ -4013,7 +4016,7 @@ quella del seed attuale (53 248 B): è arrivato dalla migrazione, non dal seed.
 blocca gli altri e finisce nel log, cartella vuota → eccezione); +10 `AppPathsTests` (precedenza della
 migrazione, cartella 2.0.0 intatta, seed incorporati, Desktop sempre assoluto). `dotnet publish` con lo
 stesso comando di §6.1-tricies → **0 warning**, `PersonalAutomationTool.exe` da **85 149 610 B**,
-`ProductVersion 2.0.1+9cd38b6…`, `.pdb` rimosso.
+`ProductVersion 2.0.1+9866665…`, `.pdb` rimosso.
 
 **Smoke test UI sul pacchetto pubblicato, con il nome file reale** — quindi sul percorso asincrono
 dell'auto-update, proprio quello rotto:
@@ -4225,7 +4228,7 @@ dotnet publish PersonalAutomationTool/PersonalAutomationTool.csproj -c Release -
 ```
 
 `.pdb` rimosso prima della consegna. Risultato: `PersonalAutomationTool.exe`, **85 166 079 byte
-(81,2 MB)**, `FileVersion 2.0.2.0`, `ProductVersion 2.0.2+61105cb…` (il commit del bump di
+(81,2 MB)**, `FileVersion 2.0.2.0`, `ProductVersion 2.0.2+04145fc…` (il commit del bump di
 versione).
 
 #### Smoke test sul pacchetto pubblicato — questa volta sulla cartella dati REALE, non virtualizzata
@@ -4456,7 +4459,7 @@ aggiornamenti") — stessa scelta già fatta in §6.1-tricies-quater per 2.0.2.
 #### Stato del repository all'ingresso in questo sprint
 
 A differenza delle release precedenti, questa sessione ha trovato il lavoro di §6.1-tricies-quinquies
-**già committato e già pushato** su `origin/main` (commit `0a639b3`, messaggio "Update", autore
+**già committato e già pushato** su `origin/main` (commit `77b35ce`, messaggio "Update", autore
 `AlessioBassetto` — presumibilmente da un client Git esterno a questa sessione, non da qui): `git
 status` risultava pulito all'apertura di questo sprint. Nessuna azione necessaria oltre a verificarlo.
 
@@ -4472,7 +4475,7 @@ dotnet publish PersonalAutomationTool/PersonalAutomationTool.csproj -c Release -
 ```
 
 `.pdb` rimosso prima della consegna. Risultato: `PersonalAutomationTool.exe`, **85 165 179 byte
-(81,2 MB)**, `FileVersion 2.0.3.0`, `ProductVersion 2.0.3+b423934…` (il commit del bump di versione).
+(81,2 MB)**, `FileVersion 2.0.3.0`, `ProductVersion 2.0.3+f19aa9f…` (il commit del bump di versione).
 `RELEASE_NOTES.md` di `Release_Dist` (non versionato, rigenerato a ogni release) riscritto per
 elencare le tre novità utente di questo sprint invece di quelle di 2.0.2, che vi erano rimaste da
 `§6.1-tricies-quater`.
@@ -4649,9 +4652,9 @@ bloccanti e la 2.0.3 in campo contiene ancora il percorso di salvataggio che pu�
 
 #### Procedura seguita (identica a §6.1-tricies-quater e §6.1-tricies-sexies)
 
-Correzioni committate per prime (`a996b3f`, otto file: i due moduli `core` toccati, `ExcelViewModel`,
+Correzioni committate per prime (`4d3a92d`, otto file: i due moduli `core` toccati, `ExcelViewModel`,
 `ReportInterventiWriter`, le due classi di test nuove e questo documento), poi `<Version>` allineata a
-**2.0.4** nel `.csproj` con un commit separato (`c7392a2`, "Update 2.0.4") — così il
+**2.0.4** nel `.csproj` con un commit separato (`5af40df`, "Update 2.0.4") — così il
 `ProductVersion` dell'eseguibile punta al commit delle correzioni e non al bump.
 
 `dotnet clean` + `dotnet test` → **618/618**, 0 errori, 0 warning. Pubblicazione:
@@ -4663,7 +4666,7 @@ dotnet publish PersonalAutomationTool/PersonalAutomationTool.csproj -c Release -
 ```
 
 `.pdb` rimosso prima della consegna. Risultato: `PersonalAutomationTool.exe`, **85 194 047 byte
-(81,2 MB)**, `FileVersion 2.0.4.0`, `ProductVersion 2.0.4+a996b3f…`. `RELEASE_NOTES.md` riscritto sulle
+(81,2 MB)**, `FileVersion 2.0.4.0`, `ProductVersion 2.0.4+4d3a92d…`. `RELEASE_NOTES.md` riscritto sulle
 quattro novità utente di questo sprint.
 
 ```
@@ -4873,7 +4876,7 @@ implementato e testato.
 #### Stato del repository all'ingresso
 
 `git status` puliito, `git log origin/main..HEAD` vuoto: il lavoro di entrambi gli interventi risultava
-**già committato e pushato** su `origin/main` (commit `62a7b20`, messaggio "Update", autore
+**già committato e pushato** su `origin/main` (commit `ad3cebe`, messaggio "Update", autore
 `AlessioBassetto" — stesso schema già annotato per la 2.0.3, presumibilmente da un client Git esterno a
 questa sessione). Nessuna azione di allineamento necessaria oltre a verificarlo con `git fetch`.
 
@@ -5151,7 +5154,7 @@ questa sessione: lo svuotamento automatico del rapportino di PASSAGGIO CONSEGNE 
 
 #### Stato del repository all'ingresso
 
-`git status` puliito ma **1 commit locale non ancora pushato** (`c5e9fb3`, messaggio "Update", autore
+`git status` puliito ma **1 commit locale non ancora pushato** (`fe946bc`, messaggio "Update", autore
 `AlessioBassetto") contenente esattamente le modifiche degli otto file dei tre interventi — stesso
 schema già annotato per le release precedenti: un commit arrivato da un client Git esterno a questa
 sessione, non da qui.
@@ -5620,12 +5623,12 @@ dati vera — backup prima, ripristino e confronto dopo (contenuti identici, nes
 
 **Richiesta.** "Committa e pubblica la release": distribuire gli Sprint 43, 44 e 45
 (§6.1-quadragies-octies, §6.1-quadragies-novies, §6.1-quinquagies), in un unico commit `Update 2.0.8`
-(`33591cd`).
+(`b6952df`).
 
 #### Procedura (come §6.1-quadragies-sexies), con lo smoke test sul pacchetto **prima** di pubblicare
 
 `<Version>` a **2.0.8**, `dotnet clean` + `dotnet test` → **796/796**. Commit, **poi** `dotnet publish`
-(così il `ProductVersion` del binario, `2.0.8+33591cdf…`, coincide con il commit taggato), `.pdb` rimosso.
+(così il `ProductVersion` del binario, `2.0.8+b6952df0…`, coincide con il commit taggato), `.pdb` rimosso.
 `PersonalAutomationTool.exe`, **85 319 662 byte**, sha256
 `4fef3f75ea7181fa4e31cca4cf3e47c417deced505221cb57dac96695488e888`.
 
@@ -5710,11 +5713,11 @@ della password aperto → processo terminato con codice 0, nessun `-wal`/`-shm` 
 
 **Richiesta.** "Fai quello che devi fare e pubblica la versione": distribuire lo Sprint 46 (§6.1-quinquagies-bis) e
 la modifica di "Riporta report" (EXCEL), che per la flotta E404P scrive **ETR500** nel nome del file
-(`ExcelViewModel.ExecuteRiportaReport`; `MatchesTrain` riconosceva già entrambi i nomi). Commit `59d6ffe` (codice) e
-`d5b7e8d` (`Update 2.0.9`).
+(`ExcelViewModel.ExecuteRiportaReport`; `MatchesTrain` riconosceva già entrambi i nomi). Commit `039bb36` (codice) e
+`8157087` (`Update 2.0.9`).
 
 **Procedura** come §6.1-quinquagies-semel: `<Version>` a **2.0.9**, `dotnet clean` + `dotnet test` → **820/820**,
-commit, **poi** `dotnet publish` (`ProductVersion` `2.0.9+d5b7e8d7…` = commit taggato), `.pdb` rimosso.
+commit, **poi** `dotnet publish` (`ProductVersion` `2.0.9+81570873…` = commit taggato), `.pdb` rimosso.
 `PersonalAutomationTool.exe`, **85 324 507 byte**, sha256
 `3522903cdc5a298ebf8118db7afeb59976ef42b702ad4f56a6621f959ffecda6`.
 
@@ -5848,7 +5851,7 @@ poi provata anche nel programma vero, sul pacchetto della 2.0.10 (§6.1-quinquag
 ### 6.1-quinquagies-quinquies Release di produzione 2.0.10: HOME (ZIP, invio in rete, cartella LOG & DUMP, barra)
 
 **Richiesta.** "Fai il commit di tutte le modifiche e pubblica la nuova versione": distribuire lo Sprint 47
-(§6.1-quinquagies-quater). Commit `b86a554` (codice e questo file) e `32b9c86` (`Update 2.0.10`).
+(§6.1-quinquagies-quater). Commit `4447978` (codice e questo file) e `a064641` (`Update 2.0.10`).
 
 **Prima del commit**, visto che il repository è pubblico: uno script ha estratto dal prompt abortito i valori di IP,
 utente e password e li ha cercati in tutti i file tracciati e non ignorati, stampando solo conteggi e mai i valori:
@@ -5856,7 +5859,7 @@ utente e password e li ha cercati in tutti i file tracciati e non ignorati, stam
 
 **Procedura** come §6.1-quinquagies-semel: `<Version>` a **2.0.10** (`Version.TryParse` confronta per numero: 2.0.10 >
 2.0.9), `dotnet clean` + `dotnet test` → **986/986**, commit, **poi** `dotnet publish` (`ProductVersion`
-`2.0.10+32b9c863…` = commit taggato), `.pdb` rimosso. `PersonalAutomationTool.exe`, **94 507 036 byte** (+9 MB per
+`2.0.10+a064641b…` = commit taggato), `.pdb` rimosso. `PersonalAutomationTool.exe`, **94 507 036 byte** (+9 MB per
 SSH.NET e FluentFTP), sha256 `990ce7bee10d52136329d02cf96765acb961022933019c12c43da8e9ce31bb6e`.
 
 Provato il single-file **definitivo**, pilotato con UI Automation e messaggi Win32:
@@ -5876,7 +5879,7 @@ Provato il single-file **definitivo**, pilotato con UI Automation e messaggi Win
 > sta tutta in altezza: anche i riquadri in alto vanno a capo, e le ultime righe della barra finiscono sotto il bordo
 > inferiore. A 1000 × 760 e a finestra massimizzata tutto è visibile. Non corretto in questa release.
 
-Poi `git push origin main`, tag annotato `v2.0.10` su `32b9c86`, `gh release create --verify-tag` (riuscito al primo
+Poi `git push origin main`, tag annotato `v2.0.10` su `a064641`, `gh release create --verify-tag` (riuscito al primo
 tentativo). Verificato dall'API pubblica senza credenziali: `draft: false`, `prerelease: false`, restituita da
 `/releases/latest`, asset con dimensione e digest identici al file locale, download anonimo con la stessa impronta.
 
@@ -6062,8 +6065,8 @@ nome fisso.
 
 ### 6.1-quinquagies-septies Release di produzione 2.0.11: tabulato REALTIME IMC
 
-**Richiesta.** "commit e pubblica": distribuire lo Sprint 48 (§6.1-quinquagies-sexies). Commit `53f1589` (codice, test
-e questo file) e `5acfbab` (`Update 2.0.11`, solo `<Version>`).
+**Richiesta.** "commit e pubblica": distribuire lo Sprint 48 (§6.1-quinquagies-sexies). Commit `25b415b` (codice, test
+e questo file) e `8cfe911` (`Update 2.0.11`, solo `<Version>`).
 
 **Prima del commit**, repository pubblico: nei file del commit nessun indirizzo IP, credenziale, percorso locale;
 nessuno degli 85 numeri di servizio e codici materiale del tabulato reale (cercati anche nella forma senza zeri, es.
@@ -6071,7 +6074,7 @@ nessuno degli 85 numeri di servizio e codici materiale del tabulato reale (cerca
 `train_software.db-shm`/`-wal`.
 
 **Procedura** come §6.1-quinquagies-quinquies: `<Version>` a **2.0.11**, `dotnet clean` + `dotnet test` →
-**1066/1066**, commit, **poi** `dotnet publish` (`ProductVersion` `2.0.11+5acfbab…` = commit taggato), `.pdb` rimosso.
+**1066/1066**, commit, **poi** `dotnet publish` (`ProductVersion` `2.0.11+8cfe911…` = commit taggato), `.pdb` rimosso.
 `PersonalAutomationTool.exe`, **98 699 130 byte** (+4,2 MB per PdfPig), sha256
 `128f2ad1c13ae899254f014baeabb6b7f9effff58c4036d3e015e26b192e79e1`.
 
@@ -6091,7 +6094,7 @@ Nessuna regressione: i 16 ms di §6.1-quinquagies-semel erano con l'app **nascos
 > La prima prova dell'eseguibile è stata bloccata dal controllo dei permessi (avvio e chiusura forzata di un programma
 > sul PC dell'utente): fermata la release prima del push, eseguita dopo il consenso esplicito dell'utente.
 
-Poi `git push origin main`, tag annotato `v2.0.11` su `5acfbab`, `gh release create --verify-tag` (riuscito al primo
+Poi `git push origin main`, tag annotato `v2.0.11` su `8cfe911`, `gh release create --verify-tag` (riuscito al primo
 tentativo). Verificato dall'API pubblica senza credenziali: `draft: false`, `prerelease: false`, restituita da
 `/releases/latest`, asset con dimensione e digest identici al file locale, download anonimo con la stessa impronta.
 
@@ -6103,7 +6106,7 @@ tentativo). Verificato dall'API pubblica senza credenziali: `draft: false`, `pre
   - due secondi dopo, il file è stato sovrascritto sul posto (la data di creazione è ancora quella della 2.0.10);
   - un secondo dopo è partita la nuova istanza, e lo script ha cancellato i file temporanei.
 
-  Il file ora ha `ProductVersion` `2.0.11+5acfbab…` e la stessa sha256 dell'asset pubblicato.
+  Il file ora ha `ProductVersion` `2.0.11+8cfe911…` e la stessa sha256 dell'asset pubblicato.
 - **Il tabulato letto da quella istanza nella LOG & DUMP reale** (§6.1-quinquagies-sexies).
 
 ⚠️ Non verificati: PC senza runtime .NET. Vale ancora l'avvertenza di §6.1-quinquagies-semel: un PC con l'app sempre
@@ -6279,8 +6282,8 @@ loco), serve una regola dall'utente.
 ### 6.1-quinquagies-novies Release di produzione 2.0.12: confronto tabulato ↔ VERIFICHE
 
 **Richiesta.** "Sì, pubblica": distribuire lo Sprint 49 (§6.1-quinquagies-octies). Due commit:
-- `ec8cc05`: codice, test e questo file;
-- `f7e564a` (`Update 2.0.12`): solo `<Version>`.
+- `aaf5cb8`: codice, test e questo file;
+- `09e4d6e` (`Update 2.0.12`): solo `<Version>`.
 
 **Prima del commit**, repository pubblico. Controllo sulle righe aggiunte del commit, con un controllo positivo per
 essere sicuri che la ricerca trovi davvero (un valore reale messo apposta in un file di prova viene trovato). Nessuna
@@ -6296,7 +6299,7 @@ Esclusi dal commit, come sempre, l'eseguibile nella radice e `train_software.db-
 
 **Procedura** come §6.1-quinquagies-quinquies:
 - `<Version>` a **2.0.12**, poi `dotnet clean` + `dotnet test` → **1125/1125**;
-- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.12+f7e564a…` = commit taggato), `.pdb` rimosso;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.12+09e4d6e…` = commit taggato), `.pdb` rimosso;
 - `PersonalAutomationTool.exe`: **98 733 164 byte** (+34 KB), sha256
   `06fd035f9ec91c48af5146358c8dfc2d8fbbbb57e88b22385ea60153c136bdc7`.
 
@@ -6328,7 +6331,7 @@ Esclusi dal commit, come sempre, l'eseguibile nella radice e `train_software.db-
 - cartella dati identica (impronte di tutti i file);
 - nessun processo rimasto.
 
-Poi `git push origin main`, tag annotato `v2.0.12` su `f7e564a`, `gh release create --verify-tag`. Verificato dall'API
+Poi `git push origin main`, tag annotato `v2.0.12` su `09e4d6e`, `gh release create --verify-tag`. Verificato dall'API
 pubblica senza credenziali:
 - `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
 - asset con dimensione e digest identici al file locale;
@@ -6337,7 +6340,7 @@ pubblica senza credenziali:
 ✅ Verificato dopo, sul PC dell'utente (solo date, impronte e finestre del processo): **l'aggiornamento effettivo
 2.0.11 → 2.0.12**. L'utente ha riaperto l'app:
 - l'eseguibile nella radice del repository è stato sostituito sul posto, e mezzo secondo dopo è partita la nuova istanza;
-- la nuova istanza ha `ProductVersion` `2.0.12+f7e564a…` e la stessa sha256 dell'asset;
+- la nuova istanza ha `ProductVersion` `2.0.12+09e4d6e…` e la stessa sha256 dell'asset;
 - la cartella `updates` è vuota;
 - il tabulato è stato letto: una riga nuova nel registro, lettura riuscita uguale alla precedente a parte l'ora;
 - nessun `crash.log`, e il processo risponde.
@@ -6424,8 +6427,8 @@ toccata durante lo sviluppo).
 ### 6.1-sexagies-semel Release di produzione 2.0.13: "Cancella Realtime"
 
 **Richiesta.** "Pubblica la versione": distribuire lo Sprint 50 (§6.1-sexagies). Due commit:
-- `12e7187`: codice, test e §6.1-sexagies (già su `origin/main` prima della release);
-- `f2cdaaa` (`Update 2.0.13`): solo `<Version>`.
+- `49e77b0`: codice, test e §6.1-sexagies (già su `origin/main` prima della release);
+- `05e73c6` (`Update 2.0.13`): solo `<Version>`.
 
 **Prima del commit della funzione**, repository pubblico: nelle righe aggiunte nessuna corrispondenza con i valori del
 tabulato reale (anche senza zeri), nessun indirizzo IP né percorso locale. I numeri rimasti sono date dei test e misure
@@ -6433,7 +6436,7 @@ dell'interfaccia. Esclusi come sempre l'eseguibile nella radice e `train_softwar
 
 **Procedura** come §6.1-quinquagies-quinquies:
 - `<Version>` a **2.0.13**, poi `dotnet clean` + `dotnet test` → **1141/1141**;
-- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.13+f2cdaaa…` = commit taggato), `.pdb` rimosso;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.13+05e73c6…` = commit taggato), `.pdb` rimosso;
 - `PersonalAutomationTool.exe`: **98 759 221 byte** (+26 KB), sha256
   `aad1814a79a52d98281419f251347860701e8fe4c48224ffe65d5b3015e30b11`.
 
@@ -6456,7 +6459,7 @@ dell'interfaccia. Esclusi come sempre l'eseguibile nella radice e `train_softwar
     prima del confronto delle impronte, perché cercava il registro che non c'era);
   - nessun processo rimasto.
 
-Poi `git push origin main`, tag annotato `v2.0.13` su `f2cdaaa`, `gh release create --verify-tag`. Verificato dall'API
+Poi `git push origin main`, tag annotato `v2.0.13` su `05e73c6`, `gh release create --verify-tag`. Verificato dall'API
 pubblica senza credenziali:
 - `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
 - asset con dimensione e digest identici al file locale;
@@ -6510,7 +6513,8 @@ Restano per le fasi successive:
 
 #### Profilo utente
 
-- **File:** `profilo_utente.json` in `AppPaths.DataFolder`, chiavi `nome` e `cognome`.
+- **File:** `profilo_utente.json` in `AppPaths.DataFolder`, chiavi `nome`, `cognome` e `cid`. Il CID è facoltativo ed è un testo (gli zeri iniziali contano). A
+  Fiorenza compila il manutentore del foglio di lavoro (§6.1-octogies-quater), e il cognome va nelle cartelle di «Nuovo intervento» (§6.1-octogies-quinquies). A Milano non precompila nulla. I file scritti prima che ci fosse si leggono con il CID vuoto. Vale per tutti e due i siti, ognuno nel suo file.
   - Assente, rotto o con chiavi sbagliate → profilo vuoto. Il motivo va solo in `Debug.WriteLine`: non in `crash.log`,
     che i test scriverebbero.
   - Il reset a fabbrica lo toglie insieme al resto della cartella dati.
@@ -6853,9 +6857,8 @@ percorsi personali, spostando i destinatari predefiniti in un file locale.
 | Installazione esistente aggiornata con una build senza i file | nulla cambia: `destinatari.json` ed `emails.db` locali restano, nessuna sincronizzazione |
 
 ⚠️ **Limiti — da sapere:**
-- La **storia Git** contiene ancora tutto: i commit precedenti hanno `emails.db`, il vecchio `DestinatariManager.cs`, il
-  vecchio `train_software.db` e questo file com'era. Toglierli vuol dire riscrivere la storia (`git filter-repo`) e
-  fare un force push: operazione distruttiva, non fatta, da decidere esplicitamente.
+- *(Superato il 23/12/2026: §6.1-octogies-octies.)* La **storia Git** conteneva ancora tutto: `emails.db`, il vecchio
+  `DestinatariManager.cs`, il vecchio `train_software.db` e questo file com'era.
 - *(Superato da §6.1-sexagies-quinquies per le release nuove.)* Gli **eseguibili delle release GitHub** contengono rubrica e destinatari incorporati: serve ai tecnici, ma chi scarica
   la release può estrarli.
 - *(Superato da §6.1-sexagies-quinquies: i due file non servono più alla build.)* Su un altro clone, il `git pull` del commit che toglie `emails.db` dall'indice **cancella** quel file dal disco: va
@@ -6968,8 +6971,8 @@ Suite **1264/1264**. Build: 0 errori, i soli 4 avvisi NU1902/NU1903. I file cond
 ### 6.1-sexagies-sexies Release di produzione 2.0.14: nuova interfaccia, profilo, Realtime da Outlook, indirizzi su SharePoint
 
 **Richiesta.** "Sì, pubblica": distribuire gli Sprint 51–54 (§6.1-sexagies-bis … §6.1-sexagies-quinquies). Due commit:
-- `d3421c7`: codice, test e documentazione dei quattro sprint;
-- `2641d73` (`Update 2.0.14`): solo `<Version>`.
+- `de76248`: codice, test e documentazione dei quattro sprint;
+- `57ef370` (`Update 2.0.14`): solo `<Version>`.
 
 **Prima del commit**, repository pubblico, sulle 8168 righe aggiunte (stampati solo conteggi):
 - nessun indirizzo diverso da `@example.*`/`@esempio.*`;
@@ -6980,7 +6983,7 @@ Suite **1264/1264**. Build: 0 errori, i soli 4 avvisi NU1902/NU1903. I file cond
 
 **Procedura** come §6.1-sexagies-semel:
 - `<Version>` a **2.0.14**, poi `dotnet clean` + `dotnet test` → **1264/1264**;
-- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.14+2641d737…` = commit taggato), `.pdb` rimosso;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.14+57ef3705…` = commit taggato), `.pdb` rimosso;
 - `PersonalAutomationTool.exe`: **98 918 292 byte** (+159 KB), sha256
   `dbb6351d281b6ae934debf6341f2c1845811a48cd23ad541eb4099c052d3bb45`.
 
@@ -7004,7 +7007,7 @@ altro nome, quindi senza controllo degli aggiornamenti, chiusa con `Stop-Process
   - rubrica locale invariata: stessa `user_version` (2) di quella condivisa, quindi nessuna sincronizzazione;
   - nessun temporaneo in `%TEMP%\iscot-autotool-condivisi`, nessun processo rimasto.
 
-Poi `git push origin main`, tag annotato `v2.0.14` su `2641d73`, `gh release create --verify-tag` (il token di `gh` era
+Poi `git push origin main`, tag annotato `v2.0.14` su `57ef370`, `gh release create --verify-tag` (il token di `gh` era
 raggiungibile da questa sessione). Note di rilascio: sezione ⚠️ su rubrica e destinatari da SharePoint (cosa serve su un
 PC nuovo, dove controllare), poi interfaccia, profilo e Realtime. Verificato dall'API pubblica senza credenziali:
 - `draft: false`, `prerelease: false`, restituita da `/releases/latest`;
@@ -7208,13 +7211,13 @@ L'`OutlookVero` resta: ricerca e occhiata senza eccezioni, anche con un identifi
 
 **Richiesta.** "Pubblica la release 2.0.15": distribuire gli Sprint 55 e 56 (§6.1-sexagies-septies,
 §6.1-sexagies-octies). Commit:
-- `c5abc1a` (Panoramica) e `caeb26d` (Realtime): già su `origin/main` prima della release;
-- `9b2f98f` (`Update 2.0.15`): solo `<Version>`.
+- `808a003` (Panoramica) e `a85420e` (Realtime): già su `origin/main` prima della release;
+- `cd06a4f` (`Update 2.0.15`): solo `<Version>`.
 
 **Procedura** come §6.1-sexagies-sexies:
 - `<Version>` a **2.0.15**;
 - `dotnet clean`, build senza avvisi oltre NU1902/NU1903, `dotnet test` → **1319/1319**;
-- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.15+9b2f98fb…` = commit taggato), `.pdb` rimosso;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.15+cd06a4fd…` = commit taggato), `.pdb` rimosso;
 - `PersonalAutomationTool.exe`: **99 006 363 byte** (+88 KB), sha256
   `bf1a1f01656198a9f2aeac37758a254f3f879b922f13d68a3308d679cf3b8b90`.
 
@@ -7241,7 +7244,7 @@ sul suo PID.
   quelle di prima. I test non dovrebbero toccare quella cartella. → **Risolto** in §6.1-septuagies-semel.
 
 **Pubblicazione.**
-- `git push origin main`, tag annotato `v2.0.15` su `9b2f98f`, `gh release create --verify-tag`.
+- `git push origin main`, tag annotato `v2.0.15` su `cd06a4f`, `gh release create --verify-tag`.
 - Note di rilascio: correzione della ricerca del Realtime (tutte le cartelle, gruppi aperti una volta), Realtime solo
   automatico senza pulsanti e mai cancellato, Panoramica.
 - Verificato dall'API pubblica senza credenziali:
@@ -7345,7 +7348,7 @@ costruttore e `Dispose` avrebbe lasciato il file cancellato o con i dati di prov
   `ReportInterventiWriter` passavano da `iscot-autotool\temp`;
 - `Initialize()` leggeva anche la vera cartella della 2.0.0 (`%APPDATA%\PersonalAutomationTool`, presente su questo PC).
 
-**Correzione** (commit `d96d084`).
+**Correzione** (commit `48d1cf1`).
 - `core/AppPaths.cs`:
   - `RadiceSostitutiva` (`internal`, solo per i test) prende il posto di `%LOCALAPPDATA%` e `%APPDATA%`:
     `CartellaDatiPredefinita` diventa `<radice>\iscot-autotool`, `LegacyDataFolder` `<radice>\PersonalAutomationTool`.
@@ -7397,7 +7400,7 @@ dal progetto di test).
 3. Nella Chiusura Ticket, macro per "Avaria Segnalata" con lo stesso stile, la stessa posizione e lo stesso inserimento
    di quelle di "Descrizione Intervento". Contenuto: i testi automatici delle scadenze di tutte le flotte tranne la 1000 IF.
 
-**Fase 1 — com'era (commit 246d332).** Griglia di 8 flotte; ognuna apriva una sotto-vista in `trains/` con la scelta della
+**Fase 1 — com'era (commit 2a2d6d2).** Griglia di 8 flotte; ognuna apriva una sotto-vista in `trains/` con la scelta della
 cartella (la più recente preselezionata), l'interruttore "Prefisso ND" (ETR700, ETR1000, ETR1001FH, 1000 IF) e i pulsanti:
 
 | Flotta | Pulsanti |
@@ -7817,11 +7820,11 @@ senza testi per ETR421/521/522, e "ETR1000I-F" in `BuildHtmlBody`.
 
 **Richiesta.** «rilascia la nuova versione»: distribuire §6.1-septuagies, §6.1-septuagies-bis, §6.1-septuagies-ter e
 §6.1-septuagies-quater. Commit:
-- `246d332` (Passaggio consegne dal Realtime), `d96d084` e `75dc28a` (test fuori dalla cartella dati reale): già su
+- `2a2d6d2` (Passaggio consegne dal Realtime), `48d1cf1` e `57c2bb0` (test fuori dalla cartella dati reale): già su
   `origin/main` prima della release;
-- `c74de6d` (Modulo Mail): fatto prima, mai spinto;
-- `f5cea3b`: grafica nuova, resto del mockup, macro per flotta, con test e documentazione;
-- `852dbf1` (`Update 2.0.16`): solo `<Version>`.
+- `2fa0f0b` (Modulo Mail): fatto prima, mai spinto;
+- `552a8d5`: grafica nuova, resto del mockup, macro per flotta, con test e documentazione;
+- `c00235f` (`Update 2.0.16`): solo `<Version>`.
 
 **Prima del commit**, repository pubblico, sulle righe aggiunte (stampati solo conteggi):
 - nessun indirizzo diverso da `@example.*`/`@esempio.*`;
@@ -7832,7 +7835,7 @@ senza testi per ETR421/521/522, e "ETR1000I-F" in `BuildHtmlBody`.
 - `<Version>` a **2.0.16**;
 - `dotnet clean`, build della `.sln` senza avvisi oltre NU1902/NU1903;
 - `dotnet test` dentro il repository → **1530/1530**, cartella dati reale non toccata;
-- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.16+852dbf10…` = commit taggato), `.pdb` rimosso;
+- commit, **poi** `dotnet publish` (`ProductVersion` `2.0.16+c00235fc…` = commit taggato), `.pdb` rimosso;
 - `PersonalAutomationTool.exe`: **99 159 180 byte** (+153 KB), sha256
   `0c708e9cd43890f992350baf4738891174bf2c070cf0884b46c8084a9ea1e57a`.
 
@@ -7858,7 +7861,7 @@ avviato una copia `ProvaRelease.exe` (nome diverso, quindi senza controllo degli
     nota ⚠️ in §6.1-septuagies-quater.
 
 **Pubblicazione.**
-- `git push origin main`, tag annotato `v2.0.16` su `852dbf1`, `gh release create --verify-tag` (token di `gh`
+- `git push origin main`, tag annotato `v2.0.16` su `c00235f`, `gh release create --verify-tag` (token di `gh`
   raggiungibile da questa sessione).
 - Note di rilascio: Interventi in un'unica pagina, Chiusura Ticket diretta con i testi delle scadenze per flotta,
   Passaggio consegne dal Realtime, interfaccia (anteprima, Ctrl+K, notifiche, percorsi Hitachi, tema scuro, Sviluppo).
@@ -7884,12 +7887,12 @@ ricordato in `app_prefs.json` (primo avvio: Milano). Vincolo: i due cantieri non
 Il progetto completo, con l'audit e le decisioni, è in **`DESIGN_CANTIERI.md`**; qui solo il riassunto.
 
 **Blocchi** (commit separati sul ramo, non ancora su `main` né rilasciati):
-- **2** (`d17283d`): `core/Cantieri/`:
+- **2** (`9546cde`): `core/Cantieri/`:
   - `SiteId`, `DefinizioneCantiere`/`CatalogoCantieri`, `TurnoCantiere` (anche a cavallo della mezzanotte);
   - `PercorsiCantiere`, `AppPrefsStore`, `ContestoCantiere`, `CantiereManager`;
   - `MigrazioneCantieri`: i 12 file di Milano copiati con verifica SHA-256 in `sites\imc_av_milano\`, mai sovrascritti,
     nessuna cancellazione, marcatore `.migrazione.json`.
-- **3** (`238138d`): servizi di Milano accesi e spenti dal cantiere attivo (`main/ServiziCantieri.cs`), cioè
+- **3** (`5e9fc92`): servizi di Milano accesi e spenti dal cantiere attivo (`main/ServiziCantieri.cs`), cioè
   sorveglianza della configurazione e di LOG & DUMP, tabulato REALTIME, Realtime da Outlook, VERIFICHE (ora
   sospendibile) e percorsi Hitachi. Inoltre: eventi con `SiteId` e barriera nel bus, operazioni che bloccano il cambio.
 - **4** (questo commit):
@@ -8063,7 +8066,7 @@ Ultimo blocco del programma. Dettagli in **`AUDIT_SITI.md` §13**; la guida stab
 ### 6.1-octogies-semel IMC Fiorenza: il database dei treni e del loro software (ramo `feature/cantieri`) ⭐⭐
 
 **Richiesta.** Per Fiorenza un database della flotta come quello di Milano, già compilato con i treni e i software ricavati
-dal report interventi in Excel. Una prima versione (commit `8ed41e8`) importava l'Excel dall'app, con una pagina sua: non era
+dal report interventi in Excel. Una prima versione (commit `3a4993d`) importava l'Excel dall'app, con una pagina sua: non era
 ciò che serviva, il file era solo la fonte dei dati. Import e pagina sono stati tolti; chi volesse rileggere un report
 nuovo con le stesse regole li ritrova in quel commit.
 
@@ -8085,7 +8088,7 @@ nuovo con le stesse regole li ritrova in quel commit.
   il report distingue solo cabina 1 e 2, senza numeri. Il passo 3 dello schema toglie le tabelle dell'import; il passo 4
   unisce le due colonne software del 3 in una, toglie le note scritte dal programma e tiene ciò che ha cambiato l'utente.
 - `Dati/flotte_iniziali.sql`: 130 treni (54 ETR421, 71 ETR521-S1, 5 ETR521), scritti solo in un database senza treni. Per
-  ogni treno la riga del report e il motivo dei 38 dubbi sono nelle note della versione di quel file nel commit `61a69e2`.
+  ogni treno la riga del report e il motivo dei 38 dubbi sono nelle note della versione di quel file nel commit `ad436d3`.
 - Sviluppo ha due schede, «Database» e «Destinatari mail». «Database» ha i comandi della pagina di Milano (Tabella, Ricarica
   Dati, Nuova Riga, Elimina Riga, Salva Modifiche) su una griglia modificabile; è una copia di Fiorenza
   (`DatabaseFiorenzaView`, `EditorTabelle`). Se un salvataggio non riesce lo spiega e non perde ciò che è stato scritto.
@@ -8126,6 +8129,250 @@ Per aggiornarli si sostituisce il file intero; il programma non ci scrive. Nessu
 **Verifica.** Suite 1794/1794, compresi i file veri letti in sola lettura. Con l'eseguibile: tutti e due i siti da SharePoint,
 cambio Milano → Fiorenza → Milano, CPU a riposo 0–16 ms ogni 5 s. Con la finestra vera su dati di prova: cartella tolta e
 rimessa in entrambi i siti, passaggio ad ambra e ritorno al verde in circa mezzo secondo.
+
+### 6.1-octogies-ter La cartella «work» di IMC Fiorenza (ramo `feature/cantieri`) ⭐⭐
+
+**Richiesta.** L'equivalente di `LOG & DUMP` a Fiorenza si chiama `work`: il programma la crea sul Desktop, e come a Milano si
+può cambiarne la posizione, con tutto il suo contenuto. Dentro **deve esserci sempre** `Blueprints`.
+
+**Com'è fatta.** `ARCHITECTURE_SITES.md` §6. `CartellaWork` dà il percorso, `SpostamentoWork` sposta, `CartellaWorkView` è il
+riquadro in Impostazioni. Nasce con `Blueprints` all'attivazione di Fiorenza, fuori dal thread UI. Finché il cantiere è aperto,
+anche con la finestra nascosta, `SorveglianzaWork` le fa tornare se qualcuno le elimina o le rinomina. Una `work` già presente
+si usa così com'è, con in più `Blueprints` se manca.
+
+**Scelte da non rifare.**
+- **Copia del codice di Milano, non codice in comune**: le due cartelle prenderanno strade diverse.
+- **Una cartella che non si crea non ferma Fiorenza**: pallino rosso accanto a Impostazioni, «Non raggiungibile» nel riquadro,
+  una riga nel log del sito. Nessun popup all'avvio.
+- **Durante lo spostamento** il sito non si può cambiare (`OperazioneInCorso`) e la finestra è bloccata.
+- **Lo spostamento si trova anche dalla Panoramica** («Cambia posizione…») e dalla ricerca. Solo in Impostazioni, come a Milano, il
+  committente non l'aveva trovato: a Fiorenza la prima pagina non nominava `work`.
+- **Da sola `work` contiene solo `Blueprints`.** Le cartelle dei treni nascono da «Nuovo intervento» (§6.1-octogies-quinquies), quando
+  lo chiede l'utente.
+- **Un file chiamato `Blueprints`** al posto della cartella non si tocca: il bollino diventa «Manca Blueprints» e il riquadro
+  spiega come rimediare.
+
+**Correzione nella shell.** `SorveglianzaCartellaSincronizzata`: se la cartella veniva rinominata e subito ricreata, il watcher
+restava su quella rinominata. Ora un evento del livello sopra la fa riarmare. Vale anche per le cartelle SharePoint dei due siti.
+
+### 6.1-octogies-quater Foglio di lavoro, dichiarazione di conformità e NC manuale di IMC Fiorenza (ramo `feature/cantieri`) ⭐⭐⭐
+
+**Richiesta.** Compilare dal programma il foglio di lavoro (Excel, Rev. 23), la dichiarazione di conformità (PDF, Rev. 00) e la
+NC manuale (Excel, rapporto di non conformità) e ricavarne il PDF. I documenti hanno **valore legale**: devono essere uguali al modello al 100%.
+
+**Il principio.** Non si ridisegna nulla: si parte sempre dal file vero in `work\Blueprints` e si aggiungono solo i valori.
+
+| | Foglio di lavoro e NC manuale | Dichiarazione di conformità |
+|---|---|---|
+| Classe | `FoglioLavoro` e `NcManuale`, su `ModuloExcel` | `DichiarazioneConformita` |
+| Compilazione | `CartellaExcel`: nello zip cambiano solo le celle dei campi e le voci dei menu | `AggiuntaPdf`: i byte originali restano intatti, i valori si aggiungono in coda |
+| PDF | Lo esporta Excel, nascosto e a parte (`ExcelNascosto`) | È il file stesso |
+| Riconosciuto da | Etichette e menu al loro posto | Impronta SHA-256: solo quel file |
+| Uscite | PDF e copia Excel, con ciò che c'è nel modello (menu, macro) | PDF |
+
+**Il controllo, a ogni generazione.** Il documento si ridisegna a 1800 pixel di larghezza e si confronta con il modello: fuori
+dai campi compilati **nessun pixel** può essere diverso. Ogni testo deve leggersi tutto nel suo riquadro. Se una delle due cose
+non è vera il file non si salva, e i campi da correggere diventano rossi.
+
+**Verificato sui modelli veri.** Foglio non compilato contro l'esportazione dell'originale da Excel: 0 pixel diversi, file Excel
+identico byte per byte. Documenti compilati: fuori dai campi stesse lettere, stessi tracciati, stessi colori, stesse immagini.
+Nel file Excel compilato cambiano 5 parti su 39: il foglio e i tre menu.
+
+**Scelte da non rifare.**
+- **Niente librerie che riscrivono il file Excel** (ClosedXML e simili): perdono i menu a tendina o ne cambiano l'aspetto.
+- **Serve Excel sul PC** per il foglio di lavoro e la NC manuale: solo Excel lo stampa come lo stampa Excel. La dichiarazione non ne ha bisogno.
+- **L'Excel del programma è un processo suo**: non tocca quello dell'utente, ha le macro disattivate e viene chiuso sempre.
+- **La dichiarazione accetta solo la Rev. 00**: i campi sono misurati su quel file. Una revisione nuova va misurata e aggiunta.
+  Il foglio accetta anche una revisione successiva, se la disposizione è la stessa.
+- **«N.A.» in OdL Padre, il segno su P096 e le aree delle firme** sono nel modello e restano fissi.
+- **Il manutentore si compila dal profilo** (`CampoDocumento.DalProfilo`, cella D13): «Rossi Mario - 12345», cioè cognome, nome e CID.
+  Segue il profilo finché nessuno lo tocca; ciò che si scrive a mano, o che è già nel modello, vince. Da solo non conta come
+  «dati non salvati». Il referente della dichiarazione di conformità resta da scrivere: può essere un'altra persona.
+- **La rotella non cambia i menu chiusi**: un valore cambiato per sbaglio in un documento legale non si nota.
+- **Lingua dei disegni**: `ImmaginePdf` chiama `Windows.Data.Pdf` con COM diretto. La proiezione dell'SDK aggiungerebbe 25 MB a
+  un eseguibile che ne pesa 99, e GitHub ne accetta 100.
+
+**NC manuale** (`NcManuale`, pagina «NC manuale», modello `.xlsx` nel foglio «Piastra Pneu.»).
+- **Tutto ciò che è comune ai moduli Excel sta in `ModuloExcel`.** Un modulo nuovo è solo uno `SchemaModulo`: celle, etichette per
+  riconoscerlo, menu, area di stampa, estensione. Non si copia il codice di un altro modulo.
+- **Il modello è un rapporto già compilato.** Restano «N.», luogo, ente tecnico e posizione, uguali per ogni intervento; il resto
+  parte vuoto (`CellaModulo.Esempio`): un vecchio numero di serie dimenticato in un documento legale è peggio di un vuoto.
+- **Data e tempo sono numeri veri di Excel**, non testo (`DataOra`): li scrive il formato della cella («mercoledì 23 dicembre 2026»,
+  «1:30»), e la copia Excel resta usabile. Si scrive `23/12/2026`, `23/12/26` o `231226`, e `1:30`, `1.30` o `1`; uscendo dal campo si
+  legge già come nel PDF (`IDocumento.Riscrivi`). Ciò che non si capisce diventa rosso e ferma la generazione prima di avviare
+  Excel. Nel PDF si cerca il testo che Excel mostra davvero, e si controlla che dica ancora quel giorno e quell'ora.
+- **Unica differenza voluta dal modello: il Part Number è centrato** (richiesta del 23/12/2026). Nel modello la cella C11 ha il testo in
+  basso, a differenza del resto della riga: prende lo stile di F11, uguale in tutto il resto (`CellaModulo.StileDi`). Il file in
+  Blueprints non si tocca.
+- **«N.» divide la cella con il numero del rapporto**: la scritta si rimette da sola (`CellaModulo.Prefisso`).
+- **Il tecnico viene dal profilo, con il CID davanti**: «12345 - Rossi Mario» (`ProfiloFiorenza.Tecnico`), al contrario del foglio di lavoro.
+- **Verificata sul modello vero**: ricompilata con gli stessi dati dell'esempio, contro l'esportazione dell'originale fatta da Excel,
+  0 pixel diversi a 3000 di larghezza e ogni lettera nello stesso punto (il Part Number poi centrato è l'unica cosa che cambia). Nella descrizione stanno sei righe.
+- **Il carattere a video** segue quello misurato nelle etichette del PDF, non le proporzioni delle celle: prima, nel foglio di
+  lavoro, era più piccolo di circa il 6%. I PDF non cambiano.
+- Suite 2006/2006, più la prova nella finestra vera su cartelle di prova: campi, data sbagliata, PDF, copia Excel, tema scuro.
+
+**Limite del modello.** La voce «ELO ERTMS SCMT SCC» è più larga del suo menu: stampata, si legge solo in parte, anche da Excel.
+La pagina avvisa quando la si sceglie.
+
+**Test sul SharePoint vero.** I due `SharePointVero_SeRaggiungibile_LettoInSolaLettura` ora considerano non raggiungibile un file
+«solo online» con OneDrive spento: il file c'è, ma Windows non può scaricarlo. Ogni altro motivo li fa ancora fallire.
+
+**Verifica.** Suite 1868/1868. Finestra vera con cartelle di prova: creazione all'avvio, spostamento di 400 file con conferma,
+attesa ed esito, cartella non raggiungibile. Con l'eseguibile e i dati veri: `Blueprints` creata in `work` sul Desktop, «Cambia
+posizione…» che apre il riquadro, CPU a riposo 16 ms ogni 5 s, con un picco isolato di 109.
+
+### 6.1-octogies-quinquies «Nuovo intervento» di IMC Fiorenza (ramo `feature/cantieri`) ⭐⭐
+
+**Richiesta.** La creazione delle cartelle come a Milano, con le stesse modalità, riadattata al database di Fiorenza.
+
+```
+work\ETR421_015FNM\SR{ticket} LOG ETR421CAB1_015FNM {software} {ddMMyy} {cognome}
+work\ETR521_037\SR{ticket} DUMP ETR521CAB1_037 {software} {ddMMyy} {cognome}
+```
+
+**La sigla del treno** (`PianoIntervento.Sigla`), decisa dal committente il 22/12/2026: tipo, cabina e numero sono un pezzo solo, il numero
+con almeno tre cifre.
+
+| Tipo nel database | Nel nome | Che cos'è |
+|---|---|---|
+| `ETR421` | `ETR421CAB1_015FNM` | |
+| `ETR521-S1` | `ETR521CAB2_031FNM` | l'ETR522 |
+| `ETR521` | `ETR521CAB1_037` | l'ETR521, senza FNM |
+
+La cartella madre è del treno, senza cabina: raccoglie i lavori di tutte e due (confermato dal committente il 22/12/2026). «FNM» si ricava dal tipo, non da una colonna: nell'archivio dei tecnici su SharePoint i 32 ETR421 e i 34
+ETR521 di FNM sono tutti, nel database, ETR421 ed ETR521-S1.
+
+**Dove sta.** `Interventi/PianoIntervento` decide i nomi, per l'anteprima e per la creazione. `Interventi/CreazioneCartelle` li scrive su
+disco. `Pagine/NuovoInterventoView` e il suo view model sono la pagina: azione principale della barra laterale, Ctrl+N, ricerca e Panoramica.
+
+**Uguale a Milano.** Quattro sezioni e anteprima dal vivo; secondo ticket a richiesta; software automatico dal database o scritto a mano;
+LOG e DUMP mai spenti entrambi; cognome dal profilo finché nessuno lo cambia.
+
+**Diverso, e perché.**
+- **La cabina al posto della locomotiva**: la tabella `flotte` di Fiorenza non ha locomotive. CAB 1 o CAB 2 si sceglie per ogni ticket e
+  non è mai preselezionata: una cabina sbagliata nel nome non si nota. «18» e «018» sono lo stesso treno.
+- **DUMP spento di base**: quasi sempre si scaricano solo i LOG. Acceso, vale per una creazione, poi torna spento.
+- **Niente «Scadenza Francia»**: riguarda i treni di Milano.
+- **Ogni treno ha il suo software**: se il secondo ticket è di un altro treno, le sue cartelle portano il software di quello. A Milano
+  vale per tutte quello della Loco 1.
+- **«Non trovato» non entra mai in un nome**: si legge nel campo, e la cartella nasce senza quel pezzo. Fra i pezzi c'è sempre uno spazio solo.
+- **Servono ticket, tipo, treno e cabina.** A Milano basta il Ticket 1, e senza il resto le cartelle finirebbero sciolte nella radice.
+- **I caratteri vietati** (`\ / : * ? " < > |`) si rifiutano: una barra creerebbe cartelle altrove.
+- **L'esito si legge nella pagina**, con «Apri cartella». Le cartelle che ci sono già non si toccano: rifarlo completa ciò che manca.
+
+**Scelta da non rifare.** Nessun watcher nuovo: `SorveglianzaWork` segue ora tutte le cartelle al primo livello di `work`, non solo
+`Blueprints`, e `CartellaWorkViewModel.Verificata` aggiorna l'anteprima. I treni si rileggono quando la pagina va a video e a ogni
+`DatiFiorenzaModificati`.
+
+**Verifica.** Suite 1968/1968. Finestra vera con cartelle di prova e i 130 treni: i tre esempi del committente, due cabine, secondo treno,
+LOG con DUMP, cartella eliminata a mano, giro con il tasto Tab, tema chiaro e scuro, finestra stretta e larga.
+
+### 6.1-octogies-sexies Il giro completo di IMC Fiorenza: intervento, documenti, ZIP, rete, mail (ramo `feature/cantieri`) ⭐⭐⭐
+
+**Richiesta.** Un flusso di lavoro di Fiorenza che nasca dalle sue mail «DDC & Report», non da Milano, il più automatico possibile.
+
+**Il principio.** I dati si scrivono una volta sola, nell'intervento. Da lì escono cartelle, Report, DDC, NC, ZIP, invio in rete e mail.
+Il pulsante è uno, «Completa intervento», e si può ripremere sempre: fa solo ciò che manca.
+
+| Passo | Classe | Regola |
+|---|---|---|
+| Si comincia | `NuovoInterventoViewModel`, `OrdineDiLavoro` | Trascinando l'OdL si compilano tipo, treno, cabina e avviso. Restano da scrivere i ticket |
+| I dati | `Intervento`, `ArchivioInterventi` | Immutabile; ogni modifica si salva da sé in `interventi.json` e si annuncia sul bus di Fiorenza |
+| I testi | `TestiRicorrenti` | L'avaria porta tipo, descrizione e apparato abituali. Ciò che il tecnico ha scritto non cambia |
+| I documenti | `Precompilazione`, `DocumentiIntervento` | Gli stessi `IDocumento` delle pagine, con gli stessi controlli (§6.1-octogies-quater) |
+| Gli archivi | `ArchiviatoreLogDump` | Solo cartelle `SR… LOG` e `SR… DUMP`, lettura con `FileShare.ReadWrite`; l'originale resta |
+| La rete | `InvioInRete`, `ClientSoloAggiunta` | Vedi sotto |
+| Le mail | `ComposizioneMail`, `Outlook` | Una per cabina, aperte come **bozza**. Il programma non invia mai |
+| L'ordine | `CatenaIntervento` | Con la DDC ancora da firmare si ferma prima delle mail e la apre |
+
+**Come si chiamano le cose** (`NomiFiorenza`, un punto solo). Dalle mail del cantiere:
+- L'ETR521-S1 in mail, Report e DDC è un **ETR522**; nelle cartelle e nella NC resta ETR521…FNM.
+- Oggetto: `DDC & Report ETR522 - Cab2 064 IMC Fiorenza 211226 Rossi M`. La data è quella dell'intervento.
+- **Camnago e Novate sono impianti di Fiorenza**, non altri cantieri: si scelgono nell'intervento e cambiano oggetto, Report, NC e nomi dei
+  file. La DDC dice sempre «IMC Fiorenza»: è prestampato, e nelle mail vere resta così.
+- Due cabine dello stesso treno: un Report e una DDC soli, con i due ticket, salvati con due nomi; una mail per cabina.
+- **Più apparati nella stessa cabina** (capita in quasi un terzo delle sostituzioni): una NC per apparato, ognuna con il suo ticket. Due ticket sulla
+  stessa cabina sono un lavoro solo, con una mail sola. Il Report ha tre righe: dal quarto apparato in poi lo si dice.
+- Nel Report l'apparato si scrive «Piastra Pneumatica N», nella NC tutto maiuscolo: nel Report il maiuscolo non entra nel riquadro.
+- Passata la mezzanotte i giorni effettivi sono 2.
+
+**Firme e correzioni.**
+- Un documento **firmato non si sovrascrive mai**. Lo si riconosce dall'impronta: non è più il file uscito dal programma. Se poi
+  l'intervento cambia, il programma lo dice e decide il tecnico.
+- Un documento nato da dati poi cambiati, e non ancora firmato, si rifà da solo.
+- Firmata una delle due copie della DDC, l'altra ne diventa una copia.
+- «Correggi…» apre la pagina del documento già compilata. Ciò che si cambia resta nell'intervento e vale anche rigenerando.
+- **Telefono, manutentore e strumenti** corretti una volta tornano nel prossimo intervento dello stesso tecnico (`Intervento.Abituali`). Gli
+  strumenti solo se si è sostituito un apparato, e mai con la taratura scaduta.
+
+**Destinatari.** `destinatari_fiorenza.json` su SharePoint, `{ "a": ["…"], "cc": ["…"] }`, con la copia locale di riserva. La rubrica non dice chi
+va in A e chi in CC, per questo serve un file suo. Finché su SharePoint non c'è, valgono quelli salvati sul PC, presi la prima volta
+dall'ultima «DDC & Report» inviata. Il file lo mette su SharePoint una persona: il programma lo esporta soltanto.
+
+**LOG e DUMP in rete.** Server di Fiorenza, diverso da quello di Milano; configurazione in `sites\imc_fiorenza\network_config.dat`, cifrata con DPAPI.
+- Il contratto `ClientSoloAggiunta` ha solo «c'è già?» e «aggiungi»: cancellare, rinominare, spostare e cambiare cartella **non esistono**,
+  né per SFTP né per FTP. Non aggiungerli.
+- Solo gli `.zip` del primo livello della cartella scelta, nella cartella iniziale del server, con nomi di file senza percorso.
+- Un file che c'è già si salta e finisce nel riepilogo e in `network_upload.log`, che non contiene host, utente o password.
+- La prima volta che si vede un server si chiede conferma della sua impronta; se poi cambia si chiede di nuovo, con un avviso. Senza un sì non parte nulla.
+- «Completa intervento» invia solo gli ZIP di quell'intervento.
+
+**Scelte da non rifare.**
+- **Aprire un modello avvia Excel**: in un giro si apre una volta sola per tipo di documento. Con tre NC: da 66 secondi a meno di 35.
+- **Il modello della NC cambia etichette da una versione all'altra** («Ticket», «TICKET:»): si confrontano senza maiuscole e due punti.
+- **Nessuna statistica, Verifica o Passaggio consegne**: Fiorenza non ha una sorgente per quei dati. Non si mostrano sezioni vuote.
+
+**Verifica.** Suite 2144/2144; eseguibile di 95,8 MiB (GitHub ne accetta 100). Giro completo nella finestra vera con i modelli veri e cartelle di prova: OdL, cartelle, Report, DDC, tre NC, ZIP, firma, due mail. Il client
+FTP contro un server locale. **Non provati**: un server SFTP vero e la bozza dentro Outlook.
+
+### 6.1-octogies-septies L'avvio leggero: 56 KB da distribuire al posto di 99 MB (ramo `feature/cantieri`) ⭐⭐
+
+**Richiesta (23/12/2026).** Un eseguibile minimo, facile da distribuire, che all'apertura scarica il resto.
+
+**`PersonalAutomationTool.Avvio`** produce `AvviaPersonalAutomationTool.exe`, un file solo:
+1. Il programma è già in `%LOCALAPPDATA%\PersonalAutomationTool\app\`? Lo apre e si chiude, in un quarto di secondo.
+2. Non c'è, o è rovinato? Scarica l'ultima release da GitHub, controlla grandezza e SHA-256 dichiarati da GitHub, lo mette lì e lo apre.
+
+Gli aggiornamenti successivi restano di `AutoUpdateService`, che sostituisce quel file: l'avvio non confronta versioni, o ci sarebbero due
+aggiornamenti in gara.
+
+```
+dotnet build PersonalAutomationTool.Avvio -c Release
+```
+
+**Regole.**
+- ⚠️ **Mai allegare `AvviaPersonalAutomationTool.exe` alla release del programma.** Le versioni fino alla 2.0.16 si aggiornano con il *primo*
+  `.exe` che trovano: potrebbero sostituirsi con l'avvio. Va distribuito a mano, o in una release a parte non segnata come «latest».
+- Ogni release del programma deve continuare ad avere `PersonalAutomationTool.exe`, con quel nome: è ciò che l'avvio cerca.
+- È per .NET Framework 4.6.2, che è già dentro Windows: per questo pesa poco. Niente pacchetti e niente riferimenti ad altri progetti (c'è
+  una guardia), o accanto servirebbero delle DLL. I test ne collegano il sorgente senza interfaccia.
+- Per un programma rovinato Windows dà codici diversi secondo il contenuto (193, 216, 1392): `Installazione.Rovinato` li raccoglie.
+- Serve Internet solo la prima volta. Su un PC senza accesso a GitHub si copia il programma completo.
+- Lo spazio si risparmia nella distribuzione: sul PC di chi lo usa il programma occupa quanto prima.
+- Nessuno dei due eseguibili è firmato. Un file piccolo che ne scarica un altro può insospettire un antivirus più di quello completo.
+
+**Spazio.** Tolti `PersonalAutomationTool.exe` (2.0.15) dalla radice e da `Release_Dist` (2.0.16), identici a quelli delle release.
+
+**Verifica.** Suite 2163/2163. Download vero della 2.0.16 dalla finestra, con impronta uguale a quella pubblicata; rete assente; programma già
+presente; programma rovinato. **Non provato**: un PC d'officina con proxy o antivirus aziendale.
+
+### 6.1-octogies-octies Storia Git riscritta e vecchie release cancellate (23/12/2026) ⭐⭐⭐
+
+**Perché.** Il repository è pubblico e nella sua storia si leggevano ancora la rubrica, un report Excel vero e i nomi dei colleghi.
+
+**Che cosa è stato fatto**, con la conferma esplicita del committente:
+- Riscritti tutti i commit, i 4 rami e i 17 tag. Tolti da ogni versione: `bin/`, `obj/`, `scratch/`, `emails.db`, `build_*.txt`, i file
+  `.db-shm` e `.db-wal`. Nei vecchi testi gli indirizzi sono diventati `rimosso@example.com` e i nomi «Cognome».
+- Il contenuto di `main`, `feature/cantieri` e della 2.0.16 è rimasto identico, come autori, date e titoli. Il repository è sceso da 119 a 3 MB.
+- Cancellate le release dalla 2.0.0 alla 2.0.15. **La 2.0.16 resta**: serve agli aggiornamenti e all'avvio leggero, e non contiene indirizzi.
+- I codici dei commit in questo file sono quelli nuovi. L'eseguibile 2.0.16 porta ancora dentro di sé quello vecchio.
+
+**Da sapere.**
+- ⚠️ **Mai pubblicare da una copia del repository precedente al 23/12/2026**: riporterebbe online tutto. Va riscaricata da GitHub.
+- I vecchi commit restano raggiungibili da chi ne conosce il codice, finché l'assistenza di GitHub non li elimina. Deve chiederlo il
+  proprietario del repository.
+- Prima di ogni commit: nessun file di lavoro vero nel repository, neanche in una cartella di prova. È così che ci era finito il report.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

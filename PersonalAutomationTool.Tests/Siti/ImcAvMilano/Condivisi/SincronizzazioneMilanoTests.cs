@@ -431,6 +431,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcAvMilano.Condivisi
             var sincronizzazione = Crea(cartella);
             await sincronizzazione.AggiornaAsync("prova");
 
+            // File «solo online» e OneDrive spento: ci sono, ma nessuno può scaricarli. Non è raggiungibile.
+            string soloCloud = EsitoLettura.Descrivi(MotivoNonLetto.SoloCloud);
+            if (sincronizzazione.StatoTreni().Motivo == soloCloud || sincronizzazione.StatoMail().Motivo == soloCloud) return;
+
             Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoMail().Origine);
             Assert.NotEmpty(Rubrica());
             Assert.NotEmpty(DestinatariManager.Predefiniti!.Destinatari);

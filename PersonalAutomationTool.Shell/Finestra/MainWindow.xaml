@@ -374,6 +374,9 @@
                                     </TextBlock>
                                     <TextBox Style="{StaticResource TemaCampo}" Text="{Binding ModificaCognome, UpdateSourceTrigger=PropertyChanged}"
                                              KeyDown="CampoProfilo_KeyDown"/>
+                                    <TextBlock Text="CID" Style="{StaticResource TemaEtichettaCampo}" Margin="0,10,0,5"/>
+                                    <TextBox x:Name="TxtProfiloCid" Style="{StaticResource TemaCampo}" Text="{Binding ModificaCid, UpdateSourceTrigger=PropertyChanged}"
+                                             KeyDown="CampoProfilo_KeyDown"/>
                                     <TextBlock Text="{Binding ErroreProfilo}" Foreground="{DynamicResource BrushPericolo}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">

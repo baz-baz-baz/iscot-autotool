@@ -26,6 +26,8 @@ PersonalAutomationTool (eseguibile)
 ├─► PersonalAutomationTool.Shell
 ├─► PersonalAutomationTool.Sites.ImcAvMilano ─► Shell
 └─► PersonalAutomationTool.Sites.ImcFiorenza ─► Shell
+
+PersonalAutomationTool.Avvio (eseguibile da distribuire, 56 KB: nessuna dipendenza)
 ```
 
 - **Shell**: libreria WPF neutra. Finestra principale, selettore del sito, impostazioni generali, notifiche, tema e
@@ -36,6 +38,7 @@ PersonalAutomationTool (eseguibile)
   - `Composizione/SiteRegistry.cs`, l'elenco dei siti;
   - `Composizione/MigrazioneSiti.cs`, la migrazione dei file all'avvio;
   - il suo `.csproj`.
+- **Avvio**: scarica l'eseguibile la prima volta e lo apre. Non conosce né shell né siti (`PROJECT_MEMORY.md`, §6.1-octogies-septies).
 
 ## 3. Dove va un file nuovo
 
@@ -52,7 +55,8 @@ PersonalAutomationTool (eseguibile)
 
 Dentro i siti:
 - **Milano**: `core/` per dominio e servizi, `modules/<sezione>/` per le pagine.
-- **Fiorenza**: `Dati/`, `Pagine/`, `Turni/`.
+- **Fiorenza**: `Dati/` per il database, `Condivisi/` per SharePoint, `Lavoro/` per la cartella `work`, `Interventi/` per gli interventi e
+  le cartelle LOG e DUMP, `Documenti/` per i tre moduli, `Posta/` per le mail, `Rete/` per l'invio al server, `Turni/`; tutte le pagine in `Pagine/`.
 
 ## 4. Il contratto
 
@@ -106,7 +110,8 @@ Ogni sito ha la sua password di Sviluppo, che è un blocco contro le modifiche a
 ├─ archivio_pre_siti\<data>\    originali della vecchia struttura, mai cancellati in automatico
 └─ sites\
    ├─ imc_av_milano\            database\, condivisi\, configurazioni, logs\anomalie.log, temp\
-   └─ imc_fiorenza\             database\imc_fiorenza.db, condivisi\, profilo_utente.json, logs\anomalie.log
+   └─ imc_fiorenza\             database\imc_fiorenza.db, condivisi\, interventi.json, profilo_utente.json, work_path.json,
+                              network_config.dat, network_upload.log, logs\anomalie.log
 ```
 
 - Un sito conosce solo la propria cartella (`ISiteHost.CartellaSito`), mai quella dell'altro.
@@ -120,6 +125,32 @@ Ogni sito ha la sua password di Sviluppo, che è un blocco contro le modifiche a
 - `condivisi\` contiene l'ultima copia valida di ogni file SharePoint del sito (§8-bis). Non è una cache da svuotare: è
   la base con cui si riconoscono le modifiche locali.
 - Il «reset a fabbrica» è della shell e sposta l'intera cartella dati, tutti i siti.
+
+**Le cartelle di lavoro** stanno fuori dalla cartella dati, una per sito, sul Desktop finché l'utente non le sposta dalle
+Impostazioni:
+
+| Sito | Cartella | Percorso | Spostamento | Posizione scelta |
+|---|---|---|---|---|
+| Milano | `LOG & DUMP` | `LogDumpPathManager` | `MigrazioneCartellaLogDump` | `log_dump_path.json` |
+| Fiorenza | `work` | `Lavoro/CartellaWork` | `Lavoro/SpostamentoWork` | `work_path.json` |
+
+- Il codice è una copia per sito. Il percorso si chiede ogni volta alla classe, non si conserva: può cambiare mentre il
+  programma è aperto.
+- Lo spostamento copia, verifica ogni file (SHA-256), salva la nuova posizione e solo allora elimina la vecchia cartella.
+- `work` non può finire dentro `LOG & DUMP`: spostando quella, Milano porterebbe via anche i file di Fiorenza.
+- Dentro `work` c'è **sempre** `Blueprints`. `CartellaWork.Assicura` le crea insieme; `SorveglianzaWork` si accorge se una delle
+  due viene eliminata o rinominata, e dopo meno di un secondo tornano. Segue solo i nomi delle cartelle al primo livello di `work`,
+  quelle dei treni comprese, non i file di lavoro.
+- Le cartelle dei treni le crea «Nuovo intervento» (`Interventi/`). I nomi si decidono solo in `PianoIntervento`: chi domani li
+  leggerà deve partire da lì, non dalla grammatica di Milano.
+- Uno spostamento ferma la sorveglianza prima di cominciare e la riaccende sulla cartella nuova.
+- Nei test il Desktop è sempre una cartella temporanea, passata al costruttore interno di `ImcFiorenzaSiteModule`.
+
+**I documenti di Fiorenza** (`Documenti/`) si compilano sui modelli che stanno in `work\Blueprints`:
+- I modelli **non sono nel repository**: contengono nomi e numeri di telefono. I test usano modelli finti.
+- Il programma li legge soltanto. In `Blueprints` non salva nulla.
+- Un documento si consegna solo se fuori dai campi compilati è identico al modello (`ConfrontoPagine`). Altrimenti non si salva.
+- Un documento nuovo è una classe `IDocumento` e una riga in `ImcFiorenzaSiteModule`: la pagina, `DocumentoView`, è la stessa.
 
 ## 7. Stato statico
 
@@ -148,6 +179,13 @@ nelle tabelle dell'altro.
   - I dati iniziali si scrivono una volta sola, con il passo 4 dello schema: ciò che l'utente cambia o elimina non torna.
     Per portare dati nuovi sulle macchine già in uso serve un passo in più, non una modifica a `flotte_iniziali.sql`.
 
+**Il giro di un intervento di Fiorenza** (dettagli in `PROJECT_MEMORY.md`, §6.1-octogies-sexies):
+- Un intervento vive in `ArchivioInterventi`. Pagine, documenti, archivi e mail leggono da lì: nessuno tiene una copia dei dati.
+- Nomi di file, oggetto e treni si decidono solo in `NomiFiorenza`.
+- Un documento firmato non si sovrascrive; una mail si apre come bozza e la invia l'utente.
+- `Rete/ClientSoloAggiunta` sa solo aggiungere un file. Non si aggiungono comandi che cancellano, rinominano o cambiano cartella.
+- Nessun servizio, evento o file di rete è in comune con Milano, anche dove il codice si somiglia.
+
 ## 8-bis. Dati condivisi su SharePoint
 
 SharePoint è la fonte principale di treni e indirizzi mail; il database in `sites\<id>\database\` è la copia con cui il
@@ -160,7 +198,7 @@ ETR500 MILANO`. A tenerli separati sono i nomi, che non devono mai coincidere (l
 | Sito | Treni | Mail |
 |---|---|---|
 | Milano | `train_software.db` (`flotte`) | `emails.db` (rubrica), `destinatari_predefiniti.json` |
-| Fiorenza | `treni_fiorenza.db` (`flotte`) | `emails_fiorenza.db` (rubrica) |
+| Fiorenza | `treni_fiorenza.db` (`flotte`) | `emails_fiorenza.db` (rubrica), `destinatari_fiorenza.json` |
 
 **Dove si cerca la cartella.** Desktop, profilo dell'utente, OneDrive e la giunzione `C:\SP_Sync`. Su un PC che la tiene
 altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_config.json` (Milano) o in
@@ -197,9 +235,11 @@ altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_con
 | Guardia | Dove |
 |---|---|
 | Riferimenti fra progetti | Il compilatore |
-| Progetti, assembly, termini vietati nel codice, statici di Fiorenza, watcher e timer di Fiorenza solo nella sincronizzazione, nomi dei file SharePoint distinti fra i siti, nessun percorso personale | `Tests/Architettura/ArchitetturaSitiTests.cs` |
+| Progetti, assembly, termini vietati nel codice, statici di Fiorenza, watcher e timer di Fiorenza solo nella sincronizzazione e in `SorveglianzaWork`, nomi dei file SharePoint distinti fra i siti, nessun percorso personale | `Tests/Architettura/ArchitetturaSitiTests.cs` |
 | Statici di Milano azzerati | `Tests/Siti/ImcAvMilano/StatoMilanoTests.cs` |
 | Servizi di Milano fermi dopo la sospensione | `Tests/Siti/ImcAvMilano/ServiziMilanoTests.cs` |
+| Documenti di Fiorenza: cambiano solo i campi, l'originale resta intatto, niente si salva se il confronto fallisce | `Tests/Siti/ImcFiorenza/Documenti/` |
+| Interventi di Fiorenza: nomi, firme rispettate, archivi, invio che non cancella e non sovrascrive, mail | `Tests/Siti/ImcFiorenza/Interventi/`, `Rete/`, `Posta/` |
 | Dati condivisi: ripiego, ritorno, file non validi, modifiche locali, arresto | `Tests/Siti/<sito>/Condivisi/` |
 | Cambio a caldo con Sviluppo sbloccato e una bozza | `Tests/Shell/MainWindowSitiTests.cs` |
 
@@ -219,7 +259,8 @@ Il repository è pubblico. Nei file tracciati:
 - nessuna credenziale;
 - nessun percorso personale (negli esempi `C:\Users\tecnico`);
 - nessun indirizzo email reale (negli esempi `@example.com`);
-- nessun database operativo.
+- nessun database operativo;
+- nessun modello di documento e nessun documento compilato.
 
 L'unico database tracciato è il seed di Milano, dati di prodotto senza dati personali; quelli di Fiorenza sono un file SQL
 di testo. Il `.gitignore` fa da rete di

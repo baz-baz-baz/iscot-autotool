@@ -1,26 +1,45 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using Microsoft.Data.Sqlite;
 using PersonalAutomationTool.Shell.Finestra;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Shell.Notifiche;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
+using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
+using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
+using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
+using PersonalAutomationTool.Sites.ImcFiorenza.Rete;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza
 {
     /// <summary>
     /// Il modulo di IMC Fiorenza (AUDIT_SITI.md §7.3): la Panoramica con i turni, il proprio profilo, il proprio database
     /// (<c>sites\imc_fiorenza\database\imc_fiorenza.db</c>, §7.8) con la sua sezione nelle Impostazioni, e la propria pagina
-    /// Sviluppo con i treni del cantiere e il loro software. Un solo servizio in background, la
-    /// <see cref="SincronizzazioneSharePoint"/> di treni e rubrica: watcher e nessun controllo periodico finché SharePoint è
-    /// raggiungibile. Nessuna ricerca in Outlook, nessuna connessione aperta sul database fra un'operazione e l'altra. Eventi,
-    /// file condivisi, snapshot e log sono soltanto suoi: non usa nulla di IMC AV Milano.
+    /// Sviluppo con i treni del cantiere e il loro software. La cartella di lavoro è <see cref="CartellaWork"/>, sul Desktop finché
+    /// non si sposta, e <see cref="SorveglianzaWork"/> la tiene al suo posto con «Blueprints» dentro. I documenti da compilare,
+    /// <see cref="FoglioLavoro"/>, <see cref="DichiarazioneConformita"/> e <see cref="NcManuale"/>, nascono dai modelli in quella cartella.
+    ///
+    /// <para>
+    /// «Nuovo intervento» crea in «work» le cartelle LOG e DUMP di un treno e apre un <see cref="Intervento"/>: da lì in poi i dati si scrivono una
+    /// volta sola, e la <see cref="CatenaIntervento"/> ne ricava documenti, archivi, invio in rete e mail «DDC &amp; Report».
+    /// </para>
+    ///
+    /// <para>
+    /// Un solo servizio in background, la <see cref="SincronizzazioneSharePoint"/> di treni, rubrica e destinatari: watcher e nessun controllo
+    /// periodico finché SharePoint è raggiungibile. Outlook e la rete si usano solo quando il tecnico lo chiede; nessuna connessione resta aperta
+    /// fra un'operazione e l'altra. Eventi, file condivisi, snapshot, connessione e log sono soltanto suoi: non usa nulla di IMC AV Milano.
+    /// </para>
     ///
     /// <para>
     /// Un oggetto per attivazione (<see cref="ISiteModule"/>): ciò che crea in <see cref="AttivaAsync"/> lo rilascia in
@@ -29,16 +48,31 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
     /// </summary>
     public sealed class ImcFiorenzaSiteModule : ISiteModule
     {
-        /// <summary>La chiave della Panoramica di Fiorenza, l'unica pagina per ora.</summary>
+        /// <summary>La chiave della Panoramica di Fiorenza, la pagina d'apertura.</summary>
         public const string ChiavePanoramica = "panoramica";
 
-        private const string ChiaveNota = "nota.allestimento";
+        /// <summary>La pagina che crea le cartelle LOG e DUMP di un intervento.</summary>
+        public const string ChiaveNuovoIntervento = "nuovo";
+
+        /// <summary>Gli interventi cominciati, con i loro documenti e le loro mail.</summary>
+        public const string ChiaveInterventi = "interventi";
+
+        /// <summary>Le pagine dei documenti da compilare.</summary>
+        public const string ChiaveFoglio = "documenti.foglio";
+        public const string ChiaveDdc = "documenti.ddc";
+        public const string ChiaveNc = "documenti.nc";
+
+        /// <summary>Quanti interventi si possono cercare dalla barra di ricerca: i più recenti.</summary>
+        private const int InterventiCercabili = 40;
 
         private readonly ProfiloFiorenza _profilo = new();
         private readonly SbloccoSviluppoFiorenza _sviluppo = new();
 
         /// <summary>Il pallino accanto a Impostazioni, acceso se il database non è disponibile.</summary>
         private readonly PuntoStato _avvisoDatabase = new(LivelloStato.Errore, visibile: false);
+
+        /// <summary>Come sopra, per la cartella di lavoro che non si raggiunge.</summary>
+        private readonly PuntoStato _avvisoWork = new(LivelloStato.Errore, visibile: false);
 
         private ISiteHost? _host;
         private OrologioCornice? _orologio;
@@ -55,32 +89,66 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         private volatile SincronizzazioneSharePoint? _sincronizzazione;
         private readonly StatoDatiCondivisi _condivisi;
         private readonly Func<string>? _cartellaCondivisa;
+        private readonly Func<string> _desktop;
+        private readonly Func<IReadOnlyList<(string Chiave, IDocumento Documento)>> _creaDocumenti;
+        private readonly Func<IPosta> _creaPosta;
+
+        /// <summary>«Interventi» nel menu: il numero accanto è quello degli interventi aperti.</summary>
+        private readonly VoceNavigazione _voceInterventi = new(TipoVoce.Voce, ChiaveInterventi, "Interventi", "\uE8FD",
+            "Gli interventi cominciati: documenti, archivi ZIP, invio in rete e mail");
+        private ArchivioInterventi? _archivio;
+        private InterventiViewModel? _interventi;
+        private InterventiView? _vistaInterventi;
+        private LogDumpViewModel? _logDump;
+        private FonteDestinatari? _fonteDestinatari;
+        private DestinatariFiorenzaViewModel? _destinatari;
+        private CartellaWorkViewModel? _work;
+        private NuovoInterventoViewModel? _nuovoIntervento;
+        private NuovoInterventoView? _vistaNuovoIntervento;
+
+        /// <summary>Le pagine dei documenti, per chiave: restano in memoria, con ciò che si è scritto, finché il cantiere è attivo.</summary>
+        private readonly Dictionary<string, (DocumentoViewModel Modello, DocumentoView? Vista)> _documenti = [];
 
         /// <summary>Il database del cantiere, se è pronto; altrimenti il motivo è in <see cref="_impostazioni"/>.</summary>
         private DatabaseFiorenza? _database;
         private bool _disattivato;
 
-        public ImcFiorenzaSiteModule() : this(cartellaCondivisa: null)
+        public ImcFiorenzaSiteModule() : this(cartellaCondivisa: null, CartellaWork.Desktop)
         {
         }
 
         /// <param name="cartellaCondivisa">La cartella SharePoint; null per cercarla su questo PC. I test ne indicano una loro.</param>
-        internal ImcFiorenzaSiteModule(Func<string>? cartellaCondivisa)
+        /// <param name="desktop">Dove nasce «work» finché non si sceglie un altro posto. I test non usano mai il Desktop vero.</param>
+        /// <param name="documenti">I documenti da compilare, per chiave della pagina; null per quelli veri.</param>
+        /// <param name="posta">La posta; null per Outlook. I test non aprono mai quello vero.</param>
+        internal ImcFiorenzaSiteModule(Func<string>? cartellaCondivisa, Func<string> desktop, Func<IReadOnlyList<(string Chiave, IDocumento Documento)>>? documenti = null,
+                                       Func<IPosta>? posta = null)
         {
+            _creaPosta = posta ?? (() => new Outlook());
+            _creaDocumenti = documenti ?? (() => [(ChiaveFoglio, new FoglioLavoro()), (ChiaveDdc, new DichiarazioneConformita()), (ChiaveNc, new NcManuale())]);
+            _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
             _cartellaCondivisa = cartellaCondivisa;
             _condivisi = new StatoDatiCondivisi(() => _sincronizzazione);
 
             VociNavigazione =
             [
+                new VoceNavigazione(TipoVoce.AzionePrincipale, ChiaveNuovoIntervento, "Nuovo intervento", "\uE710",
+                    "Crea in work le cartelle LOG e DUMP e comincia un nuovo intervento (Ctrl+N)", "Ctrl N", new KeyGesture(Key.N, ModifierKeys.Control)),
                 new VoceNavigazione(TipoVoce.Voce, ChiavePanoramica, "Panoramica", "\uE80A",
-                    "IMC Fiorenza: turni di lavoro e cantiere in allestimento", spazioSopra: -1),
+                    "IMC Fiorenza: LOG & DUMP, interventi aperti e turni di lavoro", spazioSopra: 9),
                 new VoceNavigazione(TipoVoce.Intestazione, "intestazione.lavoro", "LAVORO QUOTIDIANO"),
-                new VoceNavigazione(TipoVoce.Nota, ChiaveNota, "Le sezioni di lavoro di IMC Fiorenza arriveranno un po' alla volta."),
+                _voceInterventi,
+                new VoceNavigazione(TipoVoce.Voce, ChiaveFoglio, "Foglio di lavoro", "\uE9F9",
+                    "Compila il foglio di lavoro e genera il PDF, identico al modello Excel"),
+                new VoceNavigazione(TipoVoce.Voce, ChiaveDdc, "Dich. di conformità", "\uE73A",
+                    "Compila la dichiarazione di conformità (DDC) e genera il PDF, identico al modulo"),
+                new VoceNavigazione(TipoVoce.Voce, ChiaveNc, "NC manuale", "\uE7BA",
+                    "Compila il rapporto di non conformità e genera il PDF, identico al modello Excel"),
             ];
 
             VociBarraStato = [_condivisi.Treni.Voce, _condivisi.Mail.Voce];
 
-            AvvisiImpostazioni = [_avvisoDatabase];
+            AvvisiImpostazioni = [_avvisoDatabase, _avvisoWork];
         }
 
         public SiteDescriptor Descrittore => SitoImcFiorenza.Descrittore;
@@ -91,7 +159,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         public IReadOnlyList<VoceBarraStato> VociBarraStato { get; }
 
-        /// <summary>Un solo avviso possibile: il database del cantiere non è disponibile.</summary>
+        /// <summary>Il database del cantiere non è disponibile; la cartella di lavoro non è raggiungibile.</summary>
         public IReadOnlyList<PuntoStato> AvvisiImpostazioni { get; }
 
         public int ContatoreBadge => 0;
@@ -100,13 +168,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         public ISbloccoSviluppo Sviluppo => _sviluppo;
 
-        public string? LavoroInBackground => _database is null ? null : "sorvegliare i dati condivisi su SharePoint";
+        public string? LavoroInBackground => _database is null
+            ? "tenere al suo posto la cartella work"
+            : "sorvegliare i dati condivisi su SharePoint e la cartella work";
 
-        public string? AvvisoUscita => null;
+        public string? AvvisoUscita => DocumentiNonSalvati() is { } documenti ? $"Andranno persi i {documenti}." : null;
 
         public string? OperazioneInCorso => _servizi?.OperazioneInCorso;
 
-        public string SegnapostoRicerca => "Cerca una pagina…";
+        public string SegnapostoRicerca => "Cerca una pagina o un intervento…";
 
         public Task AttivaAsync(ISiteHost host, CancellationToken annullamento)
         {
@@ -118,34 +188,171 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             _profilo.Carica(host.CartellaSito);
             // Le anomalie di Fiorenza nella sua cartella, mai in quella di Milano (AUDIT_SITI.md §8, Z4).
             _anomalie = new RegistroAnomalie(host.CartellaSito);
-            _impostazioni = PreparaDatabase(host.CartellaSito, _anomalie);
+            var anomalie = _anomalie;
+            var servizi = _servizi = new ContestoServizi(Descrittore.Nome, _ => CreaServizi(host.CartellaSito, anomalie), anomalie);
+            // Nasce anche senza database: gli interventi ne hanno bisogno, i dati condivisi no.
+            var bus = _bus = new EventBus();
+            _work = PreparaWork(host, servizi, anomalie, out var cartella);
+            var documenti = _creaDocumenti();
+            foreach (var (chiave, documento) in documenti)
+                _documenti[chiave] = (new DocumentoViewModel(documento, cartella, _profilo, servizi.IniziaOperazione, (contesto, errore) => anomalie.RegistraAnomalia(contesto, errore)), null);
+            _impostazioni = PreparaDatabase(host.CartellaSito, _work, anomalie);
+            var interventi = PreparaInterventi(host, cartella, documenti.ToDictionary(d => d.Chiave, d => d.Documento), servizi, bus, (contesto, errore) => anomalie.RegistraAnomalia(contesto, errore));
+            var nuovoIntervento = _nuovoIntervento = new NuovoInterventoViewModel(cartella, _profilo, _database is { } database ? database.LeggiTreni : null,
+                servizi.IniziaOperazione, (contesto, errore) => anomalie.RegistraAnomalia(contesto, errore))
+            {
+                Creato = (intervento, messaggio) =>
+                {
+                    interventi.Comincia(intervento, messaggio);
+                    host.Naviga(ChiaveInterventi);
+                },
+            };
+            // Una cartella di treno creata o eliminata a mano, o «work» spostata: le pagine dicono subito che cosa esiste già.
+            _work.Verificata += (_, _) =>
+            {
+                _ = nuovoIntervento.AggiornaAnteprimaAsync();
+                _ = interventi.AggiornaStatoAsync();
+            };
 
             // L'orologio della Panoramica (turno in corso): un aggiornamento al minuto, fermo a finestra nascosta.
             _orologio = new OrologioCornice();
             _orologio.ImpostaInVista(host.FinestraInVista);
-            _panoramica = new PanoramicaFiorenzaViewModel(_orologio);
+            _panoramica = new PanoramicaFiorenzaViewModel(_orologio)
+            {
+                Work = _work,
+                LogDump = _logDump,
+                Interventi = interventi,
+                ApriInterventoCommand = new RelayCommand(id => MostraIntervento(id as string)),
+                NuovoInterventoCommand = new RelayCommand(_ => host.Naviga(ChiaveNuovoIntervento)),
+            };
 
-            if (_database is { } database) AvviaServizi(host.CartellaSito, database, _anomalie);
-            else _condivisi.Applica(new OrigineDatiCambiata(StatoFonte.NonDisponibile, StatoFonte.NonDisponibile, LetturaInCorso: false));
+            if (_database is not null)
+            {
+                bus.Sottoscrivi<OrigineDatiCambiata>(evento =>
+                {
+                    _condivisi.Applica(evento);
+                    _destinatari?.Rileggi();
+                });
+                bus.Sottoscrivi<DatiFiorenzaModificati>(OnDatiModificati);
+            }
+            else
+            {
+                _fonteDestinatari!.Stato = new StatoFonte(OrigineDati.MemoriaLocale, null, "il database di IMC Fiorenza non è disponibile", []);
+                _condivisi.Applica(new OrigineDatiCambiata(StatoFonte.NonDisponibile, StatoFonte.NonDisponibile, LetturaInCorso: false, _fonteDestinatari.Stato));
+            }
+
+            _ = servizi.AttivaAsync(); // non lancia: un avvio non riuscito va nel log del sito
             return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// La cartella di lavoro: il percorso è pronto subito, la cartella si crea fuori dal thread UI. Se non è possibile, Fiorenza
+        /// parte lo stesso, il pallino accanto a Impostazioni si accende e il riquadro dice perché. Se «work» o «Blueprints»
+        /// spariscono mentre il cantiere è aperto, tornano da sole.
+        /// </summary>
+        private CartellaWorkViewModel PreparaWork(ISiteHost host, ContestoServizi servizi, RegistroAnomalie anomalie, out CartellaWork cartella)
+        {
+            void Anomalia(string contesto, Exception? errore) => anomalie.RegistraAnomalia(contesto, errore);
+            cartella = new CartellaWork(host.CartellaSito, _desktop, Anomalia);
+            var dispatcher = host.Dispatcher;
+            var sorveglianza = new SorveglianzaWork(cartella, () => dispatcher.BeginInvoke(() => _ = _work?.VerificaAsync()), Anomalia);
+            var work = new CartellaWorkViewModel(cartella, servizi.IniziaOperazione, sorveglianza);
+            work.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(CartellaWorkViewModel.Stato)) return;
+                string problema = work.Stato == StatoWork.SenzaBlueprints
+                    ? "La cartella Blueprints dentro work non si riesce a creare"
+                    : "La cartella work di IMC Fiorenza non è raggiungibile";
+                _avvisoWork.Suggerimento = problema;
+                _avvisoWork.Visibile = work.Problema;
+                if (work.Problema) anomalie.RegistraAnomalia($"{problema} ({work.CartellaAttiva})");
+            };
+            _ = work.VerificaAsync();
+            return work;
+        }
+
+        /// <summary>Gli interventi e ciò che se ne ricava: documenti, archivi, invio in rete, mail. Nulla parte da solo.</summary>
+        private InterventiViewModel PreparaInterventi(ISiteHost host, CartellaWork cartella, IReadOnlyDictionary<string, IDocumento> documenti, ContestoServizi servizi, EventBus bus,
+                                                      Action<string, Exception?> anomalia)
+        {
+            var dispatcher = host.Dispatcher;
+            var destinatari = _fonteDestinatari = new FonteDestinatari(host.CartellaSito, anomalia);
+            var posta = _creaPosta();
+            _destinatari = new DestinatariFiorenzaViewModel(destinatari, posta, DestinatariFiorenzaViewModel.ScegliFileDiWindows);
+
+            var connessione = new ArchivioRete(host.CartellaSito);
+            var rete = new LogDumpInRete(connessione, new InvioInRete(host.CartellaSito), (_, identita) => dispatcher.Invoke(() => ApprovaServer(identita)));
+            void Configura() => new ConnessioneReteWindow(new ConnessioneReteViewModel(connessione, rete, anomalia,
+                domanda => MessageBox.Show(domanda, "LOG e DUMP in rete", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes))
+            { Owner = Application.Current?.MainWindow }.ShowDialog();
+
+            var archivio = _archivio = new ArchivioInterventi(host.CartellaSito, bus, anomalia);
+            var catena = new CatenaIntervento(cartella, archivio, _profilo, documenti, rete, destinatari, posta, () => DateTime.Now, anomalia);
+            _logDump = new LogDumpViewModel(cartella, rete, servizi.IniziaOperazione, anomalia, (titolo, esiti) => Avvisa(host, titolo, esiti, contesto: null), DialoghiLogDump.DiWindows(Configura));
+            var interventi = _interventi = new InterventiViewModel(archivio, catena, cartella, _profilo, bus, servizi.IniziaOperazione, anomalia, DialoghiInterventi.DiWindows())
+            {
+                NuovoCommand = new RelayCommand(_ => host.Naviga(ChiaveNuovoIntervento)),
+                ConfiguraReteCommand = new RelayCommand(_ => Configura()),
+                Correggi = (intervento, documento) => Correggi(host, cartella, catena, intervento, documento),
+                Finito = (intervento, esiti) => Avvisa(host, intervento.Titolo, esiti, intervento.Id),
+                ApertiCambiati = MostraAperti,
+            };
+            MostraAperti(interventi.NumeroAperti);
+            return interventi;
+        }
+
+        private void MostraAperti(int aperti) => _voceInterventi.Badge = aperti == 0 ? null : aperti.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>Un documento di un intervento, nella sua pagina: si salva nella cartella del treno e le correzioni restano nell'intervento.</summary>
+        private void Correggi(ISiteHost host, CartellaWork cartella, CatenaIntervento catena, Intervento intervento, DocumentoPrevisto documento)
+        {
+            if (!_documenti.TryGetValue(documento.Pagina, out var pagina)) return;
+            _ = pagina.Modello.CollegaAsync(new CollegamentoDocumento(
+                $"{documento.Nome} · {string.Join(" e ", intervento.Lavori.Select(l => $"SR{l.Ticket}"))}", documento.Dati, DocumentiIntervento.Correzioni(intervento, documento),
+                Path.Combine(cartella.Percorso, documento.File[0]),
+                Firmato: () => DocumentiIntervento.Stato(_archivio?.Trova(intervento.Id) ?? intervento, documento, cartella.Percorso, string.Empty) is StatoDocumento.Firmato or StatoDocumento.FirmatoSuperato,
+                Salva: (pdf, correzioni) => catena.Salva(intervento.Id, documento, pdf, improntaDati: null, correzioni),
+                Torna: () => MostraIntervento(intervento.Id)));
+            host.Naviga(documento.Pagina);
+        }
+
+        private void MostraIntervento(string? id)
+        {
+            if (id is not null) _interventi?.Scegli(id);
+            _host?.Naviga(ChiaveInterventi);
+        }
+
+        /// <summary>Un server che si presenta per la prima volta, o con un'altra identità. Senza una risposta, no.</summary>
+        private static bool ApprovaServer(IdentitaServer identita) => MessageBox.Show(
+            (identita.Cambiata
+                ? "Il server NON si presenta con l'identità già approvata. Può averla cambiata chi lo gestisce, ma può anche essere un altro computer che si finge il server.\n\n" +
+                  $"Prima: {identita.Approvata}\nAdesso: {identita.Impronta}\n\nContinua solo se chi gestisce il server ti conferma il cambio. Fidarsi della nuova identità?"
+                : $"È la prima connessione a questo server.\n\n{identita.Tipo}:\n{identita.Impronta}\n\nSe puoi, confronta l'impronta con chi gestisce il server. Fidarsi e continuare?"),
+            "LOG e DUMP in rete", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+        /// <summary>Un lavoro lungo è finito. Con la finestra davanti basta la campanella.</summary>
+        private static void Avvisa(ISiteHost host, string titolo, IReadOnlyList<VoceEsito> esiti, string? contesto)
+        {
+            if (esiti.Count == 0) return;
+            var peggiore = esiti.Max(e => e.Tono);
+            string testo = string.Join(" · ", esiti.OrderByDescending(e => e.Tono).Select(e => e.Testo).Take(3));
+            host.Notifica(titolo, testo, peggiore == TonoEsito.Fatto ? "\uE73E" : "\uE7BA", peggiore == TonoEsito.Fatto ? TonoNotifica.Successo : TonoNotifica.Attenzione, contesto,
+                avvisoDiSistema: Application.Current?.MainWindow is not { IsActive: true });
         }
 
         /// <summary>
         /// La sincronizzazione parte in background: la finestra mostra subito Fiorenza con i dati locali, SharePoint arriva un
         /// istante dopo. Un database che non si apre non ne ha bisogno: non saprebbe dove scrivere.
         /// </summary>
-        private void AvviaServizi(string cartellaSito, DatabaseFiorenza database, RegistroAnomalie anomalie)
+        private IReadOnlyList<IServizioSito> CreaServizi(string cartellaSito, RegistroAnomalie anomalie)
         {
-            var bus = _bus = new EventBus();
-            bus.Sottoscrivi<OrigineDatiCambiata>(_condivisi.Applica);
-            bus.Sottoscrivi<DatiFiorenzaModificati>(OnDatiModificati);
-
-            _servizi = new ContestoServizi(Descrittore.Nome, _ =>
+            if (_database is not { } database || _bus is not { } bus) return [];
+            return
             [
                 new ServizioSito("dati condivisi da SharePoint",
                     avvia: (_, _) =>
                     {
-                        var sincronizzazione = SincronizzazioneSharePoint.Crea(bus, cartellaSito, database, anomalie, _cartellaCondivisa);
+                        var sincronizzazione = SincronizzazioneSharePoint.Crea(bus, cartellaSito, database, anomalie, _cartellaCondivisa, _fonteDestinatari);
                         _sincronizzazione = sincronizzazione;
                         sincronizzazione.Avvia();
                         return Task.CompletedTask;
@@ -156,8 +363,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                         _sincronizzazione = null;
                         return sincronizzazione?.FermaAsync() ?? Task.CompletedTask;
                     }),
-            ], anomalie);
-            _ = _servizi.AttivaAsync(); // non lancia: un avvio non riuscito va nel log del sito
+            ];
         }
 
         public async Task DisattivaAsync()
@@ -169,8 +375,32 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             // e l'altro cantiere parte a mani libere.
             if (_servizi is { } servizi) await servizi.SospendiAsync();
             _servizi = null;
+            if (_interventi is { } interventi) await interventi.FermaAsync();
+            if (_logDump is { } logDump) await logDump.FermaAsync();
+            if (_vistaInterventi is not null) _vistaInterventi.DataContext = null;
+            _vistaInterventi = null;
+            // Un modello in apertura si interrompe, e con lui l'Excel che lo sta leggendo.
+            foreach (var (modello, vista) in _documenti.Values)
+            {
+                await modello.FermaAsync();
+                if (vista is not null) vista.DataContext = null;
+            }
+            _documenti.Clear();
+            if (_nuovoIntervento is { } nuovoIntervento) await nuovoIntervento.FermaAsync();
+            if (_vistaNuovoIntervento is not null) _vistaNuovoIntervento.DataContext = null;
+            _vistaNuovoIntervento = null;
+            _nuovoIntervento = null;
+            if (_work is { } work) await work.FermaAsync();
+            // Per ultimo fra chi scrive: ciò che manca va su disco adesso.
+            if (_archivio is { } archivio) await archivio.FermaAsync();
             _bus?.Chiudi();
             _bus = null;
+            _interventi = null;
+            _logDump = null;
+            _archivio = null;
+            _destinatari = null;
+            _fonteDestinatari = null;
+            _voceInterventi.Badge = null;
 
             _sviluppo.Blocca();
             if (_vistaSviluppo is not null)
@@ -183,6 +413,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             if (_vistaImpostazioni is not null) _vistaImpostazioni.DataContext = null;
             _vistaImpostazioni = null;
             _impostazioni = null;
+            _work = null;
             _database = null;
             _anomalie = null;
 
@@ -200,6 +431,23 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         public PaginaSito? ApriPagina(string chiave)
         {
+            if (_documenti.TryGetValue(chiave, out var documento))
+            {
+                var vista = documento.Vista ?? new DocumentoView { DataContext = documento.Modello };
+                _documenti[chiave] = (documento.Modello, vista);
+                return new PaginaSito(vista, documento.Modello.Titolo, VoceEvidenziata: chiave);
+            }
+            if (chiave == ChiaveNuovoIntervento && _nuovoIntervento is not null)
+            {
+                _vistaNuovoIntervento ??= new NuovoInterventoView { DataContext = _nuovoIntervento };
+                // Nessuna voce evidenziata: è l'azione principale, non una sezione.
+                return new PaginaSito(_vistaNuovoIntervento, "Nuovo intervento");
+            }
+            if (chiave == ChiaveInterventi && _interventi is not null)
+            {
+                _vistaInterventi ??= new InterventiView { DataContext = _interventi };
+                return new PaginaSito(_vistaInterventi, "Interventi", VoceEvidenziata: ChiaveInterventi);
+            }
             if (chiave != ChiavePanoramica || _panoramica is null) return null;
 
             _vistaPanoramica ??= new PanoramicaFiorenzaView { DataContext = _panoramica };
@@ -208,7 +456,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         public void PaginaMostrata(string chiave)
         {
-            // Nessun contatore da azzerare: Fiorenza non ha ancora novità da segnalare.
+            // Il modello si apre solo quando serve: la prima volta che la sua pagina è a video.
+            if (_documenti.TryGetValue(chiave, out var documento)) _ = documento.Modello.MostrataAsync();
+            if (chiave == ChiaveInterventi) _ = _interventi?.AggiornaStatoAsync();
+            // I treni possono essere cambiati anche da un altro programma, e le cartelle in «work» a mano.
+            if (chiave == ChiaveNuovoIntervento && _nuovoIntervento is { } nuovoIntervento)
+            {
+                _ = nuovoIntervento.RileggiTreniAsync();
+                _ = nuovoIntervento.AggiornaAnteprimaAsync();
+            }
         }
 
         public FrameworkElement CreaPaginaSviluppo()
@@ -218,6 +474,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
             _vistaSviluppo = new SviluppoFiorenzaView { DataContext = _sviluppo };
             _vistaSviluppo.MostraOrigine(_condivisi);
+            _vistaSviluppo.Destinatari.DataContext = _destinatari;
             if (_database is { } database && _anomalie is { } anomalie)
             {
                 _vistaSviluppo.Database.Collega(new EditorTabelle(database), (titolo, errore) => anomalie.RegistraAnomalia(titolo, errore));
@@ -239,9 +496,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             _bus?.Pubblica(new DatiFiorenzaModificati(Tabella: null, DaSharePoint: false));
         }
 
-        /// <summary>Righe arrivate da SharePoint: le pagine aperte mostrano i dati nuovi senza riavvio.</summary>
+        /// <summary>
+        /// Righe cambiate in Sviluppo o arrivate da SharePoint: «Nuovo intervento» rilegge i treni, e per quelle di SharePoint anche le
+        /// altre pagine aperte mostrano i dati nuovi, senza riavvio.
+        /// </summary>
         private void OnDatiModificati(DatiFiorenzaModificati evento)
         {
+            _ = _nuovoIntervento?.RileggiTreniAsync();
             if (!evento.DaSharePoint) return;
             RileggiStato();
             _vistaSviluppo?.Database.AggiornataDaSharePoint(evento.Tabella);
@@ -270,28 +531,56 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             return _vistaImpostazioni ??= new ImpostazioniFiorenzaView { DataContext = _impostazioni };
         }
 
-        public string? ModificheNonSalvate() => _vistaSviluppo?.ModificheNonSalvate();
+        public string? ModificheNonSalvate()
+        {
+            string[] modifiche = [.. new[]
+            {
+                _vistaSviluppo?.ModificheNonSalvate(), _destinatari is { Modificati: true } ? "modifiche non salvate in Sviluppo › Destinatari mail" : null, DocumentiNonSalvati(),
+            }.OfType<string>()];
+            return modifiche.Length == 0 ? null : string.Join(" e ", modifiche);
+        }
 
+        /// <summary>I documenti compilati e non ancora salvati, es. «dati non salvati nel documento «Foglio di lavoro»»; null se nessuno.</summary>
+        private string? DocumentiNonSalvati()
+        {
+            string[] documenti = [.. _documenti.Values.Select(d => d.Modello.ModificheNonSalvate).OfType<string>()];
+            return documenti.Length == 0 ? null : string.Join(" e ", documenti);
+        }
+
+        /// <summary>Il contesto è l'id dell'intervento di cui parla la notifica; senza, si torna solo sul cantiere, ed è già fatto.</summary>
         public void GestisciClicNotifica(object? contesto)
         {
-            // Fiorenza non pubblica ancora notifiche: un clic riporta solo sul cantiere, già fatto dalla shell.
+            if (contesto is string id) MostraIntervento(id);
         }
 
         public IEnumerable<VoceRicerca> VociRicerca()
         {
-            const string VaiA = "VAI A";
+            const string VaiA = "VAI A", Azioni = "AZIONI", Lavori = "INTERVENTI";
             var host = _host;
             if (host is null) yield break;
 
             yield return new VoceRicerca(VaiA, "Panoramica", "\uE80F", () => host.Naviga(ChiavePanoramica));
+            yield return new VoceRicerca(VaiA, "Interventi", "\uE8FD", () => MostraIntervento(null), "Documenti, ZIP, rete e mail");
+            yield return new VoceRicerca(VaiA, "Foglio di lavoro", "\uE9F9", () => host.Naviga(ChiaveFoglio), "Compila e genera il PDF");
+            yield return new VoceRicerca(VaiA, "Dichiarazione di conformità (DDC)", "\uE73A", () => host.Naviga(ChiaveDdc), "Compila e genera il PDF");
+            yield return new VoceRicerca(VaiA, "NC manuale (rapporto di non conformità)", "\uE7BA", () => host.Naviga(ChiaveNc), "Compila e genera il PDF");
             yield return new VoceRicerca(VaiA, "Impostazioni", "\uE713", () => host.Naviga(ChiaviShell.Impostazioni));
+            yield return new VoceRicerca(VaiA, "LOG & DUMP (cartella work): cambia posizione", "\uE8B7", () => host.Naviga(ChiavePanoramica));
             yield return new VoceRicerca(VaiA, "Sviluppo (protetto)", "\uE72E", () => host.Naviga(ChiaviShell.Sviluppo));
+
+            yield return new VoceRicerca(Azioni, "Nuovo intervento – crea cartelle LOG e DUMP", "\uE8F4", () => host.Naviga(ChiaveNuovoIntervento), Scorciatoia: "Ctrl N");
+
+            foreach (var intervento in _archivio?.Tutti.Take(InterventiCercabili) ?? [])
+                yield return new VoceRicerca(Lavori, $"{intervento.Titolo} · {string.Join(" e ", intervento.Lavori.Select(l => $"SR{l.Ticket}"))}", "\uE8FD", () => MostraIntervento(intervento.Id),
+                    $"{intervento.Giorno.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} · {FaseIntervento.Di(intervento).Testo}");
         }
 
         public void VisibilitaCambiata(bool inVista)
         {
             _orologio?.ImpostaInVista(inVista);
-            if (inVista) _sincronizzazione?.Ricontrolla();
+            if (!inVista) return;
+            _sincronizzazione?.Ricontrolla();
+            _ = _work?.VerificaAsync();
         }
 
         /// <summary>
@@ -299,7 +588,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         /// sezione delle Impostazioni dice perché, il pallino accanto a Impostazioni si accende e il dettaglio va nel log di
         /// Fiorenza (<c>logs\anomalie.log</c>). Il file non viene mai cancellato né ricreato al posto di uno illeggibile.
         /// </summary>
-        private ImpostazioniFiorenzaViewModel PreparaDatabase(string cartellaSito, RegistroAnomalie anomalie)
+        private ImpostazioniFiorenzaViewModel PreparaDatabase(string cartellaSito, CartellaWorkViewModel work, RegistroAnomalie anomalie)
         {
             var database = new DatabaseFiorenza(cartellaSito);
             try
@@ -308,7 +597,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                 var stato = database.LeggiStato();
                 _avvisoDatabase.Visibile = false;
                 _database = database;
-                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato, errore: null) { Condivisi = _condivisi };
+                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato, errore: null) { Condivisi = _condivisi, Work = work };
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -318,7 +607,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                     : $"Il database non è disponibile: {ex.Message}" + (dettagli is null ? string.Empty : $" I dettagli sono in {dettagli}.");
                 _avvisoDatabase.Suggerimento = "Il database di IMC Fiorenza non è disponibile: il motivo è nelle Impostazioni";
                 _avvisoDatabase.Visibile = true;
-                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato: null, errore) { Condivisi = _condivisi };
+                return new ImpostazioniFiorenzaViewModel(cartellaSito, database.Percorso, stato: null, errore) { Condivisi = _condivisi, Work = work };
             }
         }
     }

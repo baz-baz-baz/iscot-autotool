@@ -59,6 +59,16 @@ namespace PersonalAutomationTool.Tests.Architettura
             Assert.Empty(RiferimentiDiProgetto(Shell));
         }
 
+        /// <summary>L'avvio leggero si distribuisce come file unico: un progetto o un pacchetto in più gli metterebbe accanto delle DLL.</summary>
+        [Fact]
+        public void Progetti_LAvvioLeggeroNonReferenziaNulla()
+        {
+            const string avvio = "PersonalAutomationTool.Avvio";
+
+            Assert.Empty(RiferimentiDiProgetto(avvio));
+            Assert.DoesNotContain(XDocument.Load(Path.Combine(_radice.Value, avvio, avvio + ".csproj")).Descendants(), e => e.Name.LocalName == "PackageReference");
+        }
+
         [Fact]
         public void Progetti_LEseguibileComponeShellESiti()
         {
@@ -104,12 +114,13 @@ namespace PersonalAutomationTool.Tests.Architettura
         }
 
         /// <summary>
-        /// In IMC Fiorenza lavora in background una cosa sola, la sincronizzazione dei dati condivisi: nasce in un
-        /// <see cref="IServizioSito"/> di <see cref="ContestoServizi"/>, che la ferma lasciando il sito. Un watcher o un timer
-        /// altrove sopravviverebbe al cambio di cantiere.
+        /// In IMC Fiorenza lavorano in background due cose, e lasciando il sito si fermano tutte e due: la sincronizzazione dei
+        /// dati condivisi, che nasce in un <see cref="IServizioSito"/> di <see cref="ContestoServizi"/>, e la sorveglianza della
+        /// cartella di lavoro, che il modulo spegne con <c>CartellaWorkViewModel.FermaAsync</c>. Un watcher o un timer altrove
+        /// sopravviverebbe al cambio di cantiere.
         /// </summary>
         [Fact]
-        public void CicloDiVita_FiorenzaWatcherETimerSoloNellaSincronizzazione()
+        public void CicloDiVita_FiorenzaWatcherETimerSoloDoveSiFermano()
         {
             Type[] vietati =
             [
@@ -127,7 +138,8 @@ namespace PersonalAutomationTool.Tests.Architettura
 
             const string Servizio = nameof(CondivisiFiorenza.SincronizzazioneSharePoint);
             Assert.Equal(
-                [$"{Servizio}._ritentativo (Timer)", $"{Servizio}._sorveglianza ({nameof(SorveglianzaCartellaSincronizzata)})"],
+                [$"{Servizio}._ritentativo (Timer)", $"{Servizio}._sorveglianza ({nameof(SorveglianzaCartellaSincronizzata)})",
+                 $"{nameof(PersonalAutomationTool.Sites.ImcFiorenza.Lavoro.SorveglianzaWork)}._sorveglianza ({nameof(SorveglianzaCartellaSincronizzata)})"],
                 trovati.Order(StringComparer.Ordinal));
         }
 
@@ -139,7 +151,7 @@ namespace PersonalAutomationTool.Tests.Architettura
         public void DatiCondivisi_NessunFileInComune()
         {
             string[] milano = [CondivisiMilano.CartellaCondivisa.NomeTreni, CondivisiMilano.CartellaCondivisa.NomeRubrica, CondivisiMilano.CartellaCondivisa.NomeDestinatari];
-            string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica];
+            string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica, CondivisiFiorenza.CartellaCondivisa.NomeDestinatari];
 
             Assert.Empty(milano.Intersect(fiorenza, StringComparer.OrdinalIgnoreCase));
             Assert.All(fiorenza, nome => Assert.Contains("fiorenza", nome, StringComparison.Ordinal));

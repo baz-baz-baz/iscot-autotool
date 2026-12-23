@@ -16,6 +16,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo
 
         private const string ChiaveNome = "nome";
         private const string ChiaveCognome = "cognome";
+        private const string ChiaveCid = "cid";
 
         private readonly string _percorsoFile;
 
@@ -45,7 +46,8 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo
 
                 return new ProfiloUtente(
                     LeggiStringa(documento.RootElement, ChiaveNome),
-                    LeggiStringa(documento.RootElement, ChiaveCognome)).Normalizzato();
+                    LeggiStringa(documento.RootElement, ChiaveCognome),
+                    LeggiStringa(documento.RootElement, ChiaveCid)).Normalizzato();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
             {
@@ -75,6 +77,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo
                 json.WriteStartObject();
                 json.WriteString(ChiaveNome, pulito.Nome);
                 json.WriteString(ChiaveCognome, pulito.Cognome);
+                json.WriteString(ChiaveCid, pulito.Cid);
                 json.WriteEndObject();
             }
             File.Move(temporaneo, _percorsoFile, overwrite: true);

@@ -16,7 +16,7 @@ namespace PersonalAutomationTool.Tests.Modules.Email
     public sealed class CatalogoMacroAvariaTests
     {
         /// <summary>
-        /// I testi dei gestori dei pulsanti tolti (E404PView ed ETR1000View al commit 246d332), copiati qui una
+        /// I testi dei gestori dei pulsanti tolti (E404PView ed ETR1000View al commit 6511f67), copiati qui una
         /// seconda volta di proposito: se qualcuno li ritocca nel catalogo, questo test se ne accorge.
         /// </summary>
         public static TheoryData<string, string, string> TestiDeiVecchiPulsanti => new()

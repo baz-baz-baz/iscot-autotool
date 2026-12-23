@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Windows.Input;
 using PersonalAutomationTool.Shell.Finestra;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
@@ -32,7 +33,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     }
 
     /// <summary>
-    /// La pagina d'apertura di IMC Fiorenza: il cantiere è in allestimento, i suoi turni con quello in corso. Non legge
+    /// La pagina d'apertura di IMC Fiorenza: LOG &amp; DUMP con la cartella di lavoro, gli interventi aperti, i turni con quello in corso. Non legge
     /// nulla di IMC AV Milano e non ha servizi: l'ora viene da un orologio del modulo, un aggiornamento al minuto.
     /// </summary>
     public sealed class PanoramicaFiorenzaViewModel : ViewModelBase, IDisposable
@@ -64,6 +65,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         }
 
         public SiteDescriptor Cantiere { get; }
+
+        /// <summary>La cartella di lavoro; null se la pagina non la mostra.</summary>
+        public CartellaWorkViewModel? Work { get; init; }
+
+        /// <summary>«Comprimi LOG e DUMP» e «LOG e DUMP in rete»; null se la pagina non li mostra.</summary>
+        public LogDumpViewModel? LogDump { get; init; }
+
+        /// <summary>Gli interventi; null se la pagina non li mostra.</summary>
+        public InterventiViewModel? Interventi { get; init; }
+
+        /// <summary>Apre la pagina «Interventi», sull'intervento il cui id è nel parametro.</summary>
+        public ICommand? ApriInterventoCommand { get; init; }
+
+        /// <summary>«Nuovo intervento»: apre la pagina che crea le cartelle LOG e DUMP.</summary>
+        public ICommand? NuovoInterventoCommand { get; init; }
 
         public string Etichetta => Cantiere.Nome;
 

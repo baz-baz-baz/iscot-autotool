@@ -298,6 +298,21 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             Assert.Equal(new StatoDatabaseFiorenza(DatabaseFiorenza.VersioneCorrente, 3, 130, 0), Nuovo().LeggiStato());
         }
 
+        /// <summary>I treni per «Nuovo intervento»: in ordine, il software com'è scritto, vuoto se manca, le righe senza tipo saltate.</summary>
+        [Fact]
+        public void LeggiTreni_InOrdine_SoftwareVuotoSeManca()
+        {
+            var database = Nuovo();
+            database.Prepara();
+            Assert.Equal(130, database.LeggiTreni().Count);
+            Assert.Contains(new TrenoFiorenza("ETR521", 24, "STB 08.00.0015"), database.LeggiTreni());
+
+            using (var connessione = database.ApriConnessione())
+                Scalare(connessione, "DELETE FROM flotte; INSERT INTO flotte (tipo, treno, software) VALUES ('ETR521', 3, NULL), (' ETR421 ', 20, ' ELO 1 '), ('ETR421', 3, ''), ('  ', 1, 'x');");
+
+            Assert.Equal([new("ETR421", 3, ""), new("ETR421", 20, "ELO 1"), new("ETR521", 3, "")], database.LeggiTreni());
+        }
+
         [Fact]
         public void Costruttore_PercorsoRelativo_Rifiutato()
         {

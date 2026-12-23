@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza;
+using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
+using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
+using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
+using PersonalAutomationTool.Sites.ImcFiorenza.Rete;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete;
+
+namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
+{
+    /// <summary>Un documento che si «stampa» in testo: una riga per campo compilato. Senza Excel e senza modelli.</summary>
+    internal sealed class DocumentoDiTesto(string titolo) : IDocumento
+    {
+        public int Generazioni { get; private set; }
+        public Exception? Errore { get; set; }
+        public string Titolo => titolo;
+        public string? EstensioneExcel => null;
+
+        public Task<ModelloAperto> ApriAsync(string blueprints, CancellationToken annullamento)
+        {
+            var pagina = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgr32, null, new byte[4], 4);
+            pagina.Freeze();
+            string[] campi = titolo switch
+            {
+                "report" => ["J2", "D10", "H13", "B21", "B28", "D13", "B49"],
+                "ddc" => ["convoglio", "referente", "loco1", "loco2"],
+                _ => ["D3", "D11", "D5"],
+            };
+            string file = Path.Combine(blueprints, titolo + ".txt");
+            if (!File.Exists(file)) File.WriteAllText(file, titolo);
+            byte[] contenuto = File.ReadAllBytes(file);
+            return Task.FromResult(new ModelloAperto(file, contenuto, ContenutoLetto.CalcolaImpronta(contenuto), pagina, new Size(1, 1),
+            [
+                .. campi.Select(c => new CampoDocumento(c, c, TipoCampo.Testo, new Rect(0, 0, 1, 1)) { DalProfilo = c is "D13" or "D5" ? p => p.Manutentore : null, Iniziale = c == "B49" ? "del modello" : "" }),
+            ]));
+        }
+
+        public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, CancellationToken annullamento)
+        {
+            Generazioni++;
+            if (Errore is not null) throw Errore;
+            return Task.FromResult(new DocumentoGenerato(Encoding.UTF8.GetBytes($"{titolo}\n" + string.Join("\n", valori.Where(v => v.Value.Length > 0).Select(v => $"{v.Key}={v.Value}"))), null));
+        }
+
+        public double? Corpo(CampoDocumento campo, string testo) => 10;
+        public string? Riscrivi(CampoDocumento campo, string testo) => testo;
+        public string? Avviso(CampoDocumento campo, string valore) => null;
+        public string NomeProposto(IReadOnlyDictionary<string, string> valori) => titolo;
+    }
+
+    /// <summary>Tutto ciò che serve a un intervento, in una cartella temporanea: work e archivio veri; server, posta, orologio e documenti finti.</summary>
+    internal sealed class CantiereDiProva : IDisposable
+    {
+        private readonly DirectoryInfo _radice = Directory.CreateTempSubdirectory("PatTests_catena_");
+
+        public CantiereDiProva()
+        {
+            Work = new CartellaWork(Sito, () => Path.Combine(_radice.FullName, "Desktop"), (_, _) => { });
+            Work.Assicura();
+            Profilo.Carica(Sito);
+            Profilo.Salva("Mario", "Verdi", "98765");
+            Archivio = new ArchivioInterventi(Sito, Bus, Anomalia);
+            ArchivioRete = new ArchivioRete(Sito);
+            Rete = new LogDumpInRete(ArchivioRete, new InvioInRete(Sito, Server.Crea), (_, _) => true);
+            Destinatari = new FonteDestinatari(Sito, Anomalia);
+            Catena = new CatenaIntervento(Work, Archivio, Profilo, new Dictionary<string, IDocumento>
+            {
+                [ImcFiorenzaSiteModule.ChiaveFoglio] = Report, [ImcFiorenzaSiteModule.ChiaveDdc] = Ddc, [ImcFiorenzaSiteModule.ChiaveNc] = Nc,
+            }, Rete, Destinatari, Posta, () => Adesso, Anomalia);
+        }
+
+        public string Sito => Directory.CreateDirectory(Path.Combine(_radice.FullName, "sito")).FullName;
+        public EventBus Bus { get; } = new(azione => azione());
+        public CartellaWork Work { get; }
+        public ProfiloFiorenza Profilo { get; } = new();
+        public ArchivioInterventi Archivio { get; }
+        public ArchivioRete ArchivioRete { get; }
+        public LogDumpInRete Rete { get; }
+        public ServerInMemoria Server { get; } = new();
+        public FonteDestinatari Destinatari { get; }
+        public PostaFinta Posta { get; } = new();
+        public CatenaIntervento Catena { get; }
+        public DocumentoDiTesto Report { get; } = new("report");
+        public DocumentoDiTesto Ddc { get; } = new("ddc");
+        public DocumentoDiTesto Nc { get; } = new("nc");
+        public DateTime Adesso { get; set; } = new(2026, 12, 22, 2, 0, 0);
+        public List<string> Anomalie { get; } = [];
+        public List<string> Avanzamenti { get; } = [];
+
+        public void Anomalia(string contesto, Exception? errore) => Anomalie.Add(contesto);
+
+        public void ConfiguraRete() => ArchivioRete.Salva(new ConfigurazioneRete { Host = "server.example", Utente = "tecnico", Password = "x" });
+
+        /// <summary>Un intervento in archivio, con le sue cartelle su disco.</summary>
+        public Intervento Comincia(params string[] cabine)
+        {
+            var intervento = Archivio.Aggiungi(InterventoDiProva.Crea(cabine));
+            InterventoDiProva.SuDisco(intervento, Work.Percorso);
+            return intervento;
+        }
+
+        public string Treno(Intervento i) => Path.Combine(Work.Percorso, i.CartellaDi(i.Lavori[0]));
+
+        /// <summary>I file, non le cartelle, nella cartella del treno.</summary>
+        public string[] File(Intervento i) => [.. Directory.GetFiles(Treno(i)).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)];
+
+        /// <summary>Il tecnico firma la dichiarazione: il file cambia.</summary>
+        public void Firma(Intervento i, int lavoro = 0) => System.IO.File.AppendAllText(Path.Combine(Treno(i), NomiFiorenza.Ddc(Archivio.Trova(i.Id)!, i.Lavori[lavoro])), "\nfirma");
+
+        public Task<(IReadOnlyList<VoceEsito> Esiti, IReadOnlyList<string> DaFirmare)> Completa(Intervento i) => Catena.TuttoAsync(i.Id, Avanzamenti.Add, CancellationToken.None);
+
+        public void Dispose()
+        {
+            Archivio.FermaAsync().Wait(TimeSpan.FromSeconds(5));
+            try { _radice.Delete(recursive: true); } catch (IOException) { }
+        }
+    }
+}

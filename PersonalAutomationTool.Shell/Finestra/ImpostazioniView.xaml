@@ -31,7 +31,7 @@
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Profilo utente" Style="{StaticResource TemaTitoloCard}"/>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0" TextWrapping="Wrap">
-                                <Run Text="{Binding NomeVisualizzato, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
+                                <Run Text="{Binding NomeECid, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
                                 <Run Text="{Binding Profilo.SpiegazioneImpostazioni, Mode=OneWay}"/>
                             </TextBlock>
                         </StackPanel>

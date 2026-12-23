@@ -24,4 +24,9 @@
     <ProjectReference Include="..\PersonalAutomationTool.Sites.ImcFiorenza\PersonalAutomationTool.Sites.ImcFiorenza.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- L'avvio leggero è per il .NET Framework e non si può referenziare: se ne collega il sorgente senza interfaccia. -->
+    <Compile Include="..\PersonalAutomationTool.Avvio\Installazione.cs" Link="Avvio\Installazione.cs" />
+  </ItemGroup>
+
 </Project>

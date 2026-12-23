@@ -29,6 +29,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano
 
         public string Nome => _profilo.Nome;
         public string Cognome => _profilo.Cognome;
+        public string Cid => _profilo.Cid;
         public bool Vuoto => _profilo.IsVuoto;
         public string NomeCompleto => _profilo.NomeCompleto;
         public string Iniziali => _profilo.Iniziali;
@@ -44,9 +45,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano
 
         public string NotaCognome => "· è l'«Utente»";
 
-        public string? Salva(string nome, string cognome)
+        public string? Salva(string nome, string cognome, string cid)
         {
-            var profilo = new ProfiloUtente(nome ?? string.Empty, cognome ?? string.Empty);
+            var profilo = new ProfiloUtente(nome ?? string.Empty, cognome ?? string.Empty, cid ?? string.Empty);
             if (profilo.ErroreSalvataggio() is { } errore) return errore;
 
             try

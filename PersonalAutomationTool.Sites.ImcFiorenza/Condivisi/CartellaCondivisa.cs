@@ -25,6 +25,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         /// <summary>La rubrica: la tabella <c>indirizzi_email</c>.</summary>
         public const string NomeRubrica = "emails_fiorenza.db";
 
+        /// <summary>I destinatari delle mail «DDC &amp; Report»: chi va in A e chi in CC.</summary>
+        public const string NomeDestinatari = "destinatari_fiorenza.json";
+
         /// <summary>Gli override di questo PC, nella cartella del sito. Mai nel repository: contiene percorsi personali.</summary>
         public const string NomeFileConfigurazione = "sharepoint_config.json";
 

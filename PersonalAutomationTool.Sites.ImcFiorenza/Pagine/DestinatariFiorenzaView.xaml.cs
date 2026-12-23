@@ -4,8 +4,8 @@ using System.Windows.Controls;
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
     /// <summary>
-    /// Sviluppo › Destinatari mail di IMC Fiorenza: da dove viene la rubrica del cantiere e quanti contatti ha. Spiega che i
-    /// destinatari per azione di Fiorenza non ci sono ancora e non sono quelli di Milano. Non legge né scrive file.
+    /// Sviluppo › Destinatari mail di IMC Fiorenza: chi riceve le «DDC &amp; Report» e da dove arriva l'elenco, e quanti contatti ha la rubrica del
+    /// cantiere. Il contesto è <see cref="DestinatariFiorenzaViewModel"/>. I destinatari di Milano sono altri, e qui non compaiono.
     /// </summary>
     public partial class DestinatariFiorenzaView : UserControl
     {
@@ -23,7 +23,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 1 => "La rubrica di IMC Fiorenza ha 1 contatto.",
                 _ => $"La rubrica di IMC Fiorenza ha {contatti} contatti.",
             }) + " Si consulta e si modifica in Database, tabella «indirizzi_email».";
-            TxtRubrica.Visibility = Visibility.Visible;
+            SchedaRubrica.Visibility = Visibility.Visible;
         }
     }
 }

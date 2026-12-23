@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
+{
+    public sealed record NonInviato(string Nome, string Motivo);
+
+    /// <summary>A che punto è un invio.</summary>
+    public sealed record AvanzamentoInvio(string Nome, int Numero, int Totale, int Percento);
+
+    /// <summary>Com'è andato un invio.</summary>
+    /// <param name="GiaPresenti">Sul server c'era già un file con quel nome: non è stato toccato.</param>
+    /// <param name="Connessione">Perché non ci si è riusciti a collegare; null se la connessione c'è stata.</param>
+    public sealed record EsitoInvio(IReadOnlyList<string> Inviati, IReadOnlyList<string> GiaPresenti, IReadOnlyList<NonInviato> NonInviati, string? Connessione = null)
+    {
+        /// <summary>Ogni file è sul server, inviato adesso o in passato.</summary>
+        public bool Completo => Connessione is null && NonInviati.Count == 0 && Inviati.Count + GiaPresenti.Count > 0;
+    }
+
+    /// <summary>
+    /// Aggiunge gli archivi <c>.zip</c> alla cartella iniziale del server di IMC Fiorenza. Prima di ogni file controlla che il nome non ci sia
+    /// già; se c'è lo salta. Sul server non cancella, non rinomina e non sovrascrive: <see cref="IClientSoloAggiunta"/> non ne è capace.
+    ///
+    /// <para>
+    /// Tutto fuori dal thread dell'interfaccia, un invio alla volta; la sessione si chiude sempre, anche dopo un errore. Ogni passo va in
+    /// <c>logs\network_upload.log</c>, senza host, utente e password.
+    /// </para>
+    /// </summary>
+    public sealed class InvioInRete
+    {
+        internal const string NomeLog = "network_upload.log";
+        private const long GrandezzaMassimaLog = 1024 * 1024;
+
+        private readonly Func<ConfigurazioneRete, Func<IdentitaServer, bool>, IClientSoloAggiunta> _crea;
+        private readonly string _log;
+        private readonly SemaphoreSlim _turno = new(1, 1);
+
+        public InvioInRete(string cartellaSito) : this(cartellaSito, CreaClient)
+        {
+        }
+
+        internal InvioInRete(string cartellaSito, Func<ConfigurazioneRete, Func<IdentitaServer, bool>, IClientSoloAggiunta> crea)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(cartellaSito);
+            _crea = crea ?? throw new ArgumentNullException(nameof(crea));
+            _log = Path.Combine(cartellaSito, "logs", NomeLog);
+        }
+
+        internal static IClientSoloAggiunta CreaClient(ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva) =>
+            configurazione.Protocollo == ProtocolloRete.Sftp ? new ClientSftp(configurazione, approva) : new ClientFtp(configurazione, approva);
+
+        /// <summary>I <c>.zip</c> che stanno direttamente in <paramref name="cartella"/>. Tutto il resto, sottocartelle comprese, si ignora.</summary>
+        /// <exception cref="IOException">La cartella non si legge.</exception>
+        public static IReadOnlyList<string> Archivi(string cartella) =>
+        [
+            // Con il filtro «*.zip» Windows troverebbe anche estensioni più lunghe che iniziano così.
+            .. Directory.EnumerateFiles(cartella).Where(f => Path.GetExtension(f).Equals(".zip", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase),
+        ];
+
+        /// <summary>Non lancia, tranne che per l'annullamento: ogni problema è nell'esito.</summary>
+        /// <param name="file">I percorsi degli archivi su questo PC.</param>
+        /// <param name="approva">Chiede se fidarsi del server. Da un thread del pool.</param>
+        public async Task<EsitoInvio> InviaAsync(ConfigurazioneRete configurazione, IReadOnlyList<string> file, Func<IdentitaServer, bool> approva,
+                                                 IProgress<AvanzamentoInvio>? avanzamento, CancellationToken annullamento)
+        {
+            ArgumentNullException.ThrowIfNull(configurazione);
+            ArgumentNullException.ThrowIfNull(file);
+            await _turno.WaitAsync(annullamento).ConfigureAwait(false);
+            try { return await Task.Run(() => Invia(configurazione, file, approva, avanzamento, annullamento), CancellationToken.None).ConfigureAwait(false); }
+            finally { _turno.Release(); }
+        }
+
+        private EsitoInvio Invia(ConfigurazioneRete configurazione, IReadOnlyList<string> file, Func<IdentitaServer, bool> approva,
+                                 IProgress<AvanzamentoInvio>? avanzamento, CancellationToken annullamento)
+        {
+            List<string> inviati = [], presenti = [];
+            var problemi = new List<NonInviato>();
+            var validi = file.Where(f => NomeRemoto.Valido(Path.GetFileName(f))).ToList();
+            problemi.AddRange(file.Except(validi).Select(f => new NonInviato(Path.GetFileName(f), "il nome non è quello di un semplice file .zip")));
+            // Senza archivi non si apre nessuna connessione.
+            if (validi.Count == 0) return new EsitoInvio(inviati, presenti, problemi);
+
+            Registra(configurazione, $"INIZIO {configurazione}, {validi.Count} file");
+            IClientSoloAggiunta? client = null;
+            try
+            {
+                try
+                {
+                    client = _crea(configurazione, approva);
+                    client.Connetti();
+                }
+                catch (Exception ex)
+                {
+                    Registra(configurazione, $"CONNESSIONE NON RIUSCITA: {ex.Message}");
+                    return new EsitoInvio(inviati, presenti, problemi, ex.Message);
+                }
+
+                for (int i = 0; i < validi.Count; i++)
+                {
+                    annullamento.ThrowIfCancellationRequested();
+                    string nome = Path.GetFileName(validi[i]);
+                    int numero = i + 1;
+                    avanzamento?.Report(new AvanzamentoInvio(nome, numero, validi.Count, 0));
+                    try
+                    {
+                        if (client.Esiste(nome) || !Aggiungi(client, validi[i], nome, p => avanzamento?.Report(new AvanzamentoInvio(nome, numero, validi.Count, p)), annullamento))
+                        {
+                            presenti.Add(nome);
+                            Registra(configurazione, $"GIÀ PRESENTE, SALTATO: {nome}");
+                        }
+                        else
+                        {
+                            inviati.Add(nome);
+                            Registra(configurazione, $"INVIATO: {nome}");
+                        }
+                    }
+                    catch (Exception ex) when (!annullamento.IsCancellationRequested)
+                    {
+                        string motivo = ex.Message + AvvisoIncompleto(client, nome);
+                        problemi.Add(new NonInviato(nome, motivo));
+                        Registra(configurazione, $"NON INVIATO: {nome}: {motivo}");
+                    }
+                }
+                return new EsitoInvio(inviati, presenti, problemi);
+            }
+            catch (Exception) when (annullamento.IsCancellationRequested)
+            {
+                Registra(configurazione, "INTERROTTO");
+                throw new OperationCanceledException(annullamento);
+            }
+            finally
+            {
+                Chiudi(client);
+                Registra(configurazione, $"FINE: inviati {inviati.Count}, già presenti {presenti.Count}, non inviati {problemi.Count}");
+            }
+        }
+
+        private static bool Aggiungi(IClientSoloAggiunta client, string file, string nome, Action<int> percento, CancellationToken annullamento)
+        {
+            using var contenuto = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+            long totale = contenuto.Length;
+            int ultimo = 0;
+            return client.Aggiungi(contenuto, nome, inviati =>
+            {
+                annullamento.ThrowIfCancellationRequested();
+                int adesso = totale == 0 ? 100 : (int)Math.Min(100, inviati * 100 / totale);
+                if (adesso == ultimo) return;
+                percento(ultimo = adesso);
+            });
+        }
+
+        /// <summary>Dopo un errore un file può essere rimasto a metà sul server. Il programma non lo elimina: lo dice.</summary>
+        private static string AvvisoIncompleto(IClientSoloAggiunta client, string nome)
+        {
+            try
+            {
+                return client.Esiste(nome) ? " Sul server ora c'è un file con questo nome, forse incompleto: va controllato a mano, il programma non lo tocca." : string.Empty;
+            }
+            catch (Exception)
+            {
+                return string.Empty; // la connessione è caduta: non si può sapere
+            }
+        }
+
+        /// <summary>«Testa connessione»: entra, guarda la cartella iniziale, esce. Non scrive nulla sul server.</summary>
+        /// <returns>Quanti elementi ci sono, oppure il problema.</returns>
+        public async Task<(int Elementi, string? Problema)> ProvaAsync(ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva)
+        {
+            ArgumentNullException.ThrowIfNull(configurazione);
+            await _turno.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await Task.Run<(int, string?)>(() =>
+                {
+                    IClientSoloAggiunta? client = null;
+                    try
+                    {
+                        client = _crea(configurazione, approva);
+                        client.Connetti();
+                        int elementi = client.Elenca().Count;
+                        Registra(configurazione, $"PROVA RIUSCITA {configurazione}");
+                        return (elementi, null);
+                    }
+                    catch (Exception ex)
+                    {
+                        Registra(configurazione, $"PROVA NON RIUSCITA {configurazione}: {ex.Message}");
+                        return (0, ex.Message);
+                    }
+                    finally
+                    {
+                        Chiudi(client);
+                    }
+                }).ConfigureAwait(false);
+            }
+            finally { _turno.Release(); }
+        }
+
+        private static void Chiudi(IClientSoloAggiunta? client)
+        {
+            try { client?.Dispose(); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Chiusura della sessione: {ex.Message}"); } // non copre l'esito
+        }
+
+        // ------------------------------------------------------------------ registro
+
+        /// <summary>Una riga nel registro locale. I messaggi di rete a volte ripetono host e utente: si tolgono.</summary>
+        private void Registra(ConfigurazioneRete configurazione, string testo)
+        {
+            testo = Ripulisci(testo, configurazione).ReplaceLineEndings(" ");
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_log)!);
+                if (File.Exists(_log) && new FileInfo(_log).Length > GrandezzaMassimaLog) File.Move(_log, Path.ChangeExtension(_log, ".1.log"), overwrite: true);
+                File.AppendAllText(_log, $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} {testo}{Environment.NewLine}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"{NomeLog} non scritto: {ex.Message}"); // l'invio conta più del registro
+            }
+        }
+
+        internal static string Ripulisci(string testo, ConfigurazioneRete c)
+        {
+            // Dal più lungo: un utente contenuto nella password ne lascerebbe leggere il resto.
+            foreach (var (valore, nome) in new[] { (c.Password, "[password]"), (c.Host.Trim(), "[server]"), (c.Utente.Trim(), "[utente]") }.OrderByDescending(v => v.Item1.Length))
+                if (valore.Length > 0) testo = testo.Replace(valore, nome, StringComparison.OrdinalIgnoreCase);
+            return testo;
+        }
+    }
+}

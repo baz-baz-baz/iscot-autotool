@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
+
+namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
+{
+    /// <summary>Outlook non c'è o non risponde: il messaggio è per chi usa il programma.</summary>
+    public sealed class PostaException(string messaggio, Exception? causa = null) : Exception(messaggio, causa);
+
+    /// <summary>Ciò che Fiorenza chiede alla posta. Non esiste un metodo per inviare: a farlo è sempre il tecnico.</summary>
+    internal interface IPosta
+    {
+        /// <summary>Apre le bozze, una finestra ciascuna.</summary>
+        /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
+        Task ApriAsync(IReadOnlyList<BozzaMail> bozze);
+
+        /// <summary>I destinatari dell'ultima «DDC &amp; Report» inviata; null se non ce n'è nessuna. Legge soltanto.</summary>
+        /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
+        Task<DestinatariMail?> UltimiDestinatariAsync();
+    }
+
+    /// <summary>
+    /// Outlook classico su questo PC. Prepara le mail e le mostra: <b>non le invia mai</b> e non tocca quelle già ricevute. Ogni operazione ha
+    /// un suo thread, perché avviare Outlook può richiedere qualche secondo.
+    /// </summary>
+    internal sealed class Outlook : IPosta
+    {
+        private const int CartellaInviata = 5, Mail = 0, PerConoscenza = 2, Destinatario = 1;
+        private const string IndirizzoSmtp = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E";
+
+        public Task ApriAsync(IReadOnlyList<BozzaMail> bozze) => EseguiAsync<object?>(outlook =>
+        {
+            foreach (var bozza in bozze)
+            {
+                dynamic? mail = null, finestra = null, allegati = null;
+                try
+                {
+                    mail = outlook.CreateItem(Mail);
+                    finestra = mail.GetInspector; // a questo punto Outlook ha scritto la firma del tecnico
+                    mail.Subject = bozza.Oggetto;
+                    mail.To = string.Join("; ", bozza.Destinatari.A);
+                    mail.CC = string.Join("; ", bozza.Destinatari.Cc);
+                    mail.HTMLBody = bozza.ConFirma((string?)mail.HTMLBody ?? string.Empty);
+                    allegati = mail.Attachments;
+                    foreach (string file in bozza.Allegati) Rilascia(allegati.Add(file));
+                    mail.Display(false);
+                }
+                finally
+                {
+                    Rilascia(allegati);
+                    Rilascia(finestra);
+                    Rilascia(mail);
+                }
+            }
+            return null;
+        });
+
+        public Task<DestinatariMail?> UltimiDestinatariAsync() => EseguiAsync(outlook =>
+        {
+            dynamic? sessione = null, cartella = null, tutte = null, trovate = null, ultima = null, elenco = null;
+            try
+            {
+                sessione = outlook.GetNamespace("MAPI");
+                cartella = sessione.GetDefaultFolder(CartellaInviata);
+                tutte = cartella.Items;
+                trovate = tutte.Restrict("@SQL=\"urn:schemas:httpmail:subject\" LIKE 'DDC & Report%'");
+                trovate.Sort("[SentOn]", true);
+                ultima = trovate.GetFirst();
+                if (ultima is null) return null;
+
+                List<string> a = [], cc = [];
+                elenco = ultima.Recipients;
+                for (int i = 1; i <= (int)elenco.Count; i++)
+                {
+                    dynamic voce = elenco.Item(i);
+                    try
+                    {
+                        string indirizzo = Indirizzo(voce);
+                        if (!FonteRubrica.EIndirizzo(indirizzo)) continue;
+                        if ((int)voce.Type == Destinatario) a.Add(indirizzo);
+                        else if ((int)voce.Type == PerConoscenza) cc.Add(indirizzo);
+                    }
+                    finally
+                    {
+                        Rilascia(voce);
+                    }
+                }
+                return a.Count == 0 ? null : new DestinatariMail(a, cc);
+            }
+            finally
+            {
+                foreach (object? oggetto in new object?[] { elenco, ultima, trovate, tutte, cartella, sessione }) Rilascia(oggetto);
+            }
+        });
+
+        /// <summary>L'indirizzo SMTP anche per un contatto aziendale, che Outlook tiene in un'altra forma.</summary>
+        private static string Indirizzo(dynamic destinatario)
+        {
+            dynamic? proprieta = null;
+            try
+            {
+                proprieta = destinatario.PropertyAccessor;
+                return ((string)proprieta.GetProperty(IndirizzoSmtp)).Trim();
+            }
+            catch (COMException)
+            {
+                return ((string?)destinatario.Address ?? string.Empty).Trim();
+            }
+            finally
+            {
+                Rilascia(proprieta);
+            }
+        }
+
+        private static Task<T> EseguiAsync<T>(Func<dynamic, T> lavoro)
+        {
+            var esito = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new Thread(() =>
+            {
+                object? outlook = null;
+                try
+                {
+                    var tipo = Type.GetTypeFromProgID("Outlook.Application")
+                        ?? throw new PostaException("Su questo PC non c'è Outlook classico: il nuovo Outlook non permette ai programmi di preparare le mail.");
+                    outlook = Activator.CreateInstance(tipo)!; // se Outlook è già aperto è lui
+                    esito.SetResult(lavoro(outlook));
+                }
+                catch (PostaException ex)
+                {
+                    esito.SetException(ex);
+                }
+                catch (Exception ex)
+                {
+                    esito.SetException(new PostaException($"Outlook non ha risposto come previsto: {ex.Message} Chiudi le sue finestre di dialogo aperte e riprova.", ex));
+                }
+                finally
+                {
+                    Rilascia(outlook);
+                }
+            })
+            { IsBackground = true, Name = "Outlook di IMC Fiorenza" };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            return esito.Task;
+        }
+
+        private static void Rilascia(object? oggetto)
+        {
+            if (oggetto is not null && Marshal.IsComObject(oggetto)) Marshal.ReleaseComObject(oggetto);
+        }
+    }
+}

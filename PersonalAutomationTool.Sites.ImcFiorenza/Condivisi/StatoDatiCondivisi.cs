@@ -47,7 +47,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
                 OrigineDati.SharePoint => ($"{_nome}: SharePoint (aggiornato {quando})", LivelloStato.Ok,
                     "Dati della cartella condivisa: un file nuovo arriva da solo."),
                 OrigineDati.MemoriaLocale => (
-                    $"{_nome}: Memoria locale ({(stato.FileRaggiunto ? "file di SharePoint non utilizzabile" : "SharePoint non raggiungibile")})", LivelloStato.Attenzione,
+                    $"{_nome}: Memoria locale ({(stato.FileAssente ? "su SharePoint non c'è ancora il file" : stato.FileRaggiunto ? "file di SharePoint non utilizzabile" : "SharePoint non raggiungibile")})",
+                    LivelloStato.Attenzione,
                     $"Motivo: {stato.Motivo}. Si usano gli ultimi dati presenti su questo PC" +
                     (quando is null ? "." : $", letti da SharePoint alle {quando}.")),
                 OrigineDati.NonDisponibile => ($"{_nome}: non disponibili", LivelloStato.Errore,
@@ -96,6 +97,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
 
         public IndicatoreOrigine Mail { get; } = new("Mail");
 
+        /// <summary>Chi riceve le mail «DDC &amp; Report»: si vede solo in Sviluppo › Destinatari mail.</summary>
+        public IndicatoreOrigine Destinatari { get; } = new("Destinatari");
+
         private bool _letturaInCorso;
         public bool LetturaInCorso
         {
@@ -111,6 +115,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         {
             Treni.Applica(evento.Treni);
             Mail.Applica(evento.Mail);
+            if (evento.Destinatari is { } destinatari) Destinatari.Applica(destinatari);
             LetturaInCorso = evento.LetturaInCorso;
         }
 

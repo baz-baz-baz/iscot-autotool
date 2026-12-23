@@ -1,92 +1,214 @@
 <UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.PanoramicaFiorenzaView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pagine="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Pagine"
+             xmlns:controls="clr-namespace:PersonalAutomationTool.Shell.Controlli;assembly=PersonalAutomationTool.Shell"
+             xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
              Background="{DynamicResource BrushSfondo}">
-    <!-- Pagina d'apertura di IMC Fiorenza: cantiere in allestimento, turni con quello in corso, separazione da IMC AV Milano.
-         Il contesto è PanoramicaFiorenzaViewModel, impostato dal modulo del sito. -->
+    <!-- Pagina d'apertura di IMC Fiorenza. A sinistra LOG & DUMP: la cartella work, che si sposta da qui, e i comandi per comprimere e inviare.
+         A destra gli interventi ancora aperti, i turni con quello in corso, la separazione da IMC AV Milano. In una pagina stretta la colonna
+         di destra va sotto (Pagina_SizeChanged). Il contesto è PanoramicaFiorenzaViewModel, impostato dal modulo del sito. -->
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="StiliFiorenza.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+            <converters:InverseBooleanToVisibilityConverter x:Key="VisibileSeFalso"/>
+            <converters:LivelloStatoBrushConverter x:Key="ColoreLivello"/>
+        </ResourceDictionary>
     </UserControl.Resources>
 
+    <Grid>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,24,28,32" MaxWidth="900" HorizontalAlignment="Left">
+        <StackPanel x:Name="Pagina" Margin="28,24,28,32" MaxWidth="1240" SizeChanged="Pagina_SizeChanged">
 
-            <StackPanel Orientation="Horizontal">
+            <DockPanel>
+                <Button x:Name="BtnNuovoIntervento" DockPanel.Dock="Right" Style="{StaticResource TemaPulsantePrimario}" VerticalAlignment="Top"
+                        Command="{Binding NuovoInterventoCommand}" ToolTip="Crea le cartelle LOG e DUMP e comincia un nuovo intervento (Ctrl+N)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                        <TextBlock Text="Nuovo intervento"/>
+                    </StackPanel>
+                </Button>
                 <TextBlock Text="{Binding Etichetta}" Style="{StaticResource TemaTitoloPagina}"/>
-                <Border Style="{StaticResource TemaBadge}" Background="{DynamicResource BrushAttenzioneTenue}"
-                        BorderBrush="{DynamicResource BrushAttenzioneBordo}" Margin="10,2,0,0">
-                    <TextBlock Text="In allestimento" Style="{StaticResource TemaTestoBadge}" Foreground="{DynamicResource BrushAttenzione}"/>
-                </Border>
-            </StackPanel>
+            </DockPanel>
             <TextBlock Text="{Binding Sottotitolo}" Style="{StaticResource TemaSottotitoloPagina}" Margin="0,4,0,20"/>
 
-            <!-- ===== Cantiere in allestimento ===== -->
-            <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
-                <DockPanel>
-                    <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{DynamicResource BrushPrimarioTenue}"
-                            VerticalAlignment="Top" Margin="0,0,14,0">
-                        <TextBlock Text="&#xE822;" Style="{StaticResource TemaIcona}" FontSize="18" Foreground="{DynamicResource BrushPrimarioTesto}"
-                                   HorizontalAlignment="Center"/>
-                    </Border>
-                    <StackPanel>
-                        <TextBlock Text="Cantiere in allestimento" Style="{StaticResource TemaTitoloCard}"/>
-                        <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
-                                   Text="Qui si lavora in modo diverso da IMC AV Milano: le sezioni di lavoro di IMC Fiorenza si aggiungeranno un po' alla volta, man mano che si definisce come si lavora in questo cantiere. Per ora in background c'è una cosa sola: treni e rubrica di IMC Fiorenza si aggiornano da SharePoint, e senza rete resta la copia su questo PC."/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition x:Name="ColonnaSpazio" Width="14"/>
+                    <ColumnDefinition x:Name="ColonnaDestra" Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-            <!-- ===== Turni ===== -->
-            <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
-                <StackPanel>
-                    <TextBlock Text="Turni di lavoro" Style="{StaticResource TemaTitoloCard}"/>
-                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,10"
-                               Text="Il turno in corso compare anche sotto il tuo nome, in basso a sinistra."/>
-                    <ItemsControl ItemsSource="{Binding Turni}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border x:Name="Riga" Style="{StaticResource TemaRiquadro}" Margin="0,0,0,8">
-                                    <DockPanel>
-                                        <Border DockPanel.Dock="Right" Style="{StaticResource TemaBadge}" Background="{DynamicResource BrushSuccessoTenue}"
-                                                BorderBrush="{DynamicResource BrushSuccessoBordo}"
-                                                Visibility="{Binding InCorso, Converter={StaticResource VisibileSeVero}}">
-                                            <TextBlock Text="In corso" Style="{StaticResource TemaTestoBadge}" Foreground="{DynamicResource BrushSuccesso}"/>
-                                        </Border>
-                                        <TextBlock Text="{Binding Nome}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"
-                                                   Width="90" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Orario}" FontSize="13.5" Foreground="{DynamicResource BrushTesto2}"
-                                                   FontFamily="{StaticResource CarattereMono}" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                </Border>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding InCorso}" Value="True">
-                                        <Setter TargetName="Riga" Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
+                <StackPanel x:Name="Sinistra">
+                    <!-- ===== LOG & DUMP: la cartella work ===== -->
+                    <pagine:CartellaWorkView x:Name="SchedaWork" DataContext="{Binding Work}" Margin="0,0,0,14">
+                        <pagine:CartellaWorkView.Style>
+                            <Style TargetType="pagine:CartellaWorkView">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"
-                               Visibility="{Binding FuoriTurno, Converter={StaticResource VisibileSeVero}}"
-                               Text="{Binding DescrizioneFuoriTurno}"/>
-                </StackPanel>
-            </Border>
+                                </Style.Triggers>
+                            </Style>
+                        </pagine:CartellaWorkView.Style>
+                    </pagine:CartellaWorkView>
 
-            <!-- ===== In comune con IMC AV Milano ===== -->
-            <Border Style="{StaticResource TemaCard}">
-                <DockPanel>
-                    <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{DynamicResource BrushSuperficie3}"
-                            VerticalAlignment="Top" Margin="0,0,14,0">
-                        <TextBlock Text="&#xE1D3;" Style="{StaticResource TemaIcona}" FontSize="18" Foreground="{DynamicResource BrushTesto2}"
-                                   HorizontalAlignment="Center"/>
+                    <!-- ===== LOG & DUMP: archivi e rete ===== -->
+                    <Border x:Name="SchedaLogDump" DataContext="{Binding LogDump}" Margin="0,0,0,14">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource TemaCard}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <TextBlock Text="Archivi ZIP e rete" Style="{StaticResource TemaTitoloCard}"/>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,12"
+                                       Text="Lo ZIP si fa solo delle cartelle SR… LOG e SR… DUMP, e l'originale resta. In rete vanno solo i file .zip della cartella che scegli: sul server non si cancella e non si sovrascrive nulla."/>
+                            <WrapPanel Margin="0,0,-8,-8">
+                                <Button x:Name="BtnComprimi" Style="{StaticResource TemaPulsante}" Command="{Binding ComprimiCommand}" Margin="0,0,8,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xF012;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                                        <TextBlock Text="Comprimi LOG e DUMP…"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnInviaRete" Style="{StaticResource TemaPulsante}" Command="{Binding InviaCommand}" Margin="0,0,2,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                                        <TextBlock Text="LOG e DUMP in rete"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnConfiguraRete" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding ConfiguraCommand}" Padding="9,0" Margin="0,0,8,8"
+                                        ToolTip="Connessione al server" AutomationProperties.Name="Connessione al server">
+                                    <TextBlock Text="&#xE713;" Style="{StaticResource TemaIcona}" FontSize="14"/>
+                                </Button>
+                            </WrapPanel>
+                            <Border Style="{StaticResource TemaRiquadro}" Margin="0,12,0,0" Visibility="{Binding InCorso, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding AnnullaCommand}" Content="Interrompi" Margin="12,0,0,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Avanzamento}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto}" AutomationProperties.LiveSetting="Polite"/>
+                                        <ProgressBar IsIndeterminate="{Binding InCorso, FallbackValue=False}" Height="3" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <ItemsControl x:Name="EsitiLogDump" ItemsSource="{Binding Esiti}" ItemTemplate="{StaticResource RigaEsito}" Margin="0,8,0,0" Focusable="False"/>
+                        </StackPanel>
                     </Border>
-                    <StackPanel>
-                        <TextBlock Text="Separato da IMC AV Milano" Style="{StaticResource TemaTitoloCard}"/>
-                        <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
-                                   Text="Nulla è in comune: profilo, database, destinatari delle mail, impostazioni, cartelle e notifiche di IMC Fiorenza sono soltanto suoi. Niente passa da un cantiere all'altro."/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+                </StackPanel>
+
+                <StackPanel x:Name="Destra" Grid.Column="2">
+                    <!-- ===== Interventi aperti ===== -->
+                    <Border x:Name="SchedaInterventi" DataContext="{Binding Interventi}" Margin="0,0,0,14">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource TemaCard}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button x:Name="BtnInterventi" DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteFantasma}" Content="Vedi tutti" MinHeight="26"
+                                        Command="{Binding DataContext.ApriInterventoCommand, ElementName=Pagina}"/>
+                                <TextBlock Text="Interventi aperti" Style="{StaticResource TemaTitoloCard}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Text="Nessun intervento in sospeso. «Nuovo intervento» crea le cartelle e comincia da lì."
+                                       Visibility="{Binding HaAperti, Converter={StaticResource VisibileSeFalso}}"/>
+                            <ItemsControl x:Name="ElencoAperti" ItemsSource="{Binding Aperti}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type pagine:VoceIntervento}">
+                                        <Button Style="{StaticResource TemaPulsante}" HorizontalContentAlignment="Stretch" Padding="12,9" Margin="0,0,0,8" BorderBrush="{DynamicResource BrushBordo}"
+                                                Background="{DynamicResource BrushSuperficie2}" CommandParameter="{Binding Id}" AutomationProperties.Name="{Binding Titolo}"
+                                                Command="{Binding DataContext.ApriInterventoCommand, ElementName=Pagina}">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                    <Ellipse Style="{StaticResource TemaPunto}" Fill="{Binding Livello, Converter={StaticResource ColoreLivello}}" Margin="0,0,7,0"/>
+                                                    <TextBlock Text="{Binding Stato}" FontSize="12" FontWeight="Normal" Foreground="{DynamicResource BrushTesto2}"/>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Titolo}" FontSize="13.5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTesto}"/>
+                                                    <TextBlock FontSize="12" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                                        <Run Text="{Binding Ticket, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Dettagli, Mode=OneWay}"/>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ===== Turni ===== -->
+                    <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Turni di lavoro" Style="{StaticResource TemaTitoloCard}"/>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,10"
+                                       Text="Il turno in corso compare anche sotto il tuo nome, in basso a sinistra."/>
+                            <ItemsControl ItemsSource="{Binding Turni}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Riga" Style="{StaticResource TemaRiquadro}" Margin="0,0,0,8">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Right" Style="{StaticResource TemaBadge}" Background="{DynamicResource BrushSuccessoTenue}"
+                                                        BorderBrush="{DynamicResource BrushSuccessoBordo}"
+                                                        Visibility="{Binding InCorso, Converter={StaticResource VisibileSeVero}}">
+                                                    <TextBlock Text="In corso" Style="{StaticResource TemaTestoBadge}" Foreground="{DynamicResource BrushSuccesso}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Nome}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"
+                                                           Width="90" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Orario}" FontSize="13.5" Foreground="{DynamicResource BrushTesto2}"
+                                                           FontFamily="{StaticResource CarattereMono}" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding InCorso}" Value="True">
+                                                <Setter TargetName="Riga" Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,2,0,0"
+                                       Visibility="{Binding FuoriTurno, Converter={StaticResource VisibileSeVero}}"
+                                       Text="{Binding DescrizioneFuoriTurno}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ===== In comune con IMC AV Milano ===== -->
+                    <Border Style="{StaticResource TemaCard}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{DynamicResource BrushSuperficie3}"
+                                    VerticalAlignment="Top" Margin="0,0,14,0">
+                                <TextBlock Text="&#xE1D3;" Style="{StaticResource TemaIcona}" FontSize="18" Foreground="{DynamicResource BrushTesto2}"
+                                           HorizontalAlignment="Center"/>
+                            </Border>
+                            <StackPanel>
+                                <TextBlock Text="Separato da IMC AV Milano" Style="{StaticResource TemaTitoloCard}"/>
+                                <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
+                                           Text="Nulla è in comune: profilo, database, destinatari delle mail, impostazioni, cartelle e notifiche di IMC Fiorenza sono soltanto suoi. Niente passa da un cantiere all'altro."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
+
+    <!-- Lo spostamento di work, che può durare. -->
+    <controls:ProgressOverlay IsBusy="{Binding Work.InCorso, FallbackValue=False}" Message="{Binding Work.Avanzamento, FallbackValue=''}"/>
+    </Grid>
 </UserControl>

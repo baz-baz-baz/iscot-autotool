@@ -41,13 +41,16 @@ namespace PersonalAutomationTool.Shell.Siti
     }
 
     /// <summary>
-    /// Il profilo di chi lavora nel sito (nome e cognome), mostrato in basso a sinistra e nelle Impostazioni. Ogni sito ha
+    /// Il profilo di chi lavora nel sito (nome, cognome e CID), mostrato in basso a sinistra e nelle Impostazioni. Ogni sito ha
     /// il proprio, nel proprio file (AUDIT_SITI.md §9, Q2): cambiarlo in un sito non tocca l'altro. Da usare dal thread UI.
     /// </summary>
     public interface IProfiloSito : INotifyPropertyChanged
     {
         string Nome { get; }
         string Cognome { get; }
+
+        /// <summary>Il CID del tecnico, com'è stato scritto; vuoto se non c'è. Facoltativo.</summary>
+        string Cid { get; }
 
         /// <summary>Vero finché il tecnico non ha scritto il proprio nome.</summary>
         bool Vuoto { get; }
@@ -68,7 +71,7 @@ namespace PersonalAutomationTool.Shell.Siti
         string NotaCognome { get; }
 
         /// <summary>Salva il profilo nel file del sito. Restituisce il messaggio d'errore da mostrare, o null se è salvato.</summary>
-        string? Salva(string nome, string cognome);
+        string? Salva(string nome, string cognome, string cid);
     }
 
     /// <summary>

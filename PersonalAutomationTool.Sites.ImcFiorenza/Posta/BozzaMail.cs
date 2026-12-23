@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
+
+namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
+{
+    /// <summary>Una mail pronta da aprire in Outlook. La firma, fra corpo e coda, la mette Outlook: è quella del tecnico.</summary>
+    /// <param name="Corpo">HTML prima della firma.</param>
+    /// <param name="Coda">HTML dopo la firma.</param>
+    /// <param name="Allegati">Percorsi completi.</param>
+    public sealed record BozzaMail(string Oggetto, DestinatariMail Destinatari, string Corpo, string Coda, IReadOnlyList<string> Allegati)
+    {
+        /// <summary>Corpo e coda dentro l'HTML che Outlook ha già preparato con la firma.</summary>
+        public string ConFirma(string html)
+        {
+            int apertura = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+            int inizio = apertura < 0 ? -1 : html.IndexOf('>', apertura);
+            int fine = html.LastIndexOf("</body", StringComparison.OrdinalIgnoreCase);
+            return inizio < 0 || fine < inizio
+                ? $"<html><body>{Corpo}{html}{Coda}</body></html>"
+                : string.Concat(html.AsSpan(0, inizio + 1), Corpo, html.AsSpan(inizio + 1, fine - inizio - 1), string.Concat(Coda, html.AsSpan(fine)));
+        }
+    }
+
+    /// <summary>
+    /// La mail «DDC &amp; Report» di Fiorenza, una per cabina: oggetto, saluto, tabella e ticket nella forma che il cantiere usa sempre.
+    /// Funzioni pure.
+    /// </summary>
+    public static class ComposizioneMail
+    {
+        private const string Carattere = "font-family:Tahoma,sans-serif";
+
+        /// <summary>Le colonne della tabella con la larghezza.</summary>
+        private static readonly (string Titolo, int Larghezza)[] Colonne =
+            [("TRENO", 200), ("CABINA", 200), ("AVARIA SEGNALATA", 380), ("DESCRIZIONE INTERVENTO", 380), ("TIPO DI INTERVENTO", 250)];
+
+        public static BozzaMail Componi(Intervento intervento, LavoroCabina lavoro, DestinatariMail destinatari, IReadOnlyList<string> allegati, DateTime adesso)
+        {
+            ArgumentNullException.ThrowIfNull(intervento);
+            ArgumentNullException.ThrowIfNull(lavoro);
+            var html = new StringBuilder();
+            html.Append(Paragrafo($"{Saluto(adesso)} (riferito all'ora di invio della presente Email)"))
+                .Append("<br>")
+                .Append(Paragrafo("Vi inoltro i file come da oggetto."))
+                .Append("<br>")
+                .Append("<table border=1 cellspacing=3 cellpadding=1 width=\"85%\" style=\"width:85%\"><tr>");
+            foreach (var (titolo, larghezza) in Colonne)
+                html.Append($"<td width={larghezza} style=\"background:#999999\"><b><i><span style=\"{Carattere};color:black\">{titolo}</span></i></b></td>");
+            html.Append("</tr><tr>");
+            foreach (var (testo, grassetto) in new[]
+                     {
+                         (NomiFiorenza.Treno(intervento.Tipo, lavoro.Treno), true), ($"Cab-{lavoro.Cabina}", true), (Avaria(intervento, lavoro), false),
+                         (intervento.Descrizione.Trim(), false), (intervento.TipoIntervento, true),
+                     })
+            {
+                string cella = $"<span style=\"{Carattere}\">{Html(testo)}</span>";
+                html.Append("<td>").Append(grassetto ? $"<b>{cella}</b>" : cella).Append("</td>");
+            }
+            html.Append("</tr></table><br>").Append(Paragrafo("Distinti Saluti."));
+
+            string ticket = lavoro.Ticket.Length == 0 ? "N/D" : lavoro.Ticket;
+            string coda = $"<p class=MsoNormal><span style=\"font-size:7.5pt;{Carattere}\">Ticket: {Html(ticket)}</span></p>";
+            return new BozzaMail(NomiFiorenza.Oggetto(intervento, lavoro), destinatari, html.ToString(), coda, allegati);
+        }
+
+        /// <summary>Come la segnala il cliente: «Avviso N°=100001234567 Scadenza 12 mesi». Uguale nella mail e nel foglio di lavoro.</summary>
+        public static string Avaria(Intervento intervento, LavoroCabina lavoro) =>
+            $"{(lavoro.Avviso.Length == 0 ? string.Empty : $"Avviso N°={lavoro.Avviso} ")}{intervento.Avaria.Trim()}";
+
+        internal static string Saluto(DateTime adesso) => adesso.Hour switch
+        {
+            < 5 => "Buona notte.",
+            < 12 => "Buon giorno.",
+            < 19 => "Buon pomeriggio.",
+            _ => "Buonasera.",
+        };
+
+        private static string Paragrafo(string testo) => $"<p class=MsoNormal><span style=\"{Carattere}\">{Html(testo)}</span></p>";
+
+        private static string Html(string testo) => WebUtility.HtmlEncode(testo).ReplaceLineEndings("<br>");
+    }
+
+    /// <summary>Gli allegati di una mail, cercati da soli nella cartella del treno.</summary>
+    /// <param name="Mancanti">Senza questi la mail non ha senso: il foglio di lavoro e la dichiarazione.</param>
+    /// <param name="Avvisi">Ciò che il tecnico deve sapere prima di inviare.</param>
+    public sealed record AllegatiMail(IReadOnlyList<string> File, IReadOnlyList<string> Mancanti, IReadOnlyList<string> Avvisi)
+    {
+        /// <summary>Tocca il disco: fuori dal thread UI.</summary>
+        /// <param name="work">La cartella di lavoro.</param>
+        public static AllegatiMail Cerca(Intervento intervento, LavoroCabina lavoro, string work)
+        {
+            List<string> file = [], mancanti = [], avvisi = [];
+            string cartella = intervento.CartellaDi(lavoro);
+            string cabina = $"Cab{lavoro.Cabina}";
+            bool Aggiungi(string nome)
+            {
+                string percorso = Path.Combine(work, cartella, nome);
+                if (!System.IO.File.Exists(percorso)) return false;
+                if (!file.Contains(percorso, StringComparer.OrdinalIgnoreCase)) file.Add(percorso);
+                return true;
+            }
+
+            string ddc = NomiFiorenza.Ddc(intervento, lavoro);
+            if (!Aggiungi(ddc)) mancanti.Add("la dichiarazione di conformità");
+            else if (ImprontaGenerata(intervento, Path.Combine(cartella, ddc)) is { } generata && generata == Impronta(Path.Combine(work, cartella, ddc)))
+                avvisi.Add($"La DDC di {cabina} non è ancora firmata");
+
+            for (int n = 0; n < lavoro.Sostituzioni.Count; n++)
+                if (!Aggiungi(NomiFiorenza.Nc(intervento, lavoro, n))) avvisi.Add($"Manca la NC di {cabina}" + (lavoro.Sostituzioni.Count == 1 ? string.Empty : $" {NomiFiorenza.RiferimentoNc(lavoro, n)}"));
+            if (lavoro.OrdineDiLavoro is not { } ordine) avvisi.Add($"Manca l'OdL di {cabina}");
+            else if (!Aggiungi(ordine)) avvisi.Add($"L'OdL di {cabina} non è più nella cartella del treno");
+            if (!Aggiungi(NomiFiorenza.Report(intervento, lavoro))) mancanti.Add("il foglio di lavoro (Report)");
+            foreach (string altro in intervento.Allegati)
+                if (!Aggiungi(altro)) avvisi.Add($"«{altro}» non è più nella cartella del treno");
+            return new AllegatiMail(file, mancanti, avvisi);
+        }
+
+        internal static string? ImprontaGenerata(Intervento intervento, string relativo) =>
+            intervento.Generati.FirstOrDefault(g => string.Equals(g.Key, relativo, StringComparison.OrdinalIgnoreCase)).Value?.Impronta;
+
+        /// <summary>SHA-256 del file; null se non si legge.</summary>
+        internal static string? Impronta(string percorso)
+        {
+            try
+            {
+                using var flusso = new FileStream(percorso, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                return Convert.ToHexString(SHA256.HashData(flusso));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+}

@@ -52,7 +52,10 @@ namespace PersonalAutomationTool.Tests.Shell
                     _moduliAlfa.Add(modulo);
                     return modulo;
                 }),
-                SiteRegistry.Siti.Single(s => s.Descrittore.Id == SitoImcFiorenza.Id),
+                // Fiorenza vero, ma con la cartella di lavoro e quella condivisa nella cartella del test, mai sul Desktop.
+                new RegistrazioneSito(SitoImcFiorenza.Descrittore, () => new ImcFiorenzaSiteModule(
+                    cartellaCondivisa: () => Path.Combine(_cartella.FullName, "condivisa"),
+                    desktop: () => Path.Combine(_cartella.FullName, "Desktop"))),
             };
             return new MainWindow(registrazioni, Preferenze(), gestore => new ShellViewModel(gestore, "v0.0.0", new CentroNotifiche(),
                 new GestoreTema(Preferenze()), avvisa: messaggio => _avvisi.Add(messaggio), conferma: conferma ?? (_ => false),

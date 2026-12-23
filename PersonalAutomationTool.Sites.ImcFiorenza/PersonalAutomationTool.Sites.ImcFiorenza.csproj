@@ -7,9 +7,14 @@
 
     Cartelle:
     - Condivisi/  treni e rubrica dalla cartella SharePoint, con ripiego sul database del cantiere;
+    - Documenti/  il foglio di lavoro e la dichiarazione di conformità, compilati sui modelli della cartella Blueprints;
     - Dati/    il database del cantiere (sites\imc_fiorenza\database\imc_fiorenza.db), il suo schema versionato e i treni con
                cui nasce;
-    - Pagine/  Panoramica, sezione delle Impostazioni, Sviluppo;
+    - Interventi/  l'intervento e il suo archivio, i nomi di cartelle e file, gli archivi .zip, la catena che completa tutto;
+    - Lavoro/  la cartella «work» e il suo spostamento;
+    - Posta/   la mail «DDC & Report»: testi, destinatari, bozza in Outlook;
+    - Rete/    l'invio degli archivi al server, solo in aggiunta;
+    - Pagine/  Panoramica, Nuovo intervento, Interventi, compilazione dei documenti, sezioni delle Impostazioni, Sviluppo;
     - Turni/   i due turni di Fiorenza.
   -->
   <PropertyGroup>
@@ -28,6 +33,12 @@
       di gravità alta (NU1903). La 3.0.3 è quella che l'applicazione carica davvero.
     -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
+    <!-- Rilegge i PDF appena generati, per controllarli prima di consegnarli (Documenti/ConfrontoPagine.cs). -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <!-- «LOG e DUMP in rete» (Rete/): FTP e FTPS, SFTP, e la cifratura della connessione salvata su questo PC. -->
+    <PackageReference Include="FluentFTP" Version="55.1.0" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>

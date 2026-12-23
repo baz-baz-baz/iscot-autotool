@@ -162,14 +162,24 @@ namespace PersonalAutomationTool.Tests.Shell
                     Assert.False(cornice.PopupProfiloAperto);
                     Assert.False(cornice.ProfiloMancante);
                     Assert.Equal("Mario Rossi", cornice.NomeVisualizzato);
+                    Assert.Equal("Mario Rossi", cornice.NomeECid); // il CID è facoltativo
                     Assert.Equal("MR", cornice.Iniziali);
 
                     cornice.ApriProfiloCommand.Execute(null);
+                    cornice.ModificaCid = "0012345";
+                    cornice.SalvaProfiloCommand.Execute(null);
+                    Assert.Equal("Mario Rossi", cornice.NomeVisualizzato);
+                    Assert.Equal("Mario Rossi · CID 0012345", cornice.NomeECid);
+
+                    cornice.ModificaCid = "scritto e non salvato";
+                    cornice.ApriProfiloCommand.Execute(null);
+                    Assert.Equal("0012345", cornice.ModificaCid);
                     Completa(gestore.CambiaAsync(SitiDiProva.Beta.Id, _ => true));
 
                     Assert.False(cornice.PopupProfiloAperto);
                     Assert.True(cornice.ProfiloMancante);
                     Assert.Equal("Imposta il tuo nome", cornice.NomeVisualizzato);
+                    Assert.Equal("Imposta il tuo nome", cornice.NomeECid);
                 }
                 Completa(gestore.FermaAsync());
             });

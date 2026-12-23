@@ -53,9 +53,11 @@ namespace PersonalAutomationTool.Tests.Shell
     {
         private string _nome = string.Empty;
         private string _cognome = string.Empty;
+        private string _cid = string.Empty;
 
         public string Nome => _nome;
         public string Cognome => _cognome;
+        public string Cid => _cid;
         public bool Vuoto => _cognome.Length == 0;
         public string NomeCompleto => $"{_nome} {_cognome}".Trim();
         public string Iniziali => string.Concat(new[] { _nome, _cognome }.Where(p => p.Length > 0).Select(p => char.ToUpperInvariant(p[0])));
@@ -64,11 +66,12 @@ namespace PersonalAutomationTool.Tests.Shell
         public string SpiegazioneImpostazioni => "Il nome resta in questo sito.";
         public string NotaCognome => string.Empty;
 
-        public string? Salva(string nome, string cognome)
+        public string? Salva(string nome, string cognome, string cid)
         {
             if (string.IsNullOrWhiteSpace(cognome)) return "Scrivi il cognome.";
             _nome = nome.Trim();
             _cognome = cognome.Trim();
+            _cid = cid.Trim();
             OnPropertyChanged(string.Empty);
             return null;
         }

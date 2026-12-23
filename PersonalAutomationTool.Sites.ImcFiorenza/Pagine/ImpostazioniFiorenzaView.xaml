@@ -2,15 +2,21 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:condivisi="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Condivisi"
+             xmlns:controls="clr-namespace:PersonalAutomationTool.Shell.Controlli;assembly=PersonalAutomationTool.Shell"
+             xmlns:pagine="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Pagine"
              xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell">
-    <!-- Le Impostazioni di IMC Fiorenza, dentro la pagina Impostazioni della shell: il database del cantiere. Il contesto è
-         ImpostazioniFiorenzaViewModel, impostato dal modulo del sito. -->
+    <!-- Le Impostazioni di IMC Fiorenza, dentro la pagina Impostazioni della shell: la cartella di lavoro, l'origine dei
+         dati condivisi e il database del cantiere. Il contesto è ImpostazioniFiorenzaViewModel, impostato dal modulo del sito. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
         <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
     </UserControl.Resources>
 
+    <Grid>
     <StackPanel>
+        <!-- ===== Cartella work ===== -->
+        <pagine:CartellaWorkView x:Name="CartellaWork" DataContext="{Binding Work}" Margin="0,0,0,14"/>
+
         <!-- ===== Dati condivisi: origine di treni e mail ===== -->
         <condivisi:OrigineDatiView x:Name="OrigineDati" ConSostituzione="False" DataContext="{Binding Condivisi}" Margin="0,0,0,14"/>
 
@@ -86,4 +92,8 @@
             </StackPanel>
         </Border>
     </StackPanel>
+
+    <!-- Verifica e spostamento della cartella work: la pagina resta coperta finché non finiscono. -->
+    <controls:ProgressOverlay x:Name="Attesa" IsBusy="{Binding Work.InCorso, FallbackValue=False}" Message="{Binding Work.Avanzamento, FallbackValue=''}"/>
+    </Grid>
 </UserControl>

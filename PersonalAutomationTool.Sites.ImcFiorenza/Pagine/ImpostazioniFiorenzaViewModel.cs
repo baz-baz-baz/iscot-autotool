@@ -51,6 +51,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Da dove vengono treni e mail; null se la sezione non lo mostra.</summary>
         public StatoDatiCondivisi? Condivisi { get; init; }
 
+        /// <summary>La cartella di lavoro del cantiere; null se la sezione non la mostra.</summary>
+        public CartellaWorkViewModel? Work { get; init; }
+
         private StatoDatabaseFiorenza? _stato;
         /// <summary>L'ultimo stato letto; null se il database non è disponibile.</summary>
         public StatoDatabaseFiorenza? Stato

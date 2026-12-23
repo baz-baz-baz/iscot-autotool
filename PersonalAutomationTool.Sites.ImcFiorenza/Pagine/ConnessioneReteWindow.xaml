@@ -1,0 +1,88 @@
+<Window x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.ConnessioneReteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LOG e DUMP in rete – connessione di IMC Fiorenza" Width="520" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" UseLayoutRounding="True" Background="{DynamicResource BrushSfondo}" FontFamily="{DynamicResource CarattereTesto}">
+    <!-- I campi del «Gestore siti» di FileZilla. Il contesto è ConnessioneReteViewModel. -->
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+        <Style x:Key="Etichetta" TargetType="TextBlock" BasedOn="{StaticResource TemaEtichettaCampo}">
+            <Setter Property="Margin" Value="0,0,14,12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="24,20,24,20">
+        <TextBlock Text="LOG e DUMP in rete" Style="{StaticResource TemaTitoloCard}"/>
+        <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,16"
+                   Text="Il server di IMC Fiorenza. I dati restano su questo PC, cifrati, e non sono quelli di altri cantieri. Il programma aggiunge soltanto file .zip nella cartella iniziale: non cancella e non sovrascrive mai."/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="110"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Protocollo" Style="{StaticResource Etichetta}"/>
+            <ComboBox x:Name="CmbProtocollo" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource TemaCombo}" ItemsSource="{Binding Protocolli}" DisplayMemberPath="Value"
+                      SelectedValuePath="Key" SelectedValue="{Binding Protocollo}" Margin="0,0,0,12" AutomationProperties.Name="Protocollo"/>
+
+            <TextBlock Grid.Row="1" Text="Host" Style="{StaticResource Etichetta}"/>
+            <TextBox x:Name="TxtHost" Grid.Row="1" Grid.Column="1" Style="{StaticResource TemaCampo}" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"
+                     AutomationProperties.Name="Host"/>
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="Porta" Style="{StaticResource Etichetta}" Margin="14,0,10,12"/>
+            <TextBox x:Name="TxtPorta" Grid.Row="1" Grid.Column="3" Style="{StaticResource TemaCampo}" Text="{Binding Porta, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"
+                     ToolTip="{Binding AiutoPorta}" AutomationProperties.Name="Porta"/>
+
+            <TextBlock Grid.Row="2" Text="Tipo di accesso" Style="{StaticResource Etichetta}"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource TemaCampoSolaLettura}" Text="Normale" Margin="0,0,0,12" Focusable="False"/>
+            <TextBlock Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Text="{Binding AiutoPorta, StringFormat='Porta {0}'}" Style="{StaticResource TemaTestoTenue}" Margin="14,0,0,12" VerticalAlignment="Center"/>
+
+            <TextBlock Grid.Row="3" Text="Utente" Style="{StaticResource Etichetta}"/>
+            <TextBox x:Name="TxtUtente" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource TemaCampo}" Text="{Binding Utente, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,0,12" AutomationProperties.Name="Utente"/>
+
+            <TextBlock Grid.Row="4" Text="Password" Style="{StaticResource Etichetta}"/>
+            <PasswordBox x:Name="TxtPassword" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource TemaCampoPassword}" PasswordChanged="TxtPassword_PasswordChanged"
+                         Margin="0,0,0,12" AutomationProperties.Name="Password"/>
+        </Grid>
+
+        <TextBlock Text="Con FTP semplice password e file viaggiano senza cifratura: se il server lo permette, scegli SFTP o FTPS." FontSize="12.5" TextWrapping="Wrap"
+                   Foreground="{DynamicResource BrushAttenzione}" Margin="0,0,0,12" Visibility="{Binding InChiaro, Converter={StaticResource VisibileSeVero}}"/>
+
+        <Border Padding="14,10" CornerRadius="8" BorderThickness="1" Margin="0,0,0,14" Visibility="{Binding HaMessaggio, Converter={StaticResource VisibileSeVero}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource BrushSuccessoTenue}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding InCorso}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource BrushBordo}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Errore}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource BrushPericoloTenue}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource BrushPericoloBordo}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock x:Name="TxtMessaggio" Text="{Binding Messaggio}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource BrushTesto}" AutomationProperties.LiveSetting="Polite"/>
+        </Border>
+
+        <DockPanel>
+            <Button x:Name="BtnCancella" DockPanel.Dock="Left" Style="{StaticResource TemaPulsantePericolo}" Content="Cancella dati salvati" Command="{Binding CancellaCommand}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnTesta" Style="{StaticResource TemaPulsante}" Content="Testa connessione" Command="{Binding TestaCommand}" Margin="0,0,8,0"
+                        ToolTip="Entra, guarda la cartella iniziale ed esce, senza scrivere nulla"/>
+                <Button x:Name="BtnSalva" Style="{StaticResource TemaPulsantePrimario}" Content="Salva localmente" Command="{Binding SalvaCommand}" IsDefault="True"/>
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</Window>

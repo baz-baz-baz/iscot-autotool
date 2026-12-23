@@ -303,6 +303,9 @@ namespace PersonalAutomationTool.Shell.Finestra
 
         public string NomeVisualizzato => Profilo is { Vuoto: false } profilo ? profilo.NomeCompleto : "Imposta il tuo nome";
 
+        /// <summary>Il nome seguito dal CID, se c'è: «Mario Rossi · CID 12345». Per la scheda delle Impostazioni.</summary>
+        public string NomeECid => Profilo is { Vuoto: false, Cid.Length: > 0 } profilo ? $"{NomeVisualizzato} · CID {profilo.Cid}" : NomeVisualizzato;
+
         public string Iniziali => Profilo is { Vuoto: false } profilo ? profilo.Iniziali : "?";
 
         private void OnProfiloCambiato()
@@ -319,6 +322,7 @@ namespace PersonalAutomationTool.Shell.Finestra
         {
             OnPropertyChanged(nameof(ProfiloMancante));
             OnPropertyChanged(nameof(NomeVisualizzato));
+            OnPropertyChanged(nameof(NomeECid));
             OnPropertyChanged(nameof(Iniziali));
         }
 
@@ -351,6 +355,13 @@ namespace PersonalAutomationTool.Shell.Finestra
             set => SetProperty(ref _modificaCognome, value);
         }
 
+        private string _modificaCid = string.Empty;
+        public string ModificaCid
+        {
+            get => _modificaCid;
+            set => SetProperty(ref _modificaCid, value);
+        }
+
         private string _erroreProfilo = string.Empty;
         public string ErroreProfilo
         {
@@ -367,6 +378,7 @@ namespace PersonalAutomationTool.Shell.Finestra
             if (Profilo is not { } profilo) return;
             ModificaNome = profilo.Nome;
             ModificaCognome = profilo.Cognome;
+            ModificaCid = profilo.Cid;
             ErroreProfilo = string.Empty;
             PopupProfiloAperto = true;
         }
@@ -375,7 +387,7 @@ namespace PersonalAutomationTool.Shell.Finestra
         private void SalvaProfilo()
         {
             if (Profilo is not { } profilo) return;
-            if (profilo.Salva(ModificaNome, ModificaCognome) is { } errore)
+            if (profilo.Salva(ModificaNome, ModificaCognome, ModificaCid) is { } errore)
             {
                 ErroreProfilo = errore;
                 return;

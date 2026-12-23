@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using PersonalAutomationTool.Sites.ImcAvMilano;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Profilo;
 using Xunit;
@@ -97,6 +98,38 @@ namespace PersonalAutomationTool.Tests.Core
 
             Assert.Equal(new ProfiloUtente("Marco", "De Luca"), store.Carica());
             Assert.False(File.Exists(_file + ".tmp"));
+        }
+
+        /// <summary>Il CID è un testo: gli zeri iniziali restano. I file scritti prima che ci fosse si leggono lo stesso.</summary>
+        [Fact]
+        public void Cid_SalvatoComEScritto_AssenteNeiFileDiPrima()
+        {
+            var store = new ProfiloUtenteStore(_file);
+            store.Salva(new ProfiloUtente("Marco", "Rossi", " 0012345 "));
+            Assert.Equal("0012345", store.Carica().Cid);
+
+            File.WriteAllText(_file, """{ "nome": "Marco", "cognome": "Rossi" }""");
+            Assert.Equal(new ProfiloUtente("Marco", "Rossi", ""), store.Carica());
+        }
+
+        /// <summary>Cambiare solo il CID si salva e si annuncia, senza toccare l'«Utente» dei campi precompilati.</summary>
+        [Fact]
+        public void ProfiloMilano_SalvaIlCid()
+        {
+            var bus = new EventBus(azione => azione());
+            var corrente = new ProfiloUtenteCorrente(new ProfiloUtenteStore(_file), bus);
+            using var profilo = new ProfiloMilano(corrente, bus);
+            Assert.Null(profilo.Salva("Marco", "Rossi", ""));
+            var ricevuti = new List<ProfiloUtenteCambiato>();
+            using var _ = bus.Sottoscrivi<ProfiloUtenteCambiato>(ricevuti.Add);
+
+            Assert.Null(profilo.Salva("Marco", "Rossi", "12345"));
+
+            Assert.Equal("12345", profilo.Cid);
+            var evento = Assert.Single(ricevuti);
+            Assert.Equal((evento.Precedente.Utente, evento.Precedente.NomeCompleto), (evento.Nuovo.Utente, evento.Nuovo.NomeCompleto));
+            Assert.Equal("12345", new ProfiloUtenteStore(_file).Carica().Cid);
+            Assert.Contains("cognome", profilo.Salva("", "", "12345")); // un CID senza cognome non basta
         }
 
         [Theory]

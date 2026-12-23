@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    L'avvio leggero: il file da distribuire al posto dell'eseguibile completo. La prima volta scarica da GitHub l'ultima
+    release, poi apre il programma, che si aggiorna da solo (AutoUpdateService).
+
+    Pesa pochi KB perché usa il .NET Framework che è già dentro Windows: net462 è quello della versione di Windows più
+    vecchia su cui il programma gira. Niente pacchetti e niente riferimenti agli altri progetti, o il file non sarebbe più uno solo.
+
+    Comando:  dotnet build PersonalAutomationTool.Avvio -c Release
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net462</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Mai «PersonalAutomationTool»: è il nome dell'eseguibile completo, quello che AutoUpdateService sostituisce. -->
+    <AssemblyName>AvviaPersonalAutomationTool</AssemblyName>
+    <AssemblyTitle>Avvia Personal Automation Tool</AssemblyTitle>
+    <Product>Personal Automation Tool</Product>
+    <Version>1.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon>..\PersonalAutomationTool\Resources\app_icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Un file solo: né .pdb né .config accanto. -->
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+</Project>

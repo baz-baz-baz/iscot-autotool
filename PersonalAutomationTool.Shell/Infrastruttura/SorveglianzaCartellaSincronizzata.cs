@@ -19,18 +19,22 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
     {
         private readonly Func<string, bool> _interessa;
         private readonly Action<string, Exception?> _anomalia;
+        private readonly NotifyFilters _eventi;
         private readonly Debouncer _segnale;
         private readonly object _lock = new();
         private readonly List<FileSystemWatcher> _watcher = [];
         private string? _armataSu;
         private bool _smaltita;
 
-        /// <param name="interessa">Nome di un file della cartella → vero se è uno di quelli da seguire.</param>
+        /// <param name="interessa">Nome di un elemento della cartella → vero se è uno di quelli da seguire.</param>
         /// <param name="alCambiamento">Dopo <paramref name="ritardo"/> di silenzio dall'ultimo evento, su un thread del pool.</param>
         /// <param name="anomalia">Un watcher che non parte o che si è interrotto, per il log di chi sorveglia.</param>
+        /// <param name="eventi">Che cosa seguire dentro la cartella: per difetto i file, il loro nome e il contenuto.</param>
         public SorveglianzaCartellaSincronizzata(Func<string, bool> interessa, Action alCambiamento, TimeSpan ritardo,
-                                                 Action<string, Exception?> anomalia)
+                                                 Action<string, Exception?> anomalia,
+                                                 NotifyFilters eventi = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size)
         {
+            _eventi = eventi;
             _interessa = interessa ?? throw new ArgumentNullException(nameof(interessa));
             _anomalia = anomalia ?? throw new ArgumentNullException(nameof(anomalia));
             _segnale = new Debouncer(ritardo, alCambiamento, ex => anomalia("Rilettura dopo un cambiamento non riuscita", ex));
@@ -71,9 +75,9 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
                     if (sopra is not null)
                     {
                         string nome = Path.GetFileName(segmento);
-                        Arma(sopra, NotifyFilters.DirectoryName, n => n.Equals(nome, StringComparison.OrdinalIgnoreCase));
+                        Arma(sopra, NotifyFilters.DirectoryName, n => n.Equals(nome, StringComparison.OrdinalIgnoreCase), sopra: true);
                     }
-                    if (presente) Arma(cartella, NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size, _interessa);
+                    if (presente) Arma(cartella, _eventi, _interessa, sopra: false);
                     _armataSu = posizione;
                 }
                 catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
@@ -85,14 +89,30 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
             }
         }
 
-        private void Arma(string cartella, NotifyFilters filtro, Func<string, bool> interessa)
+        /// <param name="sopra">
+        /// Il livello sopra la cartella: un suo evento dice che la cartella è un'altra, anche se il nome è lo stesso. Rinominata e
+        /// ricreata, il watcher di prima seguirebbe quella rinominata: alla prossima <see cref="Sorveglia"/> ci si riarma.
+        /// </param>
+        private void Arma(string cartella, NotifyFilters filtro, Func<string, bool> interessa, bool sopra)
         {
             var watcher = new FileSystemWatcher(cartella) { IncludeSubdirectories = false, NotifyFilter = filtro };
             _watcher.Add(watcher);
 
+            void Segnala()
+            {
+                if (sopra)
+                {
+                    lock (_lock)
+                    {
+                        if (_watcher.Contains(watcher)) _armataSu = null;
+                    }
+                }
+                _segnale.Segnala();
+            }
+
             void Evento(object mittente, FileSystemEventArgs e)
             {
-                if (e.Name is { } nome && interessa(nome)) _segnale.Segnala();
+                if (e.Name is { } nome && interessa(nome)) Segnala();
             }
 
             watcher.Created += Evento;
@@ -100,7 +120,7 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
             watcher.Deleted += Evento;
             watcher.Renamed += (_, e) =>
             {
-                if ((e.Name is { } nuovo && interessa(nuovo)) || (e.OldName is { } vecchio && interessa(vecchio))) _segnale.Segnala();
+                if ((e.Name is { } nuovo && interessa(nuovo)) || (e.OldName is { } vecchio && interessa(vecchio))) Segnala();
             };
             watcher.Error += (mittente, e) =>
             {

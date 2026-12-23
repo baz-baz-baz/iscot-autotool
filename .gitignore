@@ -118,6 +118,22 @@ realtime_outlook*.json
 profilo_utente*.json
 REALTIME IMC AV Milano*.pdf
 ~REALTIME IMC AV Milano.pdf.scaricamento
+# Modelli e documenti compilati di IMC Fiorenza (§6.1-octogies-quater): contengono nomi e telefoni. Gli Excel sono esclusi più sotto.
+Blueprints/
+Modulo DDC*.pdf
+DDC *.pdf
+Foglio di lavoro*.pdf
+NC manuale*.pdf
+# I documenti di un intervento e gli ordini di lavoro del cliente (IMC Fiorenza)
+Report ETR*.pdf
+NC ETR*.pdf
+OdL*.pdf
+# Gli archivi di LOG e DUMP
+SR[0-9]*.zip
+# Gli interventi e i destinatari delle mail, con le copie e i file messi da parte
+interventi.json
+interventi.*.json
+destinatari_fiorenza*.json
 *.dat
 network_upload*.log
 *.log
@@ -145,6 +161,7 @@ archivio_pre_siti/
 .migrazione.json
 # Configurazioni dei siti con percorsi personali o indirizzi email.
 sharepoint_config*.json
+work_path*.json
 destinatari.json
 shortcuts.json
 hitachi_paths*.json

@@ -7,6 +7,7 @@ using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
+using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
@@ -102,6 +103,59 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
             DatabaseDiProva.Sostituisci(RubricaCondivisa, p => CreaRubrica(p, "uno@example.com", "tre@example.com"));
             Assert.True(await Attesa.FinoA(() => { lock (_tabelleAggiornate) return _tabelleAggiornate.Count == 3; }));
             Assert.Equal(["tre@example.com", "uno@example.com"], Rubrica());
+        }
+
+        // ------------------------------------------------------------------ destinatari delle mail
+
+        private async Task<(SincronizzazioneSharePoint Sincronizzazione, FonteDestinatari Destinatari)> AvviaConDestinatari()
+        {
+            var destinatari = new FonteDestinatari(Sito, (contesto, errore) => _anomalie.RegistraAnomalia(contesto, errore));
+            var sincronizzazione = new SincronizzazioneSharePoint(_bus, () => Condivisa, Snapshot, new FonteTreni(Snapshot, _database, _anomalie), new FonteRubrica(Snapshot, _database, _anomalie), _anomalie,
+                new TempiSincronizzazione { Debounce = TimeSpan.FromMilliseconds(150), AttesaContenutoNonValido = TimeSpan.FromMilliseconds(50) }, destinatari);
+            _create.Add(sincronizzazione);
+            sincronizzazione.Avvia();
+            await sincronizzazione.RicaricaAsync();
+            return (sincronizzazione, destinatari);
+        }
+
+        private string DestinatariCondivisi => Path.Combine(Condivisa, CartellaCondivisa.NomeDestinatari);
+
+        /// <summary>Da SharePoint, da soli quando il file cambia; un file rovinato non cancella quelli buoni.</summary>
+        [Fact]
+        public async Task Destinatari_DaSharePoint_ConLaCopiaDiRiserva()
+        {
+            CreaTreni(TreniCondivisi);
+            CreaRubrica(RubricaCondivisa, "uno@example.com");
+            File.WriteAllText(DestinatariCondivisi, """{ "a": ["uno@example.com"], "cc": ["due@example.com"] }""");
+
+            var (_, destinatari) = await AvviaConDestinatari();
+
+            Assert.Equal((OrigineDati.SharePoint, "uno@example.com", "due@example.com"), (destinatari.Stato.Origine, destinatari.Attuali.A.Single(), destinatari.Attuali.Cc.Single()));
+
+            File.WriteAllText(DestinatariCondivisi, """{ "a": ["tre@example.com"] }""");
+            Assert.True(await Attesa.FinoA(() => destinatari.Attuali.A.Single() == "tre@example.com"));
+
+            File.WriteAllText(DestinatariCondivisi, """{ "a": ["segreto"] }""");
+            Assert.True(await Attesa.FinoA(() => destinatari.Stato.Origine == OrigineDati.MemoriaLocale));
+            Assert.Equal("tre@example.com", destinatari.Attuali.A.Single());
+            Assert.Equal("tre@example.com", new FonteDestinatari(Sito, (_, _) => { }).Attuali.A.Single()); // anche riaprendo, senza rete
+            Assert.DoesNotContain("segreto", Log);
+        }
+
+        /// <summary>Finché nessuno ha messo il file su SharePoint valgono quelli di questo PC, senza continuare a cercarlo.</summary>
+        [Fact]
+        public async Task Destinatari_FileAssente_ValgonoQuelliDiQuestoPc()
+        {
+            CreaTreni(TreniCondivisi);
+            CreaRubrica(RubricaCondivisa, "uno@example.com");
+            var (sincronizzazione, destinatari) = await AvviaConDestinatari();
+            destinatari.SalvaQui(new DestinatariMail(["mio@example.com"], []));
+
+            Assert.Equal((OrigineDati.MemoriaLocale, true), (destinatari.Stato.Origine, destinatari.Stato.FileAssente));
+            Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoTreni().Origine);
+
+            File.WriteAllText(DestinatariCondivisi, """{ "a": ["uno@example.com"] }"""); // compare: il watcher lo vede
+            Assert.True(await Attesa.FinoA(() => destinatari.Attuali.A.Single() == "uno@example.com"));
         }
 
         [Fact]
@@ -265,6 +319,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
 
             var sincronizzazione = Crea(cartella);
             await sincronizzazione.AggiornaAsync("prova");
+
+            // File «solo online» e OneDrive spento: ci sono, ma nessuno può scaricarli. Non è raggiungibile.
+            string soloCloud = EsitoLettura.Descrivi(MotivoNonLetto.SoloCloud);
+            if (sincronizzazione.StatoTreni().Motivo == soloCloud || sincronizzazione.StatoMail().Motivo == soloCloud) return;
 
             Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoTreni().Origine);
             Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoMail().Origine);

@@ -282,6 +282,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
                 Conta(connessione, "SELECT COUNT(*) FROM indirizzi_email;"));
         }
 
+        /// <summary>Tutti i treni, per tipo e numero, in sola lettura. Il database deve essere già stato preparato.</summary>
+        public IReadOnlyList<TrenoFiorenza> LeggiTreni()
+        {
+            using var connessione = Apri(SqliteOpenMode.ReadOnly);
+            using var comando = connessione.CreateCommand();
+            comando.CommandText = "SELECT TRIM(tipo), treno, TRIM(COALESCE(software, '')) FROM flotte WHERE TRIM(tipo) <> '' ORDER BY 1, 2;";
+            using var lettore = comando.ExecuteReader();
+            var treni = new List<TrenoFiorenza>();
+            while (lettore.Read()) treni.Add(new TrenoFiorenza(lettore.GetString(0), lettore.GetInt64(1), lettore.GetString(2)));
+            return treni;
+        }
+
         private SqliteConnection Apri(SqliteOpenMode modo)
         {
             var connessione = new SqliteConnection(new SqliteConnectionStringBuilder
