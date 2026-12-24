@@ -8468,6 +8468,27 @@ dice la grandezza, ciò che il registro diceva prima resta com'era.
 
 **Verifica.** Suite 2288/2288. **Non provati**: server vero, Outlook, cartella SharePoint vera in scrittura, uscita dal menu dell'icona nel programma vero.
 
+### 6.1-nonagies-semel Release 2.0.17: i due cantieri (24/12/2026) ⭐⭐⭐
+
+**Contenuto.** Tutto il ramo `feature/cantieri`, unito a `main` senza commit di unione: `main`, il tag e l'eseguibile sono lo stesso commit
+provato, `0342af8` (`Update 2.0.17`).
+
+**Procedura**, come §6.1-septuagies-quinquies, con tre cose in più da tenere:
+- **Bozza prima, pubblica dopo**: `gh release create --draft`, confronto di grandezza e impronta, poi `gh release edit --draft=false --latest`. Così nessun
+  PC può vedere una versione senza il suo file.
+- **`Directory.Build.props`**: nelle build Release il percorso del progetto diventa `/_/`. Fino alla 2.0.16 le DLL pubblicate contenevano il nome
+  utente di Windows di chi le compilava.
+- **Aggiornamento provato davvero**: la 2.0.16 scaricata da GitHub, con il suo nome vero, si è chiusa dopo 11 s e riaperta come 2.0.17 dopo 15.
+
+**Pacchetto.** `PersonalAutomationTool.exe`, **100 923 642 byte**, sha256 `f33b5d0a09c35597f27b2fb11e606cdd628696628bb2c40208147d6092da23da`. 279 file; il seed
+`train_software.db` ora è dentro la DLL di Milano. Nessun indirizzo, cognome, seriale o percorso personale.
+
+**Prova.** Suite 2288/2288. Finestra in 4,1 s; Milano → Fiorenza → Milano, dati letti da SharePoint, nessun errore nei log. Avviando Milano si aggiunge
+una riga a `LOG & DUMP\REALTIME IMC AV Milano - letture.log`: è normale.
+
+⚠️ **Non verificati**: la migrazione sul PC di un tecnico; server vero; bozze dentro Outlook; Sposta e Riporta a Fiorenza sulla cartella vera; uscita
+dal menu dell'icona con un lavoro in corso.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
