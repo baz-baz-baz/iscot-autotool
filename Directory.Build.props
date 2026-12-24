@@ -1,0 +1,9 @@
+<Project>
+  <!--
+    Nelle versioni da distribuire il compilatore scrive in ogni DLL il percorso del progetto sul PC che le crea, nome utente
+    di Windows compreso. L'eseguibile è pubblico: al suo posto va «/_/».
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
+</Project>
