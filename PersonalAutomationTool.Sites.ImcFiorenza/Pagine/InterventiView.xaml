@@ -504,7 +504,7 @@
                             <Border Style="{StaticResource TemaCard}">
                                 <StackPanel>
                                     <TextBlock Text="Altri allegati" Style="{StaticResource TemaTitoloCard}"/>
-                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,0" Text="Trascina i file ovunque su questa pagina: si copiano nella cartella del treno. Un OdL va da solo alla sua cabina."/>
+                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,0" Text="Trascina i file ovunque su questa pagina: si copiano nella cartella del treno. Un OdL va da solo alla sua cabina e prende il nome che ha nelle mail, anche se arriva dallo scanner."/>
                                     <ItemsControl ItemsSource="{Binding Dettaglio.Allegati}" Focusable="False" Margin="0,8,0,0">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>

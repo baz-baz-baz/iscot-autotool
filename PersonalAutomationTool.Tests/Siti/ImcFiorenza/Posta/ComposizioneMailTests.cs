@@ -59,20 +59,38 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         public void Allegati_MancantiEAvvisi()
         {
             var i = InterventoDiProva.Crea("1", "2");
-            i = i with { Lavori = [i.Lavori[0] with { OrdineDiLavoro = "OdL.pdf", Sostituzioni = [new("a", "b", "c", "d", "e")] }, i.Lavori[1]], Allegati = ["collaudo.pdf", "sparito.pdf"] };
+            i = i with { Lavori = [i.Lavori[0] with { OrdineDiLavoro = NomiFiorenza.Ordine(i.Tipo, "17", ["1"], "100001234567"), Sostituzioni = [new("a", "b", "c", "d", "e")] }, i.Lavori[1]], Allegati = ["collaudo.pdf", "sparito.pdf"] };
             string treno = Path.Combine(_work.FullName, i.CartellaDi(i.Lavori[0]));
             Directory.CreateDirectory(treno);
 
             Assert.Equal(["la dichiarazione di conformità", "il foglio di lavoro (Report)"], AllegatiMail.Cerca(i, i.Lavori[0], _work.FullName).Mancanti);
 
-            foreach (string nome in new[] { NomiFiorenza.Ddc(i, i.Lavori[0]), NomiFiorenza.Report(i, i.Lavori[0]), NomiFiorenza.Nc(i, i.Lavori[0], 0), "OdL.pdf", "collaudo.pdf" })
+            foreach (string nome in new[] { NomiFiorenza.Ddc(i, i.Lavori[0]), NomiFiorenza.Report(i, i.Lavori[0]), NomiFiorenza.Nc(i, i.Lavori[0], 0), i.Lavori[0].OrdineDiLavoro!, "collaudo.pdf" })
                 File.WriteAllText(Path.Combine(treno, nome), nome);
             var allegati = AllegatiMail.Cerca(i, i.Lavori[0], _work.FullName);
 
             Assert.Empty(allegati.Mancanti);
-            Assert.Equal([NomiFiorenza.Ddc(i, i.Lavori[0]), NomiFiorenza.Nc(i, i.Lavori[0], 0), "OdL.pdf", NomiFiorenza.Report(i, i.Lavori[0]), "collaudo.pdf"], allegati.File.Select(Path.GetFileName));
+            Assert.Equal([NomiFiorenza.Ddc(i, i.Lavori[0]), NomiFiorenza.Nc(i, i.Lavori[0], 0), i.Lavori[0].OrdineDiLavoro, NomiFiorenza.Report(i, i.Lavori[0]), "collaudo.pdf"], allegati.File.Select(Path.GetFileName));
             Assert.Equal(["«sparito.pdf» non è più nella cartella del treno"], allegati.Avvisi);
             Assert.Equal(2, AllegatiMail.Cerca(i, i.Lavori[1], _work.FullName).Mancanti.Count); // quelli di Cab1 non valgono per Cab2
+        }
+
+        /// <summary>Prima di inviare si sa se un nome non è quello giusto, o se l'avviso non torna.</summary>
+        [Theory]
+        [InlineData("scan.pdf", "100001234567", "L'OdL di Cab2 si chiama ancora «scan.pdf» e non «OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf»: se è aperto chiudilo, poi riprova")]
+        [InlineData("OdL ETR 522 (521-S1)-817 CAB2.pdf", "", "Manca il numero dell'avviso di Cab2: scrivilo, e l'OdL prende da solo il nome completo")]
+        [InlineData("OdL N°=10000123456 ETR 522 (521-S1)-817 CAB2.pdf", "10000123456", "L'avviso di Cab2 non è di 12 cifre che cominciano per 1000: controllalo, è anche nel nome dell'OdL")]
+        [InlineData("OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf", "100001234567", null)]
+        public void Allegati_IlNomeDellOrdine(string nome, string avviso, string? atteso)
+        {
+            var i = InterventoDiProva.Crea("2");
+            i = i with { Lavori = [i.Lavori[0] with { OrdineDiLavoro = nome, Avviso = avviso }], Allegati = ["scan0002.pdf"] };
+            string treno = Path.Combine(_work.FullName, i.CartellaDi(i.Lavori[0]));
+            Directory.CreateDirectory(treno);
+            foreach (string file in new[] { nome, "scan0002.pdf" }) File.WriteAllText(Path.Combine(treno, file), file);
+
+            string[] attesi = [.. new[] { atteso, "«scan0002.pdf» si allega con un nome che non dice che cos'è" }.OfType<string>()];
+            Assert.Equal(attesi, AllegatiMail.Cerca(i, i.Lavori[0], _work.FullName).Avvisi);
         }
 
         [Fact]

@@ -8,7 +8,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 {
     /// <summary>
     /// Come mail e documenti di Fiorenza chiamano treni e file, in un punto solo. Le forme vengono dalle mail «DDC &amp; Report» del
-    /// cantiere: il treno che nel database e nelle cartelle è un ETR521-S1, lì è un ETR522. Funzioni pure.
+    /// cantiere (1010 lette il 24/12/2026): il treno che nel database e nelle cartelle è un ETR521-S1, lì è un ETR522. Funzioni pure.
     /// </summary>
     public static class NomiFiorenza
     {
@@ -48,10 +48,26 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 
         public static string Ddc(Intervento i, LavoroCabina l) => Documento("DDC", i, l);
 
-        /// <summary>«NC ETR522-017 Cab2 SR1250031 IMC Camnago 221226 Rossi M.pdf».</summary>
+        /// <summary>
+        /// «NC ETR522 Cab2 SR1250031  IMC Camnago 221226 Rossi M.pdf»: senza il numero del treno e con due spazi prima dell'impianto, come in tutte le
+        /// NC spedite.
+        /// </summary>
         /// <param name="n">Quale degli apparati sostituiti nella cabina, da zero.</param>
         public static string Nc(Intervento i, LavoroCabina l, int n) =>
-            ModelliBlueprints.NomeFile("NC", Treno(i.Tipo, l.Treno), $"Cab{l.Cabina}", RiferimentoNc(l, n), i.Impianto, Giorno(i), i.Tecnico) + ".pdf";
+            ModelliBlueprints.NomeFile("NC", Flotta(i.Tipo), $"Cab{l.Cabina}", RiferimentoNc(l, n)) + "  " + ModelliBlueprints.NomeFile(i.Impianto, Giorno(i), i.Tecnico) + ".pdf";
+
+        /// <summary>
+        /// «OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2»: nel numero del treno l'8 davanti è la cabina 2, come lo scrive il cliente. Per due cabine
+        /// insieme «…-017 Cab1 &amp; Cab2». Senza avviso il nome è provvisorio: «OdL ETR 522 (521-S1)-817 CAB2».
+        /// </summary>
+        public static string Ordine(string tipo, string treno, IEnumerable<string> cabine, string avviso)
+        {
+            string[] sue = [.. cabine.Distinct().Order(StringComparer.Ordinal)];
+            string flotta = Flotta(tipo) switch { "ETR522" => "ETR 522 (521-S1)", "ETR521" => "ETR 521 (ALA RV)", var altra => altra.Replace("ETR", "ETR ", StringComparison.Ordinal) };
+            string numero = sue is ["2"] && int.TryParse(treno, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n < 100 ? $"{800 + n}" : Numero(treno);
+            string cabina = sue.Length == 1 ? $"CAB{sue[0]}" : string.Join(" & ", sue.Select(c => $"Cab{c}"));
+            return ModelliBlueprints.NomeFile("OdL", avviso.Length == 0 ? null : $"N°={avviso}", $"{flotta}-{numero}", cabina) + ".pdf";
+        }
 
         /// <summary>Ciò che distingue una NC dalle altre della stessa cabina: «SR1250031», o «SR1250031 n.2» se il ticket è lo stesso.</summary>
         public static string RiferimentoNc(LavoroCabina l, int n)

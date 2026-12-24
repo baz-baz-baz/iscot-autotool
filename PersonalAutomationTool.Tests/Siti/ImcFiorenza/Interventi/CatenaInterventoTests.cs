@@ -46,8 +46,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             _c.ConfiguraRete();
             _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], ["due@example.com"]));
             var i = _c.Comincia("1", "2");
-            string ordine = Path.Combine(_c.Treno(i), "OdL.pdf");
-            File.WriteAllText(ordine, "odl");
+            File.WriteAllText(Path.Combine(_c.Treno(i), "OdL.pdf"), "odl"); // un nome qualunque: per la mail prende il suo
             i = _c.Archivio.Modifica(i.Id, x => x with { Lavori = [.. x.Lavori.Select(l => l with { OrdineDiLavoro = "OdL.pdf" })] })!;
 
             string interventi = ReportDiProva.SuDisco(_c.Work.Percorso);
@@ -85,7 +84,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal(["DDC & Report ETR522 - Cab1 017 IMC Fiorenza 211226 Verdi M", "DDC & Report ETR522 - Cab2 017 IMC Fiorenza 211226 Verdi M"], _c.Posta.Aperte.Select(b => b.Oggetto));
             foreach (var (bozza, cabina) in _c.Posta.Aperte.Zip(["Cab1", "Cab2"]))
             {
-                Assert.Equal([$"DDC ETR522-017 {cabina} IMC Fiorenza 211226 Verdi M.pdf", "OdL.pdf", $"Report ETR522-017 {cabina} IMC Fiorenza 211226 Verdi M.pdf"], bozza.Allegati.Select(Path.GetFileName));
+                Assert.Equal([$"DDC ETR522-017 {cabina} IMC Fiorenza 211226 Verdi M.pdf", "OdL N°=100001234567 ETR 522 (521-S1)-017 Cab1 & Cab2.pdf", $"Report ETR522-017 {cabina} IMC Fiorenza 211226 Verdi M.pdf"], bozza.Allegati.Select(Path.GetFileName));
                 Assert.EndsWith("\nfirma", File.ReadAllText(bozza.Allegati[0]));
                 Assert.Equal(("uno@example.com", "due@example.com"), (bozza.Destinatari.A[0], bozza.Destinatari.Cc[0]));
             }
@@ -190,7 +189,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
             Assert.Equal(1, _c.Nc.Generazioni);
             Assert.Contains(Testi(esiti), t => t.StartsWith("Avviso: Nei documenti è rimasto vuoto: la revisione dell'apparato di Cab2, gli strumenti utilizzati", StringComparison.Ordinal));
-            Assert.Contains("D11=111", File.ReadAllText(Path.Combine(_c.Treno(i), "NC ETR522-017 Cab2 SR1250032 IMC Fiorenza 211226 Verdi M.pdf")));
+            Assert.Contains("D11=111", File.ReadAllText(Path.Combine(_c.Treno(i), "NC ETR522 Cab2 SR1250032  IMC Fiorenza 211226 Verdi M.pdf")));
         }
 
         [Fact]

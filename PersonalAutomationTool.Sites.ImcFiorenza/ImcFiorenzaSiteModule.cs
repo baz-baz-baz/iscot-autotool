@@ -216,6 +216,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                     interventi.Comincia(intervento, messaggio);
                     host.Naviga(ChiaveInterventi);
                 },
+                ConScansioni = scansioni => _ = interventi.AggiungiFileAsync(scansioni, ordini: true),
             };
             // Una cartella di treno creata o eliminata a mano, o «work» spostata: le pagine dicono subito che cosa esiste già.
             _work.Verificata += (_, _) =>

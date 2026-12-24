@@ -330,6 +330,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 
         // ------------------------------------------------------------------ mail
 
+        /// <summary>Gli ordini di lavoro prendono il nome che va nelle mail, con l'avviso scritto adesso nell'intervento. Tocca il disco: fuori dal thread UI.</summary>
+        /// <returns>L'intervento com'è dopo; null se non c'è più.</returns>
+        internal Intervento? RinominaOrdini(string id) =>
+            _archivio.Trova(id) is not { } intervento ? null
+            : OrdiniInCartella.Rinomina(intervento, _work.Percorso) is { } modifica ? _archivio.Modifica(id, modifica) : intervento;
+
         /// <summary>Apre in Outlook una bozza per cabina, con destinatari, testo e allegati. La invia il tecnico.</summary>
         public async Task<IReadOnlyList<VoceEsito>> MailAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
         {
@@ -339,6 +345,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             var esiti = new List<VoceEsito>();
             string work = _work.Percorso;
             avanzamento("Preparo le mail…");
+            intervento = await Task.Run(() => RinominaOrdini(id), annullamento).ConfigureAwait(false) ?? intervento;
             var cercati = await Task.Run(() =>
             {
                 Allinea(intervento);

@@ -175,7 +175,7 @@
                         </Button>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto}"
-                                       Text="Trascina qui l'ordine di lavoro (OdL): treno, cabina e avviso si compilano da soli. Restano da scrivere i ticket."/>
+                                       Text="Trascina qui l'ordine di lavoro (OdL): treno, cabina e avviso si compilano da soli. Restano da scrivere i ticket. Una scansione con un altro nome prende quello giusto creando le cartelle."/>
                             <TextBlock x:Name="TxtOrdini" Text="{Binding OrdiniUsati}" FontSize="12" FontFamily="{StaticResource CarattereMono}" Foreground="{DynamicResource BrushSuccesso}"
                                        TextTrimming="CharacterEllipsis" Margin="0,4,0,0" Visibility="{Binding HaOrdini, Converter={StaticResource VisibileSeVero}}"/>
                         </StackPanel>

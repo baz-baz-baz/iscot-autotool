@@ -141,10 +141,22 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal(["OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf", "collaudo.pdf"], _c.File(i));
             Assert.True(System.IO.File.Exists(Path.Combine(scaricati, "collaudo.pdf")));
 
-            // Scelto per una cabina vale qualunque nome abbia; un file diverso con lo stesso nome non si sovrascrive.
+            // Scelto per una cabina vale qualunque nome abbia: prende il suo, e il numero appena si scrive l'avviso.
             _scelti = [File("scansione.pdf")];
             vm.Dettaglio!.Lavori[0].ScegliOrdineCommand.Execute(null);
             Assert.True(await Attesa.FinoA(() => vm.Dettaglio.Lavori[0].HaOrdine));
+            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio.Lavori[0].OrdineDiLavoro);
+            Assert.Contains(vm.Esiti, e => e.Tono == TonoEsito.Avviso && e.Testo.StartsWith("Manca il numero dell'avviso di Cab1", StringComparison.Ordinal));
+            vm.Dettaglio.Lavori[0].Avviso = "10000765432";
+            await vm.AggiornaStatoAsync();
+            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio.Lavori[0].OrdineDiLavoro); // non è ancora intero
+            vm.Dettaglio.Lavori[0].Avviso = "100007654321";
+            Assert.True(await Attesa.FinoA(() => vm.Dettaglio.Lavori[0].OrdineDiLavoro == "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf"));
+            Assert.Equal("scansione.pdf", System.IO.File.ReadAllText(Path.Combine(_c.Treno(i), "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf")));
+            Assert.DoesNotContain("OdL ETR 522 (521-S1)-017 CAB1.pdf", _c.File(i));
+            Assert.Empty(_domande);
+
+            // Un file diverso con lo stesso nome non si sovrascrive.
             System.IO.File.WriteAllText(Path.Combine(scaricati, "collaudo.pdf"), "un altro");
             await vm.AggiungiFileAsync([Path.Combine(scaricati, "collaudo.pdf")]);
             Assert.Equal(TonoEsito.Errore, vm.Esiti.Single().Tono);
@@ -154,6 +166,86 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.False(vm.Dettaglio.HaAllegati);
             Assert.Contains("collaudo.pdf", _c.File(i));
             await vm.FermaAsync();
+        });
+
+        /// <summary>
+        /// La scansione dell'OdL con il nome dello scanner: si chiede di quale cabina è, e prende il nome delle mail. Rifatta, quella di prima resta
+        /// accanto. Se dice un altro avviso, decide il tecnico: nome e intervento non si contraddicono mai.
+        /// </summary>
+        [Fact]
+        public void ScansioneDellOrdine_PrendeIlNomeDelleMail() => SulThreadWpf(async () =>
+        {
+            const string Giusto = "OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf";
+            var i = _c.Comincia("2");
+            var vm = Pagina();
+            string scaricati = Directory.CreateDirectory(Path.Combine(_c.Sito, "scaricati")).FullName;
+            string File(string nome, string testo = "")
+            {
+                System.IO.File.WriteAllText(Path.Combine(scaricati, nome), nome + testo);
+                return Path.Combine(scaricati, nome);
+            }
+            LavoroCabina Lavoro() => _c.Archivio.Trova(i.Id)!.Lavori[0];
+
+            _conferma = false; // non è l'OdL: si allega, ma si dice che quel nome non va
+            await vm.AggiungiFileAsync([File("Scan_0001.pdf")]);
+            Assert.Contains("«Scan_0001.pdf» è la scansione dell'OdL di ETR522-017 Cab2?", Assert.Single(_domande));
+            Assert.Equal((null, "Scan_0001.pdf", TonoEsito.Avviso), (Lavoro().OrdineDiLavoro, vm.Dettaglio!.Allegati.Single(), vm.Esiti.Single().Tono));
+
+            _conferma = true; // lo è, e si sceglie quello già copiato nella cartella: cambia nome lui, e non si allega due volte
+            await vm.AggiungiFileAsync([Path.Combine(_c.Treno(i), "Scan_0001.pdf")]);
+            Assert.Equal((Giusto, 0), (Lavoro().OrdineDiLavoro, vm.Dettaglio.Allegati.Count));
+            Assert.Equal([Giusto], _c.File(i));
+            Assert.Equal($"OdL di Cab2: {Giusto} (era «Scan_0001.pdf»)", vm.Esiti.Single().Testo);
+
+            _domande.Clear(); // il nome dice già che è un OdL, e la cabina è una: niente domande
+            await vm.AggiungiFileAsync([File("OdL firmato.pdf")]);
+            Assert.Empty(_domande);
+            Assert.Equal(["OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2 - precedente.pdf", Giusto], _c.File(i));
+            Assert.Equal("OdL firmato.pdf", System.IO.File.ReadAllText(Path.Combine(_c.Treno(i), Giusto)));
+            Assert.True(System.IO.File.Exists(Path.Combine(scaricati, "OdL firmato.pdf")));
+
+            _conferma = false; // un altro avviso: resta quello dell'intervento, anche nel nome
+            await vm.AggiungiFileAsync([File("OdL N°=100007654321 ETR 522 (521-S1)-817 CAB2.pdf")]);
+            Assert.Contains("100007654321", Assert.Single(_domande));
+            Assert.Equal((Giusto, "100001234567"), (Lavoro().OrdineDiLavoro, Lavoro().Avviso));
+            Assert.Contains("OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2 - precedente 2.pdf", _c.File(i));
+            _conferma = true;
+            await vm.AggiungiFileAsync([File("OdL N°=100007654321 ETR 522 (521-S1)-817 CAB2.pdf")]);
+            Assert.Equal(("OdL N°=100007654321 ETR 522 (521-S1)-817 CAB2.pdf", "100007654321"), (Lavoro().OrdineDiLavoro, Lavoro().Avviso));
+
+            // Una copia della DDC non parte accanto a quella vera; una foto non diventa un PDF; l'OdL di un altro treno non cambia nome per entrare.
+            string[] prima = _c.File(i);
+            _scelti = [File("OdL N°=100001234567 ETR 522 (521-S1)-018 CAB1.pdf")];
+            vm.Dettaglio.Lavori[0].ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => vm.Esiti.Any(e => e.Testo.Contains("di un altro treno"))));
+            await vm.AggiungiFileAsync([File("DDC ETR522-017 Cab2 IMC Fiorenza 211226 Verdi M (1).pdf")]);
+            Assert.Contains("si allegano da soli", vm.Esiti.Single().Testo);
+            _scelti = [File("foto.jpg")];
+            vm.Dettaglio.Lavori[0].ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => vm.Esiti.Any(e => e.Testo.Contains("non è un PDF"))));
+            Assert.Equal(prima, _c.File(i));
+            Assert.Empty(_c.Anomalie);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Un OdL aperto in un altro programma non si può rinominare: resta com'è, e la mail lo dice.</summary>
+        [Fact]
+        public void OrdineAperto_RestaComE_ELaMailLoDice() => SulThreadWpf(async () =>
+        {
+            var i = _c.Comincia("2");
+            string scan = Path.Combine(_c.Treno(i), "scan.pdf");
+            File.WriteAllText(scan, "odl");
+            using (File.Open(scan, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                i = _c.Archivio.Modifica(i.Id, x => x with { Lavori = [x.Lavori[0] with { OrdineDiLavoro = "scan.pdf" }] })!;
+                var vm = Pagina();
+                await vm.AggiornaStatoAsync();
+                Assert.Equal("scan.pdf", vm.Dettaglio!.Lavori[0].OrdineDiLavoro);
+                Assert.Contains(AllegatiMail.Cerca(_c.Archivio.Trova(i.Id)!, _c.Archivio.Trova(i.Id)!.Lavori[0], _c.Work.Percorso).Avvisi, a => a.Contains("si chiama ancora «scan.pdf»"));
+                await vm.FermaAsync();
+            }
+            await Task.Run(() => _c.Catena.RinominaOrdini(i.Id));
+            Assert.Equal(["OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf"], _c.File(i));
         });
 
         [Fact]

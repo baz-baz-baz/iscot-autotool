@@ -8489,6 +8489,33 @@ una riga a `LOG & DUMP\REALTIME IMC AV Milano - letture.log`: è normale.
 ⚠️ **Non verificati**: la migrazione sul PC di un tecnico; server vero; bozze dentro Outlook; Sposta e Riporta a Fiorenza sulla cartella vera; uscita
 dal menu dell'icona con un lavoro in corso.
 
+### 6.1-nonagies-bis I nomi degli allegati delle mail «DDC & Report», scansione dell'OdL compresa (24/12/2026) ⭐⭐⭐
+
+**Da dove vengono.** 1010 mail «DDC & Report» lette in sola lettura. Ogni collega ha le sue varianti: vale la forma di chi usa il programma, che nelle sue mail
+è sempre la stessa. Tutto sta in `NomiFiorenza`.
+
+| File | Nome |
+|---|---|
+| Report | `Report ETR522-017 Cab2 IMC Fiorenza 211226 Verdi M.pdf` |
+| DDC | `DDC ETR522-017 Cab2 IMC Fiorenza 211226 Verdi M.pdf` |
+| NC | `NC ETR522 Cab2 SR1250031  IMC Fiorenza 211226 Verdi M.pdf`: **senza treno e con due spazi** prima dell'impianto |
+| OdL | `OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf`: l'8 davanti al treno è la cabina 2; `ETR 521 (ALA RV)`; `ETR 421-018 CAB1`; `…-017 Cab1 & Cab2` |
+
+Gli altri allegati (collaudi, checklist, test report) non hanno una forma comune: tengono il loro nome.
+
+**L'OdL** (`OrdineDiLavoro` legge i nomi, `OrdiniInCartella` li corregge, `FileIntervento.MettiOrdine` copia):
+- **Il nome segue l'avviso dell'intervento**: nelle mail i due numeri coincidono sempre. Scritto o corretto l'avviso, il file si rinomina da solo; si ricontrolla prima
+  di ogni mail. Un avviso ha 12 cifre e comincia per 1000: finché non è intero non si rinomina nulla.
+- **Una scansione con il nome dello scanner** si può lasciare sulla pagina: se non è chiaro di quale cabina è, si chiede. Anche da «Nuovo intervento».
+- **Se l'OdL dice un altro avviso** decide il tecnico: intervento e nome non si contraddicono mai. L'OdL di un altro treno si rifiuta anche scegliendolo a mano,
+  perché rinominandolo l'errore non si vedrebbe più.
+- **Una scansione rifatta** prende il posto di quella di prima, che resta accanto come `… - precedente.pdf` e non si allega.
+- **Non si aggiungono** copie di Report, DDC e NC (partirebbero due DDC) né un OdL che non è un PDF.
+
+**Verifica.** Nomi ricostruiti e confrontati con quelli veri: Report, DDC e OdL identici in 330 mail su 333 (nelle altre 3 il file spedito non corrisponde all'oggetto),
+NC in 63 su 68 (4 sono senza ticket, 1 ha uno spazio solo). Letti 895 OdL su 895, di tutti i colleghi; nessuno degli altri 2215 PDF scambiato per una scansione. Suite 2323/2323.
+**Non provato** nel programma aperto con uno scanner e Outlook veri.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit

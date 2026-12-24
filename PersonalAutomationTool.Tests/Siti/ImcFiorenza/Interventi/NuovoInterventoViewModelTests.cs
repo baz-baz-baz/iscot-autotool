@@ -134,7 +134,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             };
             await vm.RileggiTreniAsync();
 
-            vm.CompilaDaOrdini([Path.Combine(scaricati, "foto.pdf")]);
+            vm.CompilaDaOrdini([Path.Combine(scaricati, "collaudo.pdf")]);
             Assert.True(vm.Errore);
             vm.CompilaDaOrdini(ordini);
             Assert.Equal(("ETR521-S1", "1", "1", "100007654321", true), (vm.Tipo, vm.Treno1, vm.Cabina1, vm.Avviso1, vm.ConSecondo));
@@ -152,6 +152,36 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.All(creato.Lavori, l => Assert.True(File.Exists(Path.Combine(_work.Percorso, creato.CartellaDi(l), l.OrdineDiLavoro!))));
             Assert.StartsWith("Create 2 cartelle", messaggio);
             Assert.Equal(("", (string?)null, false, Impianti.Fiorenza), (vm.Ticket1, vm.Tipo, vm.HaOrdini, vm.Impianto)); // pronto per il prossimo
+            Assert.Empty(_anomalie);
+        });
+
+        /// <summary>Un OdL scritto alla buona entra con il nome delle mail; una scansione che non dice nulla si passa all'intervento appena nato.</summary>
+        [Fact]
+        public void OrdiniConAltriNomi_PrendonoQuelloGiusto() => SulThreadWpf(async () =>
+        {
+            string scaricati = Directory.CreateDirectory(Path.Combine(_radice.FullName, "scaricati")).FullName;
+            string ordine = Path.Combine(scaricati, "odl N°= 100001234567 ETR522-801.pdf"), scansione = Path.Combine(scaricati, "Scan_0001.pdf");
+            foreach (string file in new[] { ordine, scansione }) File.WriteAllText(file, Path.GetFileName(file));
+            Intervento? creato = null;
+            IReadOnlyList<string> passate = [];
+            var vm = new NuovoInterventoViewModel(_work, _profilo, () => _treni, _ => new Fine(() => { }), (contesto, _) => _anomalie.Add(contesto), _ => null, () => _adesso)
+            {
+                Creato = (i, _) => creato = i, ConScansioni = file => { Assert.NotNull(creato); passate = file; },
+            };
+            await vm.RileggiTreniAsync();
+
+            vm.CompilaDaOrdini([ordine]);
+            Assert.Equal(("ETR521-S1", "1", "2", "100001234567"), (vm.Tipo, vm.Treno1, vm.Cabina1, vm.Avviso1));
+            vm.CompilaDaOrdini([scansione]); // non riempie nulla e non toglie nulla
+            Assert.Equal(("ETR521-S1", false, "odl N°= 100001234567 ETR522-801.pdf\nScan_0001.pdf"), (vm.Tipo, vm.Errore, vm.OrdiniUsati));
+            vm.Ticket1 = "1250031";
+            await vm.CreaAsync();
+
+            string giusto = "OdL N°=100001234567 ETR 522 (521-S1)-801 CAB2.pdf";
+            Assert.Equal(giusto, Assert.Single(creato!.Lavori).OrdineDiLavoro);
+            Assert.True(File.Exists(Path.Combine(_work.Percorso, creato.CartellaDi(creato.Lavori[0]), giusto)));
+            Assert.Equal([scansione], passate);
+            Assert.False(vm.HaOrdini);
             Assert.Empty(_anomalie);
         });
 

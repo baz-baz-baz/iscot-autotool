@@ -302,8 +302,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             MostraReport();
             var intervento = dettaglio.Intervento;
             string work = _work.Percorso;
+            bool ordini = !InCorso && !intervento.Concluso; // scritto l'avviso, l'OdL prende il suo nome: lo si vede subito
             StatoIntervento stato;
-            try { stato = await Task.Run(() => StatoIntervento.Leggi(intervento, _profilo, work)); }
+            try
+            {
+                stato = await Task.Run(() =>
+                {
+                    if (ordini) _catena.RinominaOrdini(intervento.Id);
+                    return StatoIntervento.Leggi(intervento, _profilo, work);
+                });
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 _anomalia("IMC Fiorenza: stato di un intervento non letto", ex);
@@ -334,48 +342,116 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         }
 
         /// <summary>
-        /// File lasciati sulla pagina, o scelti: un ordine di lavoro va alla sua cabina e ne porta l'avviso, il resto si allega alle mail. Tutti si
-        /// copiano nella cartella del treno.
+        /// File lasciati sulla pagina, o scelti: un ordine di lavoro va alla sua cabina, ne porta l'avviso e prende il nome che ha nelle mail, comunque
+        /// l'abbia chiamato lo scanner; il resto si allega alle mail. Tutti si copiano nella cartella del treno.
         /// </summary>
-        /// <param name="scelto">La cabina di cui sono gli ordini di lavoro, qualunque nome abbiano; null per leggerla dal nome.</param>
-        internal async Task AggiungiFileAsync(IReadOnlyList<string> file, LavoroCabina? scelto = null)
+        /// <param name="scelto">La cabina di cui sono gli ordini di lavoro; null per capirla dal nome, o chiederla.</param>
+        /// <param name="ordini">Si sa già che sono ordini di lavoro: arrivano da «Nuovo intervento».</param>
+        internal async Task AggiungiFileAsync(IReadOnlyList<string> file, LavoroCabina? scelto = null, bool ordini = false)
         {
-            if (file.Count == 0 || Dettaglio?.Intervento is not { } intervento) return;
-            var esiti = new List<VoceEsito>();
+            if (file.Count == 0 || Dettaglio?.Id is not { } id) return;
+            var esiti = new List<VoceEsito>(ordini ? Esiti : []);
             foreach (string percorso in file)
             {
+                if (_archivio.Trova(id) is not { } intervento) return;
                 string nome = Path.GetFileName(percorso);
                 if (Directory.Exists(percorso))
                 {
                     esiti.Add(new(TonoEsito.Avviso, $"«{nome}» è una cartella: si allegano solo file."));
                     continue;
                 }
+                if (OrdineDiLavoro.SembraDocumento(percorso))
+                {
+                    esiti.Add(new(TonoEsito.Avviso, $"«{nome}» non è stato aggiunto: Report, DDC e NC si allegano da soli dalla cartella del treno. La copia firmata va salvata lì, con lo stesso nome."));
+                    continue;
+                }
                 var ordine = OrdineDiLavoro.Leggi(percorso);
-                LavoroCabina[] suoi = scelto is not null ? [scelto]
-                    : ordine is null ? [] : [.. intervento.Lavori.Where(l => ordine.Tipo == intervento.Tipo && l.Treno == ordine.Treno && ordine.Cabine.Contains(l.Cabina))];
-                if (ordine is not null && suoi.Length == 0)
+                var suoi = ordine is not null ? ordine.Suoi(intervento.Tipo, scelto is null ? intervento.Lavori : [scelto])
+                    : scelto is not null ? [scelto] : await DiQualeCabinaAsync(percorso, intervento, ordini);
+                if (ordine is not null && suoi.Count == 0)
                 {
                     esiti.Add(new(TonoEsito.Avviso, $"«{nome}» è l'ordine di lavoro di un altro treno o di un'altra cabina: non è stato aggiunto."));
+                    continue;
+                }
+                if (suoi.Count > 0 && !OrdineDiLavoro.EPdf(percorso))
+                {
+                    esiti.Add(new(TonoEsito.Avviso, $"«{nome}» non è un PDF, e nelle mail l'OdL lo è sempre: scansionalo in PDF e aggiungilo di nuovo."));
                     continue;
                 }
 
                 try
                 {
-                    string[] cartelle = [.. (suoi.Length > 0 ? suoi : [.. intervento.Lavori]).Select(intervento.CartellaDi).Distinct().Select(c => Path.Combine(_work.Percorso, c))];
-                    await Task.Run(() => { foreach (string cartella in cartelle) FileIntervento.Copia(percorso, cartella); });
+                    if (suoi.Count > 0) esiti.AddRange(await AggiungiOrdineAsync(percorso, ordine, intervento, suoi));
+                    else esiti.Add(await AllegaAsync(percorso, intervento));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     esiti.Add(new(TonoEsito.Errore, $"«{nome}» non aggiunto: {ex.Message}"));
-                    continue;
                 }
-
-                _archivio.Modifica(intervento.Id, i => suoi.Length == 0
-                    ? i.Allegati.Contains(nome, StringComparer.OrdinalIgnoreCase) ? i : i with { Allegati = [.. i.Allegati, nome] }
-                    : suoi.Aggregate(i, (attuale, l) => attuale.Con(l, v => v with { OrdineDiLavoro = nome, Avviso = v.Avviso.Length == 0 && ordine is not null ? ordine.Avviso : v.Avviso })));
-                esiti.Add(new(TonoEsito.Fatto, suoi.Length == 0 ? $"«{nome}» si allegherà alle mail" : $"OdL di {string.Join(" e ", suoi.Select(l => $"Cab{l.Cabina}"))}: {nome}"));
             }
-            if (Dettaglio?.Id == intervento.Id) Esiti = esiti;
+            if (Dettaglio?.Id == id) Esiti = esiti;
+        }
+
+        /// <summary>
+        /// Una scansione che non dice di quale treno è: se il nome dice che è un ordine di lavoro e può essere di una cabina sola, è di quella; altrimenti si
+        /// chiede. Vuoto se non è un ordine di lavoro.
+        /// </summary>
+        private async Task<IReadOnlyList<LavoroCabina>> DiQualeCabinaAsync(string percorso, Intervento intervento, bool ordini)
+        {
+            string nome = Path.GetFileNameWithoutExtension(percorso);
+            if (!OrdineDiLavoro.EPdf(percorso) || !(ordini || OrdineDiLavoro.PuoEssere(percorso))) return [];
+            bool certo = ordini || OrdineDiLavoro.SoloOrdine(percorso);
+            string[] cabine = OrdineDiLavoro.CabineNelNome(nome);
+            LavoroCabina[] possibili = [.. intervento.Lavori.Where(l => cabine.Length == 0 || cabine.Contains(l.Cabina))];
+            LavoroCabina[] stessoAvviso = [.. possibili.Where(l => OrdineDiLavoro.Avvisi(l.Avviso).Intersect(OrdineDiLavoro.Avvisi(nome)).Any())];
+            LavoroCabina[] senza = [.. possibili.Where(l => l.OrdineDiLavoro is null)];
+            if (stessoAvviso.Length > 0) possibili = stessoAvviso;
+            else if (senza.Length > 0 || !certo) possibili = senza;
+            if (certo && (possibili.Length == 1 || stessoAvviso.Length > 0 || cabine.Length > 1)) return possibili;
+
+            await Task.Yield(); // la domanda non tiene fermo il programma da cui si è trascinato il file
+            foreach (var lavoro in possibili)
+                if (_dialoghi.Conferma($"«{Path.GetFileName(percorso)}» è la scansione dell'OdL di {NomiFiorenza.Treno(intervento.Tipo, lavoro.Treno)} Cab{lavoro.Cabina}?\n\nCon «Sì» entra nella cartella del treno con il nome che ha nelle mail.")) return [lavoro];
+            return [];
+        }
+
+        private async Task<IReadOnlyList<VoceEsito>> AggiungiOrdineAsync(string percorso, OrdineDiLavoro? ordine, Intervento intervento, IReadOnlyList<LavoroCabina> suoi)
+        {
+            string nome = Path.GetFileName(percorso), cabine = string.Join(" e ", suoi.Select(l => $"Cab{l.Cabina}"));
+            string? avviso = (ordine?.Avviso ?? OrdineDiLavoro.Unisci(OrdineDiLavoro.Avvisi(nome))) is { Length: > 0 } letto ? letto : null;
+            // Nelle mail l'avviso e il nome dell'OdL dicono sempre lo stesso numero: se qui sono diversi, uno dei due è sbagliato.
+            if (avviso is not null && suoi.FirstOrDefault(l => l.Avviso.Length > 0 && !l.Avviso.Contains(avviso, StringComparison.Ordinal)) is { } diverso)
+            {
+                await Task.Yield();
+                if (!_dialoghi.Conferma($"«{nome}» è dell'avviso {avviso}, ma per {cabine} nell'intervento c'è scritto {diverso.Avviso}.\n\nUsare quello dell'OdL?\n\nCon «No» resta quello dell'intervento, e il file prende quel numero.")) avviso = null;
+            }
+
+            Intervento Con(Intervento i, string odl) => suoi.Aggregate(i, (attuale, l) => attuale.Con(l, v => v with
+            {
+                OrdineDiLavoro = odl, Avviso = avviso is null || v.Avviso.Contains(avviso, StringComparison.Ordinal) ? v.Avviso : avviso,
+            }));
+            var conQuesto = Con(intervento, nome);
+            string giusto = OrdiniInCartella.NomeGiusto(conQuesto, conQuesto.Lavori.First(l => (l.Treno, l.Cabina) == (suoi[0].Treno, suoi[0].Cabina))), cartella = Path.Combine(_work.Percorso, intervento.CartellaDi(suoi[0]));
+            string? daParte = await Task.Run(() => FileIntervento.MettiOrdine(percorso, cartella, giusto));
+            // Scelto fra i file già nella cartella, ha cambiato nome: con quello di prima non si allega più.
+            bool eraQui = string.Equals(Path.GetDirectoryName(Path.GetFullPath(percorso)), Path.GetFullPath(cartella), StringComparison.OrdinalIgnoreCase);
+            var dopo = _archivio.Modifica(intervento.Id, i => Con(i, giusto) with { Allegati = eraQui && i.Allegati.Contains(nome) ? [.. i.Allegati.Where(a => a != nome)] : i.Allegati });
+
+            var esiti = new List<VoceEsito> { new(TonoEsito.Fatto, $"OdL di {cabine}: {giusto}" + (nome == giusto ? string.Empty : $" (era «{nome}»)")) };
+            if (daParte is not null) esiti.Add(new(TonoEsito.Avviso, $"L'OdL di prima è rimasto nella cartella come «{daParte}»: non si allega"));
+            if (dopo?.Lavori.Where(l => l.OrdineDiLavoro == giusto).Select(l => OrdiniInCartella.Problema(dopo, l)).FirstOrDefault(p => p is not null) is { } problema) esiti.Add(new(TonoEsito.Avviso, problema));
+            return esiti;
+        }
+
+        private async Task<VoceEsito> AllegaAsync(string percorso, Intervento intervento)
+        {
+            string nome = Path.GetFileName(percorso);
+            string[] cartelle = [.. intervento.Lavori.Select(intervento.CartellaDi).Distinct().Select(c => Path.Combine(_work.Percorso, c))];
+            await Task.Run(() => { foreach (string cartella in cartelle) FileIntervento.Copia(percorso, cartella); });
+            _archivio.Modifica(intervento.Id, i => i.Allegati.Contains(nome, StringComparer.OrdinalIgnoreCase) ? i : i with { Allegati = [.. i.Allegati, nome] });
+            return OrdineDiLavoro.SenzaSignificato(nome)
+                ? new(TonoEsito.Avviso, $"«{nome}» si allegherà alle mail con questo nome, che non dice che cos'è: per cambiarlo toglilo, rinominalo e aggiungilo di nuovo")
+                : new(TonoEsito.Fatto, $"«{nome}» si allegherà alle mail");
         }
 
         /// <summary>Il file resta nella cartella del treno: non si allega più.</summary>

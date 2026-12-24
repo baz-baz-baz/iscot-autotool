@@ -8,6 +8,64 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     public static class FileIntervento
     {
         /// <summary>
+        /// Copia l'ordine di lavoro nella cartella con il nome che ha nelle mail; se la scansione è già lì, le cambia nome. Un ordine diverso che aveva
+        /// quel nome (una scansione rifatta) resta accanto, come «… - precedente.pdf». Fuori dal thread UI.
+        /// </summary>
+        /// <returns>Il nome dato a quello di prima; null se non c'era.</returns>
+        /// <exception cref="IOException">Non copiato: ciò che c'era è rimasto com'era.</exception>
+        /// <exception cref="UnauthorizedAccessException">Permessi mancanti.</exception>
+        public static string? MettiOrdine(string file, string cartella, string nome)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(file);
+            ArgumentException.ThrowIfNullOrWhiteSpace(cartella);
+            string arrivo = Path.Combine(cartella, nome);
+            if (Stesso(file, arrivo))
+            {
+                if (Path.GetFileName(file) != nome) File.Move(file, arrivo); // cambiano solo le maiuscole
+                return null;
+            }
+            bool giaQui = Stesso(Path.GetDirectoryName(Path.GetFullPath(file))!, cartella);
+            if (File.Exists(arrivo) && AllegatiMail.Impronta(arrivo) is { } presente && presente == AllegatiMail.Impronta(file)) return null;
+
+            Directory.CreateDirectory(cartella);
+            // Prima la copia intera, poi i nomi: se qualcosa non riesce, l'ordine di prima è ancora al suo posto.
+            string nuovo = giaQui ? file : Path.Combine(cartella, $"{Guid.NewGuid():N}.tmp");
+            string? daParte = null;
+            try
+            {
+                if (!giaQui) File.Copy(file, nuovo);
+                if (File.Exists(arrivo))
+                {
+                    daParte = Libero(cartella, nome);
+                    File.Move(arrivo, Path.Combine(cartella, daParte));
+                }
+                try { File.Move(nuovo, arrivo); }
+                catch when (daParte is not null)
+                {
+                    File.Move(Path.Combine(cartella, daParte), arrivo);
+                    throw;
+                }
+            }
+            finally
+            {
+                if (!giaQui && File.Exists(nuovo)) File.Delete(nuovo);
+            }
+            return daParte;
+        }
+
+        private static bool Stesso(string uno, string altro) => string.Equals(Path.GetFullPath(uno), Path.GetFullPath(altro), StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>«OdL … CAB1 - precedente.pdf», o «- precedente 2» se c'è già.</summary>
+        private static string Libero(string cartella, string nome)
+        {
+            for (int n = 1; ; n++)
+            {
+                string libero = $"{Path.GetFileNameWithoutExtension(nome)} - precedente{(n == 1 ? string.Empty : $" {n}")}{Path.GetExtension(nome)}";
+                if (!File.Exists(Path.Combine(cartella, libero))) return libero;
+            }
+        }
+
+        /// <summary>
         /// Copia un file nella cartella, con il suo nome. Se c'è già identico non fa nulla; se c'è un altro file con quel nome non lo tocca. Fuori dal
         /// thread UI.
         /// </summary>
@@ -19,7 +77,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             ArgumentException.ThrowIfNullOrWhiteSpace(file);
             ArgumentException.ThrowIfNullOrWhiteSpace(cartella);
             string nome = Path.GetFileName(file), arrivo = Path.Combine(cartella, nome);
-            if (string.Equals(Path.GetFullPath(file), Path.GetFullPath(arrivo), StringComparison.OrdinalIgnoreCase)) return nome;
+            if (Stesso(file, arrivo)) return nome;
             if (File.Exists(arrivo))
                 return AllegatiMail.Impronta(arrivo) is { } presente && presente == AllegatiMail.Impronta(file) ? nome
                     : throw new IOException($"nella cartella del treno c'è già un altro file con il nome «{nome}».");

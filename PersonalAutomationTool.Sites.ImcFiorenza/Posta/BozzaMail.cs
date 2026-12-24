@@ -120,9 +120,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
                 if (!Aggiungi(NomiFiorenza.Nc(intervento, lavoro, n))) avvisi.Add($"Manca la NC di {cabina}" + (lavoro.Sostituzioni.Count == 1 ? string.Empty : $" {NomiFiorenza.RiferimentoNc(lavoro, n)}"));
             if (lavoro.OrdineDiLavoro is not { } ordine) avvisi.Add($"Manca l'OdL di {cabina}");
             else if (!Aggiungi(ordine)) avvisi.Add($"L'OdL di {cabina} non è più nella cartella del treno");
+            else if (OrdiniInCartella.Problema(intervento, lavoro) is { } problema) avvisi.Add(problema);
             if (!Aggiungi(NomiFiorenza.Report(intervento, lavoro))) mancanti.Add("il foglio di lavoro (Report)");
             foreach (string altro in intervento.Allegati)
+            {
                 if (!Aggiungi(altro)) avvisi.Add($"«{altro}» non è più nella cartella del treno");
+                else if (OrdineDiLavoro.SenzaSignificato(altro)) avvisi.Add($"«{altro}» si allega con un nome che non dice che cos'è");
+            }
             return new AllegatiMail(file, mancanti, avvisi);
         }
 

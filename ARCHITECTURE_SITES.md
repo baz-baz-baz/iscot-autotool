@@ -251,6 +251,7 @@ altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_con
 | Servizi di Milano fermi dopo la sospensione | `Tests/Siti/ImcAvMilano/ServiziMilanoTests.cs` |
 | Documenti di Fiorenza: cambiano solo i campi, l'originale resta intatto, niente si salva se il confronto fallisce | `Tests/Siti/ImcFiorenza/Documenti/` |
 | Interventi di Fiorenza: nomi, firme rispettate, archivi, invio che non cancella e non sovrascrive, mail | `Tests/Siti/ImcFiorenza/Interventi/`, `Rete/`, `Posta/`, `Consegne/` |
+| Nomi degli allegati delle mail, OdL e scansioni compresi: la forma del cantiere, e si rileggono uguali | `Tests/Siti/ImcFiorenza/Interventi/NomiFiorenzaTests.cs` |
 | Report Interventi di Fiorenza: cambiano solo le righe scritte, nessuna sovrascrittura | `Tests/Siti/ImcFiorenza/ReportInterventi/` |
 | Strumenti: seriali normalizzati, doppioni, scadenze; Milano nasce vuoto | `Tests/Siti/ImcFiorenza/Strumenti/`, `Tests/Siti/ImcAvMilano/Strumentazioni/` |
 | Dati condivisi: ripiego, ritorno, file non validi, modifiche locali, arresto | `Tests/Siti/<sito>/Condivisi/` |
