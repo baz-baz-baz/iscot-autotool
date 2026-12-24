@@ -8516,6 +8516,15 @@ Gli altri allegati (collaudi, checklist, test report) non hanno una forma comune
 NC in 63 su 68 (4 sono senza ticket, 1 ha uno spazio solo). Letti 895 OdL su 895, di tutti i colleghi; nessuno degli altri 2215 PDF scambiato per una scansione. Suite 2323/2323.
 **Non provato** nel programma aperto con uno scanner e Outlook veri.
 
+### 6.1-nonagies-ter Release 2.0.18: i nomi degli allegati di Fiorenza (24/12/2026) ⭐⭐
+
+Contenuto: §6.1-nonagies-bis; a Milano non cambia nulla. Procedura di §6.1-nonagies-semel. Commit `ebc090f` (`Update 2.0.18`).
+
+**Pacchetto.** `PersonalAutomationTool.exe`, **100 982 288 byte**, sha256 `dd311cba280795c4ea4cad1eb589505c202bb935a08ab46a142e950f9ad1e1f2`, 279 file, nessun dato vero.
+
+**Prova.** Suite 2323/2323. Finestra in 3,5 s, passaggio fra i due cantieri, dati da SharePoint, nessun errore nei log. La 2.0.17 scaricata da GitHub si è riaperta come
+2.0.18 dopo 7 s. ⚠️ **Non verificati**: la scansione dell'OdL da uno scanner vero, le bozze dentro Outlook, e ciò che restava aperto dalla 2.0.17.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
