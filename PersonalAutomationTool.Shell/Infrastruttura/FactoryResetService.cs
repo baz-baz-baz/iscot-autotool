@@ -196,7 +196,8 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Debug.WriteLine($"Spostamento della cartella legacy '{legacy}' non riuscito: {ex.Message}");
+                // La cartella dati non è ancora stata spostata: questa riga va con lei nella copia di sicurezza.
+                CrashReporter.RegistraAnomalia($"Reset: cartella dati della versione 2.0.0 non spostata ({legacy}), al prossimo avvio potrebbe essere importata di nuovo", ex);
             }
         }
 

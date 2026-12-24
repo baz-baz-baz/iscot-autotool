@@ -15,15 +15,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
     /// <param name="Allegati">Percorsi completi.</param>
     public sealed record BozzaMail(string Oggetto, DestinatariMail Destinatari, string Corpo, string Coda, IReadOnlyList<string> Allegati)
     {
+        /// <summary>I blocchi «style» di cui il corpo ha bisogno; vuoto se gli bastano quelli di Outlook.</summary>
+        public string Stili { get; init; } = string.Empty;
+
         /// <summary>Corpo e coda dentro l'HTML che Outlook ha già preparato con la firma.</summary>
         public string ConFirma(string html)
         {
+            int testa = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+            string corpo = testa < 0 ? Stili + Corpo : Corpo;
+            if (testa >= 0) html = html.Insert(testa, Stili);
             int apertura = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
             int inizio = apertura < 0 ? -1 : html.IndexOf('>', apertura);
             int fine = html.LastIndexOf("</body", StringComparison.OrdinalIgnoreCase);
             return inizio < 0 || fine < inizio
-                ? $"<html><body>{Corpo}{html}{Coda}</body></html>"
-                : string.Concat(html.AsSpan(0, inizio + 1), Corpo, html.AsSpan(inizio + 1, fine - inizio - 1), string.Concat(Coda, html.AsSpan(fine)));
+                ? $"<html><body>{corpo}{html}{Coda}</body></html>"
+                : string.Concat(html.AsSpan(0, inizio + 1), corpo, html.AsSpan(inizio + 1, fine - inizio - 1), string.Concat(Coda, html.AsSpan(fine)));
         }
     }
 

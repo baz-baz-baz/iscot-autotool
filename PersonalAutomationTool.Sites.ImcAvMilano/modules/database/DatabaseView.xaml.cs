@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
@@ -163,7 +165,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database
         {
             if (!Directory.Exists(_dbDirectory)) return;
 
-            var nomi = Directory.GetFiles(_dbDirectory, "*.db").Select(Path.GetFileName).ToList();
+            var nomi = DatabaseModificabili();
             if (CmbDatabases.Items.Cast<object>().Select(o => o?.ToString()).SequenceEqual(nomi)) return;
 
             string? selezionato = CmbDatabases.SelectedItem?.ToString();
@@ -221,16 +223,16 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database
             }
         }
 
+        /// <summary>I database della cartella. Gli strumenti no: hanno la loro scheda, che controlla numeri di serie e date.</summary>
+        private List<string> DatabaseModificabili() =>
+            [.. Directory.GetFiles(_dbDirectory, "*.db").Select(f => Path.GetFileName(f)).Where(n => !n.Equals(CartellaCondivisa.NomeStrumenti, StringComparison.OrdinalIgnoreCase))];
+
         private void LoadDatabases()
         {
             CmbDatabases.Items.Clear();
             if (Directory.Exists(_dbDirectory))
             {
-                var files = Directory.GetFiles(_dbDirectory, "*.db");
-                foreach (var file in files)
-                {
-                    CmbDatabases.Items.Add(Path.GetFileName(file));
-                }
+                foreach (string nome in DatabaseModificabili()) CmbDatabases.Items.Add(nome);
             }
         }
 

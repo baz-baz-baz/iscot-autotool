@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:strumenti="clr-namespace:PersonalAutomationTool.Sites.ImcAvMilano.Modules.Strumentazioni">
+    <!-- La taratura di uno strumento: verde se vale, ambra se sta per scadere, rosso se è scaduta. Il contenuto ha Stato e DescrizioneStato. -->
+    <DataTemplate x:Key="BadgeTaratura">
+        <Border x:Name="Fondo" Style="{StaticResource TemaBadge}" Background="{DynamicResource BrushSuccessoTenue}" BorderBrush="{DynamicResource BrushSuccessoBordo}" HorizontalAlignment="Left">
+            <TextBlock x:Name="Scritta" Text="{Binding DescrizioneStato}" Style="{StaticResource TemaTestoBadge}" Foreground="{DynamicResource BrushSuccesso}"/>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Stato}" Value="{x:Static strumenti:StatoTaratura.InScadenza}">
+                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
+                <Setter TargetName="Fondo" Property="BorderBrush" Value="{DynamicResource BrushAttenzioneBordo}"/>
+                <Setter TargetName="Scritta" Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Stato}" Value="{x:Static strumenti:StatoTaratura.Scaduta}">
+                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushPericoloTenue}"/>
+                <Setter TargetName="Fondo" Property="BorderBrush" Value="{DynamicResource BrushPericoloBordo}"/>
+                <Setter TargetName="Scritta" Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Stato}" Value="{x:Static strumenti:StatoTaratura.SenzaScadenza}">
+                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource BrushSuperficie3}"/>
+                <Setter TargetName="Fondo" Property="BorderBrush" Value="{DynamicResource BrushBordo}"/>
+                <Setter TargetName="Scritta" Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

@@ -24,6 +24,11 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
         /// <summary>Il file nella cartella condivisa.</summary>
         public string NomeFile { get; } = nomeFile;
 
+        /// <summary>
+        /// Vero se nella cartella condivisa il file può non esserci ancora: non è un guasto, e quando qualcuno lo metterà lo dirà il watcher.
+        /// </summary>
+        public virtual bool PuoMancare => false;
+
         /// <summary>L'impronta dell'ultimo contenuto applicato; null se non se n'è ancora applicato nessuno.</summary>
         public string? Impronta { get; private set; }
 

@@ -123,6 +123,12 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
             return _client.FileExists(nomeBase);
         }
 
+        public long? Dimensione(string nomeBase)
+        {
+            CaricamentoReteService.RichiediNomeValido(nomeBase);
+            return _client.GetFileSize(nomeBase, -1) is >= 0 and var byteSulServer ? byteSulServer : null;
+        }
+
         public EsitoCaricamentoFile CaricaNuovo(Stream sorgente, string nomeBase, Action<long> byteInviati)
         {
             ArgumentNullException.ThrowIfNull(sorgente);

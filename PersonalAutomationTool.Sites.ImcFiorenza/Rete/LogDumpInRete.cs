@@ -11,7 +11,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
     /// ricorda, e se un giorno cambia lo si dice.
     /// </summary>
     /// <param name="approva">Chiede al tecnico se fidarsi del server. Può essere chiamata da qualunque thread.</param>
-    public sealed class LogDumpInRete(ArchivioRete archivio, InvioInRete invio, Func<ConfigurazioneRete, IdentitaServer, bool> approva)
+    /// <param name="anomalia">Il log del sito.</param>
+    public sealed class LogDumpInRete(ArchivioRete archivio, InvioInRete invio, Func<ConfigurazioneRete, IdentitaServer, bool> approva, Action<string, Exception?>? anomalia = null)
     {
         /// <summary>La connessione, se è completa; altrimenti null e il motivo, vuoto se non è mai stata scritta.</summary>
         public ConfigurazioneRete? Connessione(out string problema)
@@ -51,7 +52,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             try { archivio.Salva(configurazione); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                System.Diagnostics.Debug.WriteLine($"Identità del server non ricordata: {ex.Message}"); // la si richiederà
+                anomalia?.Invoke("IMC Fiorenza: identità del server non ricordata, la si chiederà di nuovo", ex);
             }
         }
     }

@@ -34,6 +34,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
 
         protected abstract string Tabella { get; }
 
+        /// <summary>Vero se la tabella condivisa può non avere righe; altrimenti vuota vuol dire che il file è sbagliato.</summary>
+        protected virtual bool AmmetteVuota => false;
+
         /// <summary>Le colonne, senza <c>id</c>.</summary>
         protected abstract IReadOnlyList<string> Colonne { get; }
 
@@ -60,7 +63,8 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
             try
             {
                 using var connessione = Apri(percorsoLocale, SqliteOpenMode.ReadWrite);
-                return Righe(connessione, null).Count == 0;
+                // Uguale all'ultima versione condivisa, se anche quella è vuota: non c'è nulla da riempire.
+                return Righe(connessione, null).Count == 0 && _base is not { Count: 0 };
             }
             catch (SqliteException ex)
             {
@@ -207,7 +211,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
                     throw new InvalidDataException($"nella tabella «{Tabella}» manca la colonna «{mancante}»");
 
                 var righe = Righe(connessione, null);
-                if (righe.Count == 0) throw new InvalidDataException($"la tabella «{Tabella}» è vuota");
+                if (righe.Count == 0 && !AmmetteVuota) throw new InvalidDataException($"la tabella «{Tabella}» è vuota");
 
                 var condivise = new Dictionary<string, RigaDati>(StringComparer.OrdinalIgnoreCase);
                 foreach (var (id, riga) in righe)

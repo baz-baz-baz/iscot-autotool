@@ -56,7 +56,8 @@ PersonalAutomationTool.Avvio (eseguibile da distribuire, 56 KB: nessuna dipenden
 Dentro i siti:
 - **Milano**: `core/` per dominio e servizi, `modules/<sezione>/` per le pagine.
 - **Fiorenza**: `Dati/` per il database, `Condivisi/` per SharePoint, `Lavoro/` per la cartella `work`, `Interventi/` per gli interventi e
-  le cartelle LOG e DUMP, `Documenti/` per i tre moduli, `Posta/` per le mail, `Rete/` per l'invio al server, `Turni/`; tutte le pagine in `Pagine/`.
+  le cartelle LOG e DUMP, `Documenti/` per i tre moduli, `ReportInterventi/` per il report Excel, `Strumenti/`, `Posta/` e `Consegne/` per
+  le mail, `Rete/` per l'invio al server, `Turni/`; tutte le pagine in `Pagine/`.
 
 ## 4. Il contratto
 
@@ -99,7 +100,11 @@ un servizio di ciascun sito.
    sopravvive.
 
 Mentre Sviluppo è a video, il titolo della finestra dice di quale sito è: `Personal Automation Tool — Sviluppo — <sito>`.
-Ogni sito ha la sua password di Sviluppo, che è un blocco contro le modifiche accidentali, non una misura di sicurezza.
+Ogni sito ha la sua password di Sviluppo, che è un blocco contro le modifiche accidentali, non una misura di sicurezza. Nel codice c'è solo
+l'impronta (`ImprontaPassword`, nella shell).
+
+**Uscita.** Ogni «Esci definitivamente» usa `DomandaUscita`: gli stessi `OperazioneInCorso` e `ModificheNonSalvate` del cambio di sito. Dal menu
+dell'icona si chiede solo se c'è qualcosa da perdere. La chiusura attende il sito 3 secondi, 20 se sta lavorando.
 
 ## 6. Disco
 
@@ -180,9 +185,13 @@ nelle tabelle dell'altro.
     Per portare dati nuovi sulle macchine già in uso serve un passo in più, non una modifica a `flotte_iniziali.sql`.
 
 **Il giro di un intervento di Fiorenza** (dettagli in `PROJECT_MEMORY.md`, §6.1-octogies-sexies):
-- Un intervento vive in `ArchivioInterventi`. Pagine, documenti, archivi e mail leggono da lì: nessuno tiene una copia dei dati.
+- Un intervento vive in `ArchivioInterventi`. Pagine, documenti, archivi e mail leggono da lì: nessuno tiene una copia dei dati. Se il file non si
+  scrive si riprova, e intanto le modifiche stanno in `interventi_da_recuperare.json`.
+- «In rete» vuol dire che sul server c'è un file con lo stesso nome **e la stessa grandezza**.
 - Nomi di file, oggetto e treni si decidono solo in `NomiFiorenza`.
 - Un documento firmato non si sovrascrive; una mail si apre come bozza e la invia l'utente.
+- Il Report Interventi si tocca solo con `ReportInterventi/GestioneReport`: nessun file si sovrascrive e di ogni versione presa resta una copia.
+  Ci si scrive solo con «Scrivi nel report». Gli strumenti usati non ci vanno: sono del Foglio di lavoro, che si allega alla mail.
 - `Rete/ClientSoloAggiunta` sa solo aggiungere un file. Non si aggiungono comandi che cancellano, rinominano o cambiano cartella.
 - Nessun servizio, evento o file di rete è in comune con Milano, anche dove il codice si somiglia.
 
@@ -195,10 +204,10 @@ sito lavora sempre, anche senza rete. Ogni sito ha la sua sincronizzazione, copi
 **I file.** Per ora i due siti leggono dalla **stessa cartella**, `Hitachi Group\SSB_SST - Interventi ETR500\OLD MAGAZZINO
 ETR500 MILANO`. A tenerli separati sono i nomi, che non devono mai coincidere (lo verifica un test):
 
-| Sito | Treni | Mail |
-|---|---|---|
-| Milano | `train_software.db` (`flotte`) | `emails.db` (rubrica), `destinatari_predefiniti.json` |
-| Fiorenza | `treni_fiorenza.db` (`flotte`) | `emails_fiorenza.db` (rubrica), `destinatari_fiorenza.json` |
+| Sito | Treni | Mail | Strumenti |
+|---|---|---|---|
+| Milano | `train_software.db` (`flotte`) | `emails.db` (rubrica), `destinatari_predefiniti.json` | `strumenti_milano.db` |
+| Fiorenza | `treni_fiorenza.db` (`flotte`) | `emails_fiorenza.db` (rubrica), `destinatari_fiorenza.json` | `strumenti_fiorenza.db` |
 
 **Dove si cerca la cartella.** Desktop, profilo dell'utente, OneDrive e la giunzione `C:\SP_Sync`. Su un PC che la tiene
 altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_config.json` (Milano) o in
@@ -208,15 +217,17 @@ altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_con
 1. `LettoreFileSincronizzato`: apre in sola lettura con `FileShare.ReadWrite | Delete`, copia i byte, chiude, calcola
    SHA-256. Riprova tre volte sui blocchi brevi, con un tempo massimo di 30 s. SQLite non apre mai il file di SharePoint.
 2. Impronta uguale all'ultima: fine.
-3. Convalida su una copia locale: struttura, righe, regole del sito. Un file non valido si rifiuta **per intero**.
+3. Convalida su una copia locale: struttura, righe, regole del sito. Un file non valido si rifiuta **per intero**. A Fiorenza le righe valide ma
+   strane (un treno senza software, una versione che ha lui solo) si usano e si segnalano come «da controllare».
 4. Fusione (`FusioneATreVie`) fra l'ultima copia condivisa, il database locale e il file nuovo. Arriva tutto, tranne le voci
    modificate a mano su questo PC: restano, elencate nella pagina, finché l'utente non sceglie «Usa la versione di SharePoint».
 5. Scrittura in una transazione, poi la copia in `condivisi\` con `ScritturaAtomica`, poi l'evento sul bus del sito.
 
 **Regole.**
-- Il programma non scrive mai su SharePoint. Le modifiche di Sviluppo restano sul PC.
+- Il programma non scrive mai sui file condivisi. Le modifiche di Sviluppo restano sul PC. Solo il Report Interventi si sposta e si riporta, in
+  un'altra cartella e soltanto quando lo chiede l'utente.
 - Una lettura fallita non svuota e non sostituisce nulla: si resta sui dati locali e lo dicono la barra di stato, Sviluppo e
-  Impostazioni. Nessun popup. Ogni passaggio SharePoint ↔ copia locale va in `logs\anomalie.log` con il motivo.
+  Impostazioni, a Fiorenza con l'ora dell'ultima lettura riuscita anche dopo un riavvio. Nessun popup. Ogni passaggio SharePoint ↔ copia locale va in `logs\anomalie.log` con il motivo.
 - `SorveglianzaCartellaSincronizzata` segue la cartella e, se manca, l'antenato più vicino che esiste: il ritorno è
   automatico. Solo durante il ripiego c'è anche un tentativo ogni 10 minuti; altrimenti nessun controllo periodico.
 - I quattro strumenti nominati qui stanno nella shell perché sono neutri e senza stato: file, byte e chiavi, mai treni.
@@ -239,7 +250,9 @@ altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_con
 | Statici di Milano azzerati | `Tests/Siti/ImcAvMilano/StatoMilanoTests.cs` |
 | Servizi di Milano fermi dopo la sospensione | `Tests/Siti/ImcAvMilano/ServiziMilanoTests.cs` |
 | Documenti di Fiorenza: cambiano solo i campi, l'originale resta intatto, niente si salva se il confronto fallisce | `Tests/Siti/ImcFiorenza/Documenti/` |
-| Interventi di Fiorenza: nomi, firme rispettate, archivi, invio che non cancella e non sovrascrive, mail | `Tests/Siti/ImcFiorenza/Interventi/`, `Rete/`, `Posta/` |
+| Interventi di Fiorenza: nomi, firme rispettate, archivi, invio che non cancella e non sovrascrive, mail | `Tests/Siti/ImcFiorenza/Interventi/`, `Rete/`, `Posta/`, `Consegne/` |
+| Report Interventi di Fiorenza: cambiano solo le righe scritte, nessuna sovrascrittura | `Tests/Siti/ImcFiorenza/ReportInterventi/` |
+| Strumenti: seriali normalizzati, doppioni, scadenze; Milano nasce vuoto | `Tests/Siti/ImcFiorenza/Strumenti/`, `Tests/Siti/ImcAvMilano/Strumentazioni/` |
 | Dati condivisi: ripiego, ritorno, file non validi, modifiche locali, arresto | `Tests/Siti/<sito>/Condivisi/` |
 | Cambio a caldo con Sviluppo sbloccato e una bozza | `Tests/Shell/MainWindowSitiTests.cs` |
 

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
 namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
 {
-    /// <summary>Un file non inviato e il motivo.</summary>
+    /// <summary>Un file non inviato, o da controllare a mano sul server, e il motivo.</summary>
     public sealed record FileNonInviato(string Nome, string Motivo);
 
     /// <summary>Avanzamento mostrato nell'overlay della HOME.</summary>
@@ -18,7 +19,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
 
         public List<string> Inviati { get; } = [];
 
-        /// <summary>File già presenti sul server: saltati, non toccati.</summary>
+        /// <summary>File già presenti sul server, grandi quanto quelli di questo PC: saltati, non toccati.</summary>
         public List<string> GiaPresenti { get; } = [];
 
         public List<FileNonInviato> Errori { get; } = [];
@@ -38,7 +39,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
     /// <para>
     /// <b>Regole sul server (solo aggiunta).</b> Ogni file va nella directory iniziale assegnata dal
     /// server al login e da nessun'altra parte; prima di ogni file si verifica che il nome non esista
-    /// già e, se esiste, il file viene saltato senza toccare quello remoto. Non esiste alcun percorso
+    /// già e, se esiste, il file viene saltato senza toccare quello remoto. Un nome uguale non basta a
+    /// darlo per consegnato: se la grandezza è diversa può essere rimasto a metà, e lo si dice
+    /// all'utente perché lo controlli a mano. Non esiste alcun percorso
     /// di codice che elimini, rinomini, sposti, sovrascriva o cambi permessi a qualcosa sul server:
     /// <see cref="IClientCaricamento"/> non lo permette proprio.
     /// </para>
@@ -192,8 +195,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
                 // minimo la finestra in cui un altro utente potrebbe creare lo stesso nome.
                 if (client.Esiste(nome))
                 {
-                    riepilogo.GiaPresenti.Add(nome);
-                    _log.Scrivi($"GIÀ PRESENTE, SALTATO | {nome}");
+                    SegnaGiaPresente(client, percorso, nome, riepilogo);
                     return;
                 }
 
@@ -221,13 +223,19 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
 
                 if (esito == EsitoCaricamentoFile.GiaPresente)
                 {
-                    riepilogo.GiaPresenti.Add(nome);
-                    _log.Scrivi($"GIÀ PRESENTE, SALTATO | {nome}");
+                    SegnaGiaPresente(client, percorso, nome, riepilogo);
+                    return;
+                }
+
+                // Il server ha detto sì: ci si fida anche se poi non sa dire quanto è grande il file.
+                if (client.Dimensione(nome) is { } arrivati && arrivati != dimensione)
+                {
+                    SegnaDiverso(nome, arrivati, dimensione, riepilogo);
                     return;
                 }
 
                 riepilogo.Inviati.Add(nome);
-                _log.Scrivi($"INVIATO | {nome} | {dimensione} byte");
+                _log.Scrivi($"{CaricamentoReteLog.Inviato} | {nome} | {dimensione} byte");
             }
             catch (Exception ex)
             {
@@ -247,6 +255,42 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
                 _log.Scrivi($"ERRORE | {nome} | {Ripulisci(motivo, configurazione)}");
             }
         }
+
+        /// <summary>
+        /// Un file con questo nome c'è già: è consegnato solo se è grande quanto quello di questo PC. Un invio interrotto
+        /// lascia sul server un file con il nome giusto e il contenuto a metà.
+        /// </summary>
+        private void SegnaGiaPresente(IClientCaricamento client, string percorso, string nome, RiepilogoInvio riepilogo)
+        {
+            long qui = new FileInfo(percorso).Length;
+            if (client.Dimensione(nome) is not { } sulServer)
+            {
+                riepilogo.Errori.Add(new FileNonInviato(nome,
+                    $"sul server c'è già un file con questo nome, ma il server non dice quanto è grande e non si può sapere se è intero. {DaControllareAMano}"));
+                _log.Scrivi($"{CaricamentoReteLog.GrandezzaIgnota} | {nome}");
+            }
+            else if (sulServer != qui)
+            {
+                SegnaDiverso(nome, sulServer, qui, riepilogo);
+            }
+            else
+            {
+                riepilogo.GiaPresenti.Add(nome);
+                _log.Scrivi($"{CaricamentoReteLog.GiaPresente} | {nome}");
+            }
+        }
+
+        private void SegnaDiverso(string nome, long sulServer, long qui, RiepilogoInvio riepilogo)
+        {
+            string perche = sulServer < qui ? "è rimasto a metà, oppure è di una versione precedente" : "è di un'altra versione";
+            riepilogo.Errori.Add(new FileNonInviato(nome,
+                $"sul server c'è un file con questo nome, ma è di {InByte(sulServer)} invece di {InByte(qui)}: {perche}. {DaControllareAMano}"));
+            _log.Scrivi($"{CaricamentoReteLog.DaControllare} | {nome} | {sulServer} byte invece di {qui}");
+        }
+
+        private const string DaControllareAMano = "Il programma non lo tocca: va controllato a mano sul server.";
+
+        private static string InByte(long quanti) => quanti.ToString("N0", CultureInfo.GetCultureInfo("it-IT")) + " byte";
 
         /// <summary>
         /// Login, elenco della directory iniziale e disconnessione immediata. Non scrive nulla sul

@@ -24,9 +24,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <param name="stato">Lo stato letto all'attivazione; null se il database non è disponibile.</param>
         /// <param name="errore">Perché il database non è disponibile; null se lo è.</param>
         public ImpostazioniFiorenzaViewModel(string cartellaSito, string percorsoDatabase, StatoDatabaseFiorenza? stato, string? errore)
-            : this(cartellaSito, percorsoDatabase, stato, errore, ApriInEsplora)
+            : this(cartellaSito, percorsoDatabase, stato, errore, _ => false)
         {
+            _apriCartella = ApriInEsplora;
         }
+
+        /// <summary>Il log del sito.</summary>
+        internal Action<string, Exception?>? Anomalia { get; init; }
 
         /// <param name="apriCartella">Apre una cartella e dice se c'è riuscito; i test ne passano uno finto.</param>
         internal ImpostazioniFiorenzaViewModel(string cartellaSito, string percorsoDatabase, StatoDatabaseFiorenza? stato, string? errore,
@@ -109,7 +113,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 : $"La cartella di IMC Fiorenza non si è aperta. Si trova in {_cartellaSito}";
         }
 
-        private static bool ApriInEsplora(string cartella)
+        private bool ApriInEsplora(string cartella)
         {
             try
             {
@@ -119,7 +123,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                Debug.WriteLine($"Cartella di IMC Fiorenza non aperta '{cartella}': {ex.Message}");
+                Anomalia?.Invoke($"IMC Fiorenza: cartella non aperta ({cartella})", ex);
                 return false;
             }
         }

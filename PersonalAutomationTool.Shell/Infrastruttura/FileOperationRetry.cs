@@ -128,6 +128,12 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
         /// L'ordine qui sotto rende quell'esito impossibile: nel caso peggiore il file resta in
         /// <b>entrambi</b> i posti — uno stato ridondante, non una perdita.
         /// </para>
+        ///
+        /// <para>
+        /// La copia nasce con un nome provvisorio e prende quello vero solo dopo la verifica: se il programma si chiude a
+        /// metà, nella destinazione non resta mai un file troncato con il nome buono — in una cartella condivisa un collega
+        /// lo aprirebbe credendolo il report.
+        /// </para>
         /// </summary>
         /// <exception cref="IOException">
         /// La copia non è verificabile (assente o di dimensione diversa dall'originale), oppure
@@ -146,8 +152,18 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
 
             long expectedLength = new FileInfo(sourcePath).Length;
 
-            Execute(() => File.Copy(sourcePath, destinationPath, overwrite: true), maxAttempts, initialDelayMs, onRetry);
-            VerifyCopy(sourcePath, destinationPath, expectedLength);
+            string temporaneo = NomeProvvisorio(destinationPath);
+            try
+            {
+                Execute(() => File.Copy(sourcePath, temporaneo, overwrite: true), maxAttempts, initialDelayMs, onRetry);
+                VerifyCopy(sourcePath, temporaneo, expectedLength);
+                Execute(() => DaiIlNome(temporaneo, destinationPath), maxAttempts, initialDelayMs, onRetry);
+            }
+            catch
+            {
+                EliminaProvvisorio(temporaneo);
+                throw;
+            }
 
             try
             {
@@ -175,9 +191,19 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
 
             long expectedLength = new FileInfo(sourcePath).Length;
 
-            await ExecuteAsync(() => File.Copy(sourcePath, destinationPath, overwrite: true), maxAttempts, initialDelayMs, onRetry)
-                .ConfigureAwait(false);
-            VerifyCopy(sourcePath, destinationPath, expectedLength);
+            string temporaneo = NomeProvvisorio(destinationPath);
+            try
+            {
+                await ExecuteAsync(() => File.Copy(sourcePath, temporaneo, overwrite: true), maxAttempts, initialDelayMs, onRetry)
+                    .ConfigureAwait(false);
+                VerifyCopy(sourcePath, temporaneo, expectedLength);
+                await ExecuteAsync(() => DaiIlNome(temporaneo, destinationPath), maxAttempts, initialDelayMs, onRetry).ConfigureAwait(false);
+            }
+            catch
+            {
+                EliminaProvvisorio(temporaneo);
+                throw;
+            }
 
             try
             {
@@ -189,6 +215,61 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
                     $"Il file è stato copiato correttamente in «{destinationPath}», ma non è stato possibile " +
                     $"rimuovere la copia di partenza «{sourcePath}»: eliminarla a mano per evitare di ritrovarsela " +
                     "come report ancora da riportare. Nessun dato è andato perso.", ex);
+            }
+        }
+
+        /// <summary>
+        /// Una copia che compare con il suo nome solo quando è intera e verificata, come <see cref="MoveSafely"/>. Non sovrascrive.
+        /// </summary>
+        /// <exception cref="IOException">La copia non è riuscita, o <paramref name="destinationPath"/> esiste già: l'originale non è stato toccato.</exception>
+        public static void CopySafely(string sourcePath, string destinationPath, int maxAttempts = DefaultMaxAttempts, int initialDelayMs = DefaultInitialDelayMs)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(sourcePath);
+            ArgumentException.ThrowIfNullOrEmpty(destinationPath);
+
+            long expectedLength = new FileInfo(sourcePath).Length;
+            string temporaneo = NomeProvvisorio(destinationPath);
+            try
+            {
+                Execute(() => File.Copy(sourcePath, temporaneo, overwrite: true), maxAttempts, initialDelayMs);
+                VerifyCopy(sourcePath, temporaneo, expectedLength);
+                Execute(() => File.Move(temporaneo, destinationPath, overwrite: false), maxAttempts, initialDelayMs);
+            }
+            catch
+            {
+                EliminaProvvisorio(temporaneo);
+                throw;
+            }
+        }
+
+        /// <summary>Accanto alla destinazione, così il cambio di nome è istantaneo; <c>.tmp</c> non passa per un report.</summary>
+        private static string NomeProvvisorio(string destinazione) =>
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destinazione))!, $"~iscot-{Guid.NewGuid():N}.tmp");
+
+        private static void DaiIlNome(string temporaneo, string destinazione)
+        {
+            try
+            {
+                File.Move(temporaneo, destinazione, overwrite: true);
+            }
+            catch (UnauthorizedAccessException ex) when (File.Exists(destinazione) && !File.GetAttributes(destinazione).HasFlag(FileAttributes.ReadOnly))
+            {
+                // Windows risponde così anche quando il file da sostituire è solo aperto altrove: si riprova come per ogni file in uso.
+                throw new IOException(ex.Message, HResultSharingViolation);
+            }
+        }
+
+        private static void EliminaProvvisorio(string temporaneo)
+        {
+            try
+            {
+                if (!File.Exists(temporaneo)) return;
+                File.SetAttributes(temporaneo, FileAttributes.Normal); // la copia eredita anche «sola lettura»
+                File.Delete(temporaneo);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                CrashReporter.RegistraAnomalia($"File provvisorio non eliminato: {temporaneo}", ex); // non copre l'errore vero
             }
         }
 

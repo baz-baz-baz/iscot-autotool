@@ -11,10 +11,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// </summary>
     public sealed class SbloccoSviluppoFiorenza : ViewModelBase, ISbloccoSviluppo
     {
-        private const string Password = "12345";
+        /// <summary>Solo l'impronta: la password non è scritta da nessuna parte. Per cambiarla, vedi <see cref="ImprontaPassword.Crea"/>.</summary>
+        private const string Impronta = "210000.z19a0YHlqZ+iLsIwch9B3Q==.TxtRKcdF6ZJufg0+19Y+YqLD+9Y0vu2rYvXO8CJzBqQ=";
+        private readonly string _impronta;
 
-        public SbloccoSviluppoFiorenza()
+        public SbloccoSviluppoFiorenza() : this(Impronta)
         {
+        }
+
+        /// <param name="impronta">Quella della password da chiedere: i test ne usano una loro.</param>
+        internal SbloccoSviluppoFiorenza(string impronta)
+        {
+            _impronta = impronta;
             BloccaCommand = new RelayCommand(_ => Blocca());
         }
 
@@ -39,15 +47,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Vero se <paramref name="password"/> è giusta e la pagina ora è sbloccata.</summary>
         public bool Sblocca(string? password)
         {
-            if (string.Equals(password, Password, StringComparison.Ordinal))
+            if (ImprontaPassword.Verifica(password, _impronta))
             {
-                PasswordErrata = false;
-                Sbloccato = true;
+                Apri();
                 return true;
             }
 
             PasswordErrata = true;
             return false;
+        }
+
+        /// <summary>La password è già stata controllata.</summary>
+        internal void Apri()
+        {
+            PasswordErrata = false;
+            Sbloccato = true;
         }
 
         public void Blocca()

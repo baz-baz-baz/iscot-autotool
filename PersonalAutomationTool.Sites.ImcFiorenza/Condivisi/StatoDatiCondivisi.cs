@@ -14,10 +14,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
     {
         private const int VociElencate = 6;
         private readonly string _nome;
+        private readonly Func<DateTime> _adesso;
+        private StatoFonte _stato = StatoFonte.Iniziale;
 
-        internal IndicatoreOrigine(string nome)
+        internal IndicatoreOrigine(string nome, Func<DateTime> adesso)
         {
-            _nome = nome;
+            (_nome, _adesso) = (nome, adesso);
             Voce = new VoceBarraStato(ChiaviShell.Impostazioni, string.Empty, LivelloStato.Spento);
             Applica(StatoFonte.Iniziale);
         }
@@ -39,9 +41,23 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
 
         public bool HaModificheLocali => ModificheLocali.Length > 0;
 
+        private string _daControllare = string.Empty;
+        /// <summary>Le voci valide ma strane, con il perché; vuoto se nessuna.</summary>
+        public string DaControllare
+        {
+            get => _daControllare;
+            private set { if (SetProperty(ref _daControllare, value)) OnPropertyChanged(nameof(HaDaControllare)); }
+        }
+
+        public bool HaDaControllare => DaControllare.Length > 0;
+
+        /// <summary>Lo stesso stato detto adesso: un'ora di ieri ha bisogno del giorno.</summary>
+        internal void Rinfresca() => Applica(_stato);
+
         internal void Applica(StatoFonte stato)
         {
-            string? quando = stato.AggiornataAlle?.ToString("HH:mm", CultureInfo.InvariantCulture);
+            _stato = stato;
+            string? quando = Quando(stato.AggiornataAlle);
             (Voce.Testo, Voce.Livello, Spiegazione) = stato.Origine switch
             {
                 OrigineDati.SharePoint => ($"{_nome}: SharePoint (aggiornato {quando})", LivelloStato.Ok,
@@ -50,22 +66,35 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
                     $"{_nome}: Memoria locale ({(stato.FileAssente ? "su SharePoint non c'è ancora il file" : stato.FileRaggiunto ? "file di SharePoint non utilizzabile" : "SharePoint non raggiungibile")})",
                     LivelloStato.Attenzione,
                     $"Motivo: {stato.Motivo}. Si usano gli ultimi dati presenti su questo PC" +
-                    (quando is null ? "." : $", letti da SharePoint alle {quando}.")),
+                    (quando is null ? "." : $". Ultima lettura di SharePoint: {quando}.")),
                 OrigineDati.NonDisponibile => ($"{_nome}: non disponibili", LivelloStato.Errore,
                     "Il database di IMC Fiorenza non è disponibile: il motivo è nelle Impostazioni."),
                 _ => ($"{_nome}: Memoria locale (lettura di SharePoint in corso)", LivelloStato.Spento,
                     "Si usano i dati presenti su questo PC finché la lettura non finisce."),
             };
 
+            var strane = stato.DaControllare ?? [];
+            if (strane.Count > 0) Voce.Testo += $" · {strane.Count} da controllare";
+            DaControllare = strane.Count == 0 ? string.Empty : $"Da controllare: {Elenco(strane, "; ")}";
             ModificheLocali = Descrivi(stato);
-            Voce.Suggerimento = HaModificheLocali ? $"{Spiegazione}\n{ModificheLocali}" : Spiegazione;
+            Voce.Suggerimento = string.Join('\n', new[] { Spiegazione, ModificheLocali, DaControllare }.Where(t => t.Length > 0));
         }
+
+        /// <summary>L'ora se è di oggi, altrimenti anche il giorno.</summary>
+        private string? Quando(DateTime? lettura)
+        {
+            DateTime oggi = _adesso().Date;
+            return lettura?.ToString(lettura.Value.Date == oggi ? "HH:mm" : lettura.Value.Year == oggi.Year ? "dd/MM HH:mm" : "dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        private static string Elenco(IReadOnlyList<string> voci, string separatore) =>
+            string.Join(separatore, voci.Take(VociElencate)) + (voci.Count > VociElencate ? $" e altre {voci.Count - VociElencate}" : string.Empty);
 
         private static string Descrivi(StatoFonte stato)
         {
             int quante = stato.ModificheLocali.Count;
             if (quante == 0) return string.Empty;
-            string elenco = string.Join(", ", stato.ModificheLocali.Take(VociElencate)) + (quante > VociElencate ? $" e altre {quante - VociElencate}" : string.Empty);
+            string elenco = Elenco(stato.ModificheLocali, ", ");
             return quante == 1
                 ? $"1 modifica locale, diversa da SharePoint e mantenuta: {elenco}"
                 : $"{quante} modifiche locali, diverse da SharePoint e mantenute: {elenco}";
@@ -84,21 +113,28 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
 
         /// <param name="sincronizzazione">Quella dell'attivazione in corso; null se non è ancora partita o è già ferma.</param>
         /// <param name="conferma">Chiede all'utente prima di buttare le modifiche locali; null per la finestra di dialogo.</param>
-        internal StatoDatiCondivisi(Func<SincronizzazioneSharePoint?> sincronizzazione, Func<string, bool>? conferma = null)
+        /// <param name="adesso">L'orologio; null per quello vero.</param>
+        internal StatoDatiCondivisi(Func<SincronizzazioneSharePoint?> sincronizzazione, Func<string, bool>? conferma = null, Func<DateTime>? adesso = null)
         {
+            adesso ??= () => DateTime.Now;
+            (Treni, Mail, Destinatari, Strumenti) = (new("Treni", adesso), new("Mail", adesso), new("Destinatari", adesso), new("Strumenti", adesso));
             _sincronizzazione = sincronizzazione ?? throw new ArgumentNullException(nameof(sincronizzazione));
             _conferma = conferma ?? ChiediConferma;
             RicaricaCommand = new RelayCommand(_ => Avvia(s => s.RicaricaAsync()), _ => !LetturaInCorso);
-            UsaSharePointTreniCommand = new RelayCommand(_ => Sostituisci(treni: true), _ => !LetturaInCorso);
-            UsaSharePointMailCommand = new RelayCommand(_ => Sostituisci(treni: false), _ => !LetturaInCorso);
+            UsaSharePointTreniCommand = new RelayCommand(_ => Sostituisci(Treni, s => s.UsaSharePointAsync(treni: true)), _ => !LetturaInCorso);
+            UsaSharePointMailCommand = new RelayCommand(_ => Sostituisci(Mail, s => s.UsaSharePointAsync(treni: false)), _ => !LetturaInCorso);
+            UsaSharePointStrumentiCommand = new RelayCommand(_ => Sostituisci(Strumenti, s => s.UsaSharePointStrumentiAsync()), _ => !LetturaInCorso);
         }
 
-        public IndicatoreOrigine Treni { get; } = new("Treni");
+        public IndicatoreOrigine Treni { get; }
 
-        public IndicatoreOrigine Mail { get; } = new("Mail");
+        public IndicatoreOrigine Mail { get; }
 
         /// <summary>Chi riceve le mail «DDC &amp; Report»: si vede solo in Sviluppo › Destinatari mail.</summary>
-        public IndicatoreOrigine Destinatari { get; } = new("Destinatari");
+        public IndicatoreOrigine Destinatari { get; }
+
+        /// <summary>Gli strumenti di misura: si vede anche in Sviluppo › Strumentazioni.</summary>
+        public IndicatoreOrigine Strumenti { get; }
 
         private bool _letturaInCorso;
         public bool LetturaInCorso
@@ -110,20 +146,27 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         public ICommand RicaricaCommand { get; }
         public ICommand UsaSharePointTreniCommand { get; }
         public ICommand UsaSharePointMailCommand { get; }
+        public ICommand UsaSharePointStrumentiCommand { get; }
 
         internal void Applica(OrigineDatiCambiata evento)
         {
             Treni.Applica(evento.Treni);
             Mail.Applica(evento.Mail);
             if (evento.Destinatari is { } destinatari) Destinatari.Applica(destinatari);
+            if (evento.Strumenti is { } strumenti) Strumenti.Applica(strumenti);
             LetturaInCorso = evento.LetturaInCorso;
         }
 
-        private void Sostituisci(bool treni)
+        /// <summary>La finestra è tornata in vista, magari il giorno dopo.</summary>
+        internal void Rinfresca()
         {
-            var indicatore = treni ? Treni : Mail;
+            foreach (var indicatore in new[] { Treni, Mail, Destinatari, Strumenti }) indicatore.Rinfresca();
+        }
+
+        private void Sostituisci(IndicatoreOrigine indicatore, Func<SincronizzazioneSharePoint, Task> lavoro)
+        {
             if (_conferma($"{indicatore.ModificheLocali}.\n\nSostituirle con la versione di SharePoint? Le modifiche fatte su questo PC andranno perse."))
-                Avvia(s => s.UsaSharePointAsync(treni));
+                Avvia(lavoro);
         }
 
         private void Avvia(Func<SincronizzazioneSharePoint, Task> lavoro)

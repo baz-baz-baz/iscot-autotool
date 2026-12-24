@@ -26,6 +26,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
         public Action<string>? PrimaDiRicevere { get; set; }
         public Action<string>? DuranteLaRicezione { get; set; }
 
+        /// <summary>Falso per un server che non sa dire quanto è grande un file.</summary>
+        public bool DiceLeDimensioni { get; set; } = true;
+
         public IClientSoloAggiunta Crea(ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva) => new Client(this, configurazione, approva);
 
         private sealed class Client(ServerInMemoria server, ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva) : IClientSoloAggiunta
@@ -54,12 +57,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
                 return server.File.ContainsKey(nome);
             }
 
+            public long? Dimensione(string nome)
+            {
+                server.Richieste.Add($"dimensione {nome}");
+                return server.DiceLeDimensioni ? server.File[nome].Length : null; // un carattere per byte
+            }
+
             public bool Aggiungi(Stream contenuto, string nome, Action<long> inviati)
             {
                 server.Richieste.Add($"aggiungi {nome}");
                 server.PrimaDiRicevere?.Invoke(nome);
                 if (server.File.ContainsKey(nome)) return false;
-                using var lettore = new StreamReader(contenuto, leaveOpen: true);
+                using var lettore = new StreamReader(contenuto, Encoding.Latin1, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 string testo = lettore.ReadToEnd();
                 server.DuranteLaRicezione?.Invoke(nome);
                 inviati(contenuto.Length);

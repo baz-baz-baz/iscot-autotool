@@ -13,8 +13,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         public static FaseIntervento Di(Intervento i)
         {
             ArgumentNullException.ThrowIfNull(i);
-            if (i.Concluso) return new(LivelloStato.Ok, "Mail preparata");
             if (CatenaIntervento.Manca(i) is not null) return new(LivelloStato.Attenzione, "Da compilare");
+            if (i.Concluso) return new(LivelloStato.Ok, "Completato");
             return i.Generati.Count == 0 ? new(LivelloStato.Attenzione, "Da completare") : new(LivelloStato.Attenzione, "Mail da preparare");
         }
     }
@@ -28,6 +28,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     /// <param name="Archivi">Quanti <c>.zip</c> ci sono.</param>
     public sealed record StatoIntervento(int Cartelle, int Vuote, int Archivi, IReadOnlyList<RigaDocumento> Documenti)
     {
+        /// <summary>In almeno una cartella c'è un file.</summary>
+        public bool Scaricati => Cartelle > Vuote;
+
         /// <summary>Tocca il disco: fuori dal thread UI. Ciò che non si legge conta come mancante.</summary>
         public static StatoIntervento Leggi(Intervento i, ProfiloFiorenza profilo, string work)
         {

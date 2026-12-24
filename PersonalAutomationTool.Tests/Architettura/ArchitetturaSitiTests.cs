@@ -150,8 +150,10 @@ namespace PersonalAutomationTool.Tests.Architettura
         [Fact]
         public void DatiCondivisi_NessunFileInComune()
         {
-            string[] milano = [CondivisiMilano.CartellaCondivisa.NomeTreni, CondivisiMilano.CartellaCondivisa.NomeRubrica, CondivisiMilano.CartellaCondivisa.NomeDestinatari];
-            string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica, CondivisiFiorenza.CartellaCondivisa.NomeDestinatari];
+            string[] milano = [CondivisiMilano.CartellaCondivisa.NomeTreni, CondivisiMilano.CartellaCondivisa.NomeRubrica, CondivisiMilano.CartellaCondivisa.NomeDestinatari,
+                               CondivisiMilano.CartellaCondivisa.NomeStrumenti];
+            string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica, CondivisiFiorenza.CartellaCondivisa.NomeDestinatari,
+                                 CondivisiFiorenza.CartellaCondivisa.NomeStrumenti];
 
             Assert.Empty(milano.Intersect(fiorenza, StringComparer.OrdinalIgnoreCase));
             Assert.All(fiorenza, nome => Assert.Contains("fiorenza", nome, StringComparison.Ordinal));

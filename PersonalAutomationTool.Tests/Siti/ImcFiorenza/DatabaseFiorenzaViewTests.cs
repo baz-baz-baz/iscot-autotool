@@ -133,6 +133,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         [Theory]
         [InlineData("treno", 19L, "Modifiche non salvate: esiste già una riga con lo stesso tipo e lo stesso treno.")]
         [InlineData("tipo", "", "Modifiche non salvate: tipo e treno non possono restare vuoti.")]
+        [InlineData("tipo", "ETR700", "Modifiche non salvate: riga «ETR700 18», «ETR700» non è una flotta di IMC Fiorenza (sono ETR421, ETR521-S1, ETR521).")]
+        [InlineData("software", "STB 08.00.0015", "Modifiche non salvate: riga «ETR421 18», software STB su un ETR421.")]
+        [InlineData("treno", 0L, "Modifiche non salvate: riga «ETR421 0», il treno «0» non è un numero valido.")]
         public void ValoreRifiutato_LoSpiegaENonPerdeNulla(string colonna, object valore, string messaggio)
         {
             AmbienteWpfTest.Esegui(() =>

@@ -106,7 +106,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     Assert.Equal(0, modulo.ContatoreBadge);
                     Assert.All(modulo.AvvisiImpostazioni, a => Assert.False(a.Visibile));
                     AttendiFinoA(() => modulo.VociBarraStato.All(v => v.Livello == LivelloStato.Attenzione));
-                    Assert.Equal(["Treni: Memoria locale (SharePoint non raggiungibile)", "Mail: Memoria locale (SharePoint non raggiungibile)"],
+                    Assert.Equal(["Treni: Memoria locale (SharePoint non raggiungibile)", "Mail: Memoria locale (SharePoint non raggiungibile)", "Strumenti: Memoria locale (SharePoint non raggiungibile)"],
                         modulo.VociBarraStato.Select(v => v.Testo));
                     Assert.Equal("Cerca una pagina o un intervento…", modulo.SegnapostoRicerca);
                 }
@@ -137,9 +137,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     var interventi = modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi);
                     Assert.IsType<InterventiView>(interventi!.Contenuto);
                     Assert.Equal(("Interventi", ImcFiorenzaSiteModule.ChiaveInterventi), (interventi.Titolo, interventi.VoceEvidenziata));
+                    var consegne = modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveConsegne);
+                    Assert.IsType<PassaggioConsegneView>(consegne!.Contenuto);
+                    Assert.Equal(("Passaggio consegne", ImcFiorenzaSiteModule.ChiaveConsegne), (consegne.Titolo, consegne.VoceEvidenziata));
+                    modulo.PaginaMostrata(ImcFiorenzaSiteModule.ChiaveConsegne);
                     Assert.Null(modulo.ApriPagina("verifiche"));
                     Assert.Null(modulo.ApriPagina(ChiaviShell.Impostazioni));
-                    Assert.Equal(["Panoramica", "Interventi", "Foglio di lavoro", "Dichiarazione di conformità (DDC)", "NC manuale (rapporto di non conformità)", "Impostazioni", "LOG & DUMP (cartella work): cambia posizione", "Sviluppo (protetto)", "Nuovo intervento – crea cartelle LOG e DUMP"], modulo.VociRicerca().Select(v => v.Etichetta));
+                    Assert.Equal(["Panoramica", "Interventi", "Passaggio consegne", "Report Interventi", "Foglio di lavoro", "Dichiarazione di conformità (DDC)", "NC manuale (rapporto di non conformità)", "Impostazioni", "LOG & DUMP (cartella work): cambia posizione", "Sviluppo (protetto)", "Nuovo intervento – crea cartelle LOG e DUMP"], modulo.VociRicerca().Select(v => v.Etichetta));
                 }
                 finally
                 {
@@ -227,9 +231,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 {
                     foreach (var (chiave, titolo) in new[] { (ImcFiorenzaSiteModule.ChiaveFoglio, "Foglio di lavoro"), (ImcFiorenzaSiteModule.ChiaveDdc, "Dichiarazione di conformità"), (ImcFiorenzaSiteModule.ChiaveNc, "NC manuale") })
                     {
-                        Assert.Contains(modulo.VociNavigazione, v => v.Chiave == chiave);
+                        Assert.DoesNotContain(modulo.VociNavigazione, v => v.Chiave == chiave); // ci si arriva dall'intervento o dalla ricerca
                         var pagina = modulo.ApriPagina(chiave)!;
-                        Assert.Equal((titolo, chiave), (pagina.Titolo, pagina.VoceEvidenziata));
+                        Assert.Equal((titolo, ImcFiorenzaSiteModule.ChiaveInterventi), (pagina.Titolo, pagina.VoceEvidenziata));
                         Assert.Same(pagina.Contenuto, modulo.ApriPagina(chiave)!.Contenuto);
 
                         var vm = (DocumentoViewModel)((DocumentoView)pagina.Contenuto).DataContext;
@@ -268,7 +272,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     modulo.ApriPagina(ImcFiorenzaSiteModule.ChiavePanoramica); // cambiare pagina non perde nulla
 
                     Assert.Equal("dati non salvati nel documento «Documento finto»", modulo.ModificheNonSalvate());
-                    Assert.Equal("Andranno persi i dati non salvati nel documento «Documento finto».", modulo.AvvisoUscita);
+                    Assert.Equal("In IMC Fiorenza non è tutto salvato: dati non salvati nel documento «Documento finto». Uscendo si perde.", DomandaUscita.Perdite(modulo));
                 }
                 finally
                 {
@@ -338,7 +342,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                         "CREATE TABLE indirizzi_email (id INTEGER PRIMARY KEY, nome TEXT, email TEXT, categoria TEXT)",
                         "INSERT INTO indirizzi_email (email) VALUES ('uno@example.com')"));
 
-                    AttendiFinoA(() => modulo.VociBarraStato.All(v => v.Livello == LivelloStato.Ok));
+                    AttendiFinoA(() => modulo.VociBarraStato.Take(2).All(v => v.Livello == LivelloStato.Ok));
+                    AttendiFinoA(() => modulo.VociBarraStato[2].Testo == "Strumenti: Memoria locale (su SharePoint non c'è ancora il file)");
                     AttendiFinoA(() => sviluppo.Database.Griglia.Items.Count == 2);
                     Assert.StartsWith("Treni: SharePoint (aggiornato ", modulo.VociBarraStato[0].Testo);
                     Assert.Contains("2 treni · 1 indirizzo in rubrica", impostazioni.Riepilogo);
@@ -505,6 +510,19 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         }
 
         [Fact]
+        public void Profilo_FileRovinato_VuotoELoSiScriveNelLog()
+        {
+            File.WriteAllText(Path.Combine(_cartellaSito.FullName, ProfiloFiorenza.NomeFile), "{ rovinato");
+            var anomalie = new System.Collections.Generic.List<string>();
+            var profilo = new ProfiloFiorenza();
+
+            profilo.Carica(_cartellaSito.FullName, (contesto, errore) => anomalie.Add($"{contesto}: {errore!.GetType().Name}"));
+
+            Assert.True(profilo.Vuoto);
+            Assert.Contains("profilo del tecnico non leggibile", Assert.Single(anomalie));
+        }
+
+        [Fact]
         public void Profilo_SenzaAttivazione_NonSiSalva()
         {
             var profilo = new ProfiloFiorenza();
@@ -524,9 +542,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
                 Assert.False(sblocco.Sblocca("password sbagliata"));
                 Assert.True(sblocco.PasswordErrata);
-                Assert.True(sblocco.Sblocca("12345"));
+                Assert.False(sblocco.Sbloccato);
+                sblocco.DimenticaErrore();
                 Assert.False(sblocco.PasswordErrata);
-                Assert.True(sblocco.Sbloccato);
+                sblocco.Apri(); // la password vera non è nei test
 
                 var pagina = modulo.CreaPaginaSviluppo();
                 Assert.IsType<SviluppoFiorenzaView>(pagina);
@@ -643,7 +662,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     var angolo = pagina.SchedaWork.TranslatePoint(new Point(), pagina.Pagina);
                     Assert.Equal(0, angolo.X);
                     Assert.True(pagina.Destra.TranslatePoint(new Point(), pagina.Pagina).X > pagina.SchedaWork.ActualWidth);
-                    Assert.Equal((Visibility.Visible, Visibility.Visible), (pagina.SchedaLogDump.Visibility, pagina.SchedaInterventi.Visibility));
+                    Assert.All(new FrameworkElement[] { pagina.SchedaLogDump, pagina.SchedaInterventi }, s => Assert.Equal(Visibility.Visible, s.Visibility));
 
                     modulo.VociRicerca().Single(v => v.Etichetta.StartsWith("LOG & DUMP", StringComparison.Ordinal)).Esegui();
                     pagina.BtnInterventi.Command.Execute(null);

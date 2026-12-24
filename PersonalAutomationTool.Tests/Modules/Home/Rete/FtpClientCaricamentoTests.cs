@@ -71,7 +71,7 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
             File.WriteAllBytes(esistente, [1, 2, 3]);
 
             string remotoEsistente = $"{ServerFtpFinto.DirectoryIniziale}/{Path.GetFileName(esistente)}";
-            _server.File[remotoEsistente] = [9, 9, 9, 9];
+            _server.File[remotoEsistente] = [9, 9, 9];
 
             bool approvazioneChiesta = false;
             var riepilogo = new CaricamentoReteService(_log).Invia(
@@ -86,7 +86,7 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
             Assert.Empty(riepilogo.Errori);
 
             // Il file già presente è intatto; il nuovo è arrivato identico, nella directory iniziale.
-            Assert.Equal(new byte[] { 9, 9, 9, 9 }, _server.File[remotoEsistente]);
+            Assert.Equal(new byte[] { 9, 9, 9 }, _server.File[remotoEsistente]);
             Assert.Equal(contenutoNuovo, _server.File[$"{ServerFtpFinto.DirectoryIniziale}/{Path.GetFileName(nuovo)}"]);
             Assert.Equal(2, _server.File.Count);
 
@@ -94,6 +94,23 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
             Assert.Single(_server.Verbi, "STOR");
             Assert.Contains("QUIT", _server.Verbi);
             Assert.False(approvazioneChiesta); // FTP in chiaro: nessun certificato da approvare
+        }
+
+        [Fact]
+        public void Invia_FileIncompletoSulServer_LoDice_SenzaToccarlo()
+        {
+            string file = Path.Combine(_cartella, "a.zip");
+            File.WriteAllBytes(file, new byte[2_000]);
+            string remoto = $"{ServerFtpFinto.DirectoryIniziale}/a.zip";
+            _server.File[remoto] = new byte[500];
+
+            var riepilogo = new CaricamentoReteService(_log).Invia(Configurazione(), [file], _ => false);
+
+            Assert.Empty(riepilogo.GiaPresenti);
+            Assert.Contains("500 byte invece di 2.000 byte", Assert.Single(riepilogo.Errori).Motivo);
+            Assert.Equal(500, _server.File[remoto].Length);
+            AssertSoloComandiAmmessi();
+            Assert.DoesNotContain("STOR", _server.Verbi);
         }
 
         [Fact]

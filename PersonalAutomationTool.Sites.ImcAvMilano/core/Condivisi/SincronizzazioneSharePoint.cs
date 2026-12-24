@@ -29,8 +29,8 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
     }
 
     /// <summary>
-    /// I dati condivisi di IMC AV Milano, prima da SharePoint e altrimenti da ciò che c'è già sul PC: treni, rubrica e
-    /// destinatari, ognuno per conto suo.
+    /// I dati condivisi di IMC AV Milano, prima da SharePoint e altrimenti da ciò che c'è già sul PC: treni, rubrica,
+    /// destinatari e strumenti, ognuno per conto suo.
     ///
     /// <para>
     /// <b>Lettura.</b> All'attivazione, quando un file condiviso cambia (watcher con debounce), e su richiesta. Un contenuto
@@ -52,6 +52,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
         private readonly EventBus _bus;
         private readonly Func<string> _cartella;
         private readonly FonteCondivisa _treni, _rubrica, _destinatari;
+        private readonly FonteCondivisa? _strumenti;
         private readonly TempiSincronizzazione _tempi;
         private readonly SorveglianzaCartellaSincronizzata _sorveglianza;
         private readonly Timer _ritentativo;
@@ -67,12 +68,12 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
 
         /// <param name="cartella">La cartella condivisa, risolta di nuovo a ogni lettura.</param>
         internal SincronizzazioneSharePoint(EventBus bus, Func<string> cartella, string cartellaSnapshot, FonteCondivisa treni, FonteCondivisa rubrica,
-                                            FonteCondivisa destinatari, TempiSincronizzazione? tempi = null)
+                                            FonteCondivisa destinatari, TempiSincronizzazione? tempi = null, FonteCondivisa? strumenti = null)
         {
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _cartella = cartella ?? throw new ArgumentNullException(nameof(cartella));
             _cartellaSnapshot = cartellaSnapshot;
-            (_treni, _rubrica, _destinatari) = (treni, rubrica, destinatari);
+            (_treni, _rubrica, _destinatari, _strumenti) = (treni, rubrica, destinatari, strumenti);
             _tempi = tempi ?? new TempiSincronizzazione();
             _sorveglianza = new SorveglianzaCartellaSincronizzata(
                 nome => Fonti.Any(f => f.NomeFile.Equals(nome, StringComparison.OrdinalIgnoreCase)),
@@ -88,12 +89,13 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
             return new SincronizzazioneSharePoint(bus, CartellaCondivisa.Risolvi, snapshot,
                 new FonteTreni(snapshot, PercorsiMilano.DatabaseFile(CartellaCondivisa.NomeTreni), () => FlotteCache.RicaricaEAnnuncia(bus)),
                 new FonteRubrica(snapshot, PercorsiMilano.DatabaseFile(CartellaCondivisa.NomeRubrica)),
-                new FonteDestinatari(snapshot, PercorsiMilano.DataFile(NomeDestinatariLocali)));
+                new FonteDestinatari(snapshot, PercorsiMilano.DataFile(NomeDestinatariLocali)),
+                strumenti: new FonteStrumenti(snapshot, PercorsiMilano.DatabaseFile(CartellaCondivisa.NomeStrumenti)));
         }
 
         internal const string NomeDestinatariLocali = "destinatari.json";
 
-        private IReadOnlyList<FonteCondivisa> Fonti => [_treni, _rubrica, _destinatari];
+        private IReadOnlyList<FonteCondivisa> Fonti => _strumenti is { } strumenti ? [_treni, _rubrica, _destinatari, strumenti] : [_treni, _rubrica, _destinatari];
 
         // ------------------------------------------------------------------ ciclo di vita
 
@@ -147,7 +149,11 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
 
         /// <summary>«Usa la versione di SharePoint»: butta le modifiche locali dei treni, o di rubrica e destinatari.</summary>
         internal Task UsaSharePointAsync(bool treni) =>
-            AggiornaAsync("modifiche locali sostituite dall'utente", manuale: true, vince: f => (f == _treni) == treni);
+            AggiornaAsync("modifiche locali sostituite dall'utente", manuale: true, vince: f => f != _strumenti && (f == _treni) == treni);
+
+        /// <summary>Come <see cref="UsaSharePointAsync"/>, per gli strumenti.</summary>
+        internal Task UsaSharePointStrumentiAsync() =>
+            AggiornaAsync("modifiche locali sostituite dall'utente", manuale: true, vince: f => f == _strumenti);
 
         /// <summary>L'utente è tornato sulla finestra: buon momento per riprovare, se si è in ripiego o la cartella è sparita.</summary>
         internal void Ricontrolla()
@@ -155,7 +161,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
             if (_fermata != 0 || Environment.TickCount64 - Interlocked.Read(ref _ultimoTentativo) < _tempi.IntervalloMinimoFinestra.TotalMilliseconds) return;
             _ = Task.Run(() =>
             {
-                bool serve = Fonti.Any(f => f.Stato.Origine != OrigineDati.SharePoint) || !Directory.Exists(_cartella());
+                bool serve = InRipiego() || !Directory.Exists(_cartella());
                 return serve ? AggiornaAsync("ritorno sulla finestra") : Task.CompletedTask;
             });
         }
@@ -200,8 +206,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
             }
             finally
             {
-                bool inRipiego = Fonti.Any(f => f.Stato.Origine != OrigineDati.SharePoint);
-                try { if (_fermata == 0) _ritentativo.Change(inRipiego ? _tempi.RitentativoInRipiego : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); }
+                try { if (_fermata == 0) _ritentativo.Change(InRipiego() ? _tempi.RitentativoInRipiego : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); }
                 catch (ObjectDisposedException) { }
                 _turno.Release();
             }
@@ -217,7 +222,8 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
                 _arresto.Token.ThrowIfCancellationRequested();
                 if (esito.Contenuto is not { } contenuto)
                 {
-                    Ripiega(fonte, EsitoLettura.Descrivi(esito.Motivo ?? MotivoNonLetto.ErroreDiLettura), esito.Dettaglio, perche);
+                    Ripiega(fonte, EsitoLettura.Descrivi(esito.Motivo ?? MotivoNonLetto.ErroreDiLettura), esito.Dettaglio, perche,
+                        fileAssente: fonte.PuoMancare && esito.Motivo == MotivoNonLetto.FileMancante);
                     return;
                 }
 
@@ -251,21 +257,27 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
             }
         }
 
+        /// <summary>
+        /// Qualcosa manca da SharePoint e può tornare. Un file che nessuno ha ancora messo (strumenti) non conta: quando arriverà lo dirà il watcher,
+        /// e intanto non serve riprovare a intervalli.
+        /// </summary>
+        private bool InRipiego() => Fonti.Any(f => f.Stato is { Origine: not OrigineDati.SharePoint, FileAssente: false });
+
         private void DaSharePoint(FonteCondivisa fonte, string esito, string perche, bool registra)
         {
             if (registra || fonte.Stato.Origine != OrigineDati.SharePoint)
                 AnomalieMilano.RegistraDiagnostica($"Dati condivisi · {fonte.Nome}: {Origine(fonte.Stato)} → SharePoint ({esito}; {perche})");
-            fonte.Stato = fonte.Stato with { Origine = OrigineDati.SharePoint, AggiornataAlle = DateTime.Now, Motivo = null };
+            fonte.Stato = fonte.Stato with { Origine = OrigineDati.SharePoint, AggiornataAlle = DateTime.Now, Motivo = null, FileAssente = false };
             RicalcolaModifiche(fonte);
         }
 
-        private static void Ripiega(FonteCondivisa fonte, string motivo, string? dettaglio, string perche, bool fileRaggiunto = false)
+        private static void Ripiega(FonteCondivisa fonte, string motivo, string? dettaglio, string perche, bool fileRaggiunto = false, bool fileAssente = false)
         {
             // Una riga per passaggio, non una per tentativo: lo stesso motivo due volte di fila non aggiunge nulla.
             if (fonte.Stato.Origine != OrigineDati.MemoriaLocale || fonte.Stato.Motivo != motivo)
                 AnomalieMilano.RegistraDiagnostica(
                     $"Dati condivisi · {fonte.Nome}: {Origine(fonte.Stato)} → copia locale ({motivo}; {perche}). {dettaglio}");
-            fonte.Stato = fonte.Stato with { Origine = OrigineDati.MemoriaLocale, Motivo = motivo, FileRaggiunto = fileRaggiunto };
+            fonte.Stato = fonte.Stato with { Origine = OrigineDati.MemoriaLocale, Motivo = motivo, FileRaggiunto = fileRaggiunto, FileAssente = fileAssente };
         }
 
         private static string Origine(StatoFonte stato) => stato.Origine switch
@@ -329,7 +341,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
 
         private void Pubblica(bool letturaInCorso)
         {
-            if (_fermata == 0) _bus.Pubblica(new OrigineDatiCambiata(StatoTreni(), StatoMail(), letturaInCorso));
+            if (_fermata == 0) _bus.Pubblica(new OrigineDatiCambiata(StatoTreni(), StatoMail(), letturaInCorso, _strumenti?.Stato));
         }
 
         /// <summary>Le copie di lavoro di un'attivazione interrotta a metà.</summary>

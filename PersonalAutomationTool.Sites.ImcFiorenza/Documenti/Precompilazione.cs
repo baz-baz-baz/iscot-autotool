@@ -21,8 +21,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <summary>Gli strumenti utilizzati nel foglio di lavoro: tipo, numero di serie, scadenza della taratura.</summary>
         private static IReadOnlyList<(string Tipo, string Seriale, string Scadenza)> Strumenti { get; } = [("C45", "G45", "K45"), ("C46", "G46", "K46")];
 
-        /// <summary>I campi del foglio di lavoro che un tecnico scrive una volta e poi restano gli stessi: telefono, manutentore, strumenti.</summary>
-        internal static IReadOnlyList<string> Abituali { get; } = ["B13", "D13", .. Strumenti.SelectMany(s => new[] { s.Tipo, s.Seriale, s.Scadenza })];
+        /// <summary>Quanti strumenti entrano nel foglio di lavoro.</summary>
+        internal static int RigheStrumenti => Strumenti.Count;
+
+        /// <summary>I campi del foglio di lavoro che un tecnico scrive una volta e poi restano gli stessi: telefono e manutentore.</summary>
+        internal static IReadOnlyList<string> Abituali { get; } = ["B13", "D13"];
 
         /// <summary>Ciò che il prossimo intervento dello stesso tecnico riprende da questo: le correzioni al foglio di lavoro che valgono sempre.</summary>
         public static IReadOnlyDictionary<string, string> DaRicordare(Intervento i)
@@ -31,31 +34,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             var campi = i.Abituali.ToDictionary(c => c.Key, c => c.Value);
             foreach (var (campo, valore) in i.Correzioni.Where(c => c.Key.StartsWith(DocumentiIntervento.PrefissoReport, StringComparison.Ordinal)).SelectMany(c => c.Value).Where(c => Abituali.Contains(c.Key)))
                 campi[campo] = valore;
-            return campi.Where(c => c.Value.Trim().Length > 0).ToDictionary(c => c.Key, c => c.Value);
-        }
-
-        /// <summary>
-        /// Gli abituali che valgono per un foglio: gli strumenti solo se si è sostituito un apparato, e mai con la taratura scaduta il giorno
-        /// dell'intervento.
-        /// </summary>
-        internal static IReadOnlyDictionary<string, string> AbitualiPer(Intervento i, IReadOnlyList<LavoroCabina> lavori)
-        {
-            var campi = i.Abituali.Where(c => Abituali.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value);
-            foreach (var (tipo, seriale, scadenza) in Strumenti)
-            {
-                bool valido = lavori.Any(l => l.Sostituzioni.Count > 0) && DataOra.Data(campi.GetValueOrDefault(scadenza, string.Empty)) is { } fino && fino >= i.Giorno.Date;
-                if (!valido) foreach (string campo in new[] { tipo, seriale, scadenza }) campi.Remove(campo);
-            }
-            return campi;
+            return campi.Where(c => Abituali.Contains(c.Key) && c.Value.Trim().Length > 0).ToDictionary(c => c.Key, c => c.Value);
         }
 
         /// <summary>Si è sostituito un apparato, ma nel foglio di lavoro non c'è scritto con quale strumento.</summary>
         internal static bool SenzaStrumenti(Intervento i, IReadOnlyList<LavoroCabina> lavori)
         {
             var scritti = i.Correzioni.GetValueOrDefault(DocumentiIntervento.ChiaveReport(lavori[0]));
-            var abituali = AbitualiPer(i, lavori);
-            return lavori.Any(l => l.Sostituzioni.Count > 0) &&
-                   Strumenti.All(s => (scritti?.GetValueOrDefault(s.Tipo) ?? abituali.GetValueOrDefault(s.Tipo) ?? string.Empty).Trim().Length == 0);
+            return i.Strumenti.Count == 0 && lavori.Any(l => l.Sostituzioni.Count > 0) && Strumenti.All(s => (scritti?.GetValueOrDefault(s.Tipo) ?? string.Empty).Trim().Length == 0);
         }
 
         /// <summary>Il foglio di lavoro di un treno, per tutte le cabine su cui si è lavorato.</summary>
@@ -92,6 +78,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             if (primo.Software.StartsWith("STB", StringComparison.OrdinalIgnoreCase))
                 (campi["B18"], campi["H10"], campi["K10"]) = (@"SCMT\STB", "SSB STB ROCK MANUALE", "2.01");
             else if (primo.Software.StartsWith("ELO", StringComparison.OrdinalIgnoreCase)) campi["B18"] = "ELO SCMT";
+
+            foreach (var (posto, strumento) in Strumenti.Zip(i.Strumenti))
+                (campi[posto.Tipo], campi[posto.Seriale], campi[posto.Scadenza]) = (strumento.Nome, strumento.Seriale, strumento.TestoScadenza);
 
             int riga = 40;
             foreach (var s in lavori.SelectMany(l => l.Sostituzioni).Take(RigheApparati))

@@ -40,11 +40,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
             Assert.Equal(Path.Combine(_cartellaSito.FullName, "database", "imc_fiorenza.db"), database.Percorso);
             Assert.True(File.Exists(database.Percorso));
-            Assert.Equal(new StatoDatabaseFiorenza(4, 3, 130, 0), database.LeggiStato());
-            Assert.Equal(4, DatabaseFiorenza.VersioneCorrente);
+            Assert.Equal(new StatoDatabaseFiorenza(5, 3, 130, 0), database.LeggiStato());
+            Assert.Equal(5, DatabaseFiorenza.VersioneCorrente);
 
             using var connessione = database.ApriConnessione();
-            Assert.Equal(["flotte", "indirizzi_email"], Tabelle(connessione));
+            Assert.Equal(["flotte", "indirizzi_email", "strumenti"], Tabelle(connessione));
             Assert.Equal(["id", "tipo", "treno", "software", "note"], Colonne(connessione, "flotte"));
             Assert.Equal(["id", "nome", "email", "categoria"], Colonne(connessione, "indirizzi_email"));
         }
@@ -149,7 +149,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
             Assert.Equal(["ETR421 42 ELO 00.00.0009 -", "ETR521 24 STB 08.00.0013 -"], Treni(database));
             using var dopo = database.ApriConnessione();
-            Assert.Equal(["flotte", "indirizzi_email"], Tabelle(dopo));
+            Assert.Equal(["flotte", "indirizzi_email", "strumenti"], Tabelle(dopo));
         }
 
         /// <summary>

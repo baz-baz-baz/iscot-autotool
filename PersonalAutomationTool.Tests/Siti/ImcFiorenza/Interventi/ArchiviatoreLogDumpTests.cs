@@ -108,6 +108,42 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal([log], Directory.GetFileSystemEntries(Treno));
         }
 
+        /// <summary>Uno ZIP fatto a mano con qualcosa in più non si perde, e non finisce fra quelli da inviare; se ha solo gli stessi file si sostituisce.</summary>
+        [Fact]
+        public void Comprimi_ZipFattoAManoConAltro_RestaAccanto()
+        {
+            string log = Cartella(Log, "a.txt");
+            using (var aMano = ZipFile.Open(log + ".zip", ZipArchiveMode.Create))
+            {
+                aMano.CreateEntry("a.txt"); // solo il contenuto, senza la cartella
+                using var testo = new StreamWriter(aMano.CreateEntry("foto del quadro.txt").Open());
+                testo.Write("solo qui");
+            }
+
+            var esito = Comprimi(log);
+
+            Assert.Equal([log + ".zip"], esito.Creati);
+            string daParte = Path.Combine(Treno, Assert.Single(esito.MessiDaParte));
+            using (var zip = ZipFile.OpenRead(daParte)) Assert.Equal(["a.txt", "foto del quadro.txt"], zip.Entries.Select(v => v.FullName));
+            using (var zip = ZipFile.OpenRead(log + ".zip")) Assert.Equal([$"{Log}/a.txt"], zip.Entries.Select(v => v.FullName));
+            Assert.Equal([log + ".zip"], PersonalAutomationTool.Sites.ImcFiorenza.Rete.InvioInRete.Archivi(Treno));
+            Assert.Contains(CatenaIntervento.Descrivi(esito), v => v.Tono == TonoEsito.Avviso && v.Testo.Contains(Path.GetFileName(daParte)));
+
+            File.WriteAllText(Path.Combine(log, "a.txt"), "cresciuto");
+            Assert.Empty(Comprimi(log).MessiDaParte);
+            Assert.Equal(2, Directory.GetFiles(Treno).Length);
+        }
+
+        [Fact]
+        public void Comprimi_FileInUso_LoDiceInItaliano()
+        {
+            string log = Cartella(Log, "a.txt");
+            using var bloccato = new FileStream(Path.Combine(log, "a.txt"), FileMode.Open, FileAccess.Read, FileShare.None);
+
+            Assert.Equal("«a.txt» è in uso in un altro programma. Chiudilo e riprova", Assert.Single(Comprimi(log).NonArchiviate).Motivo);
+            Assert.Empty(Directory.GetFiles(Treno));
+        }
+
         [Fact]
         public void Comprimi_ArchivioRovinato_SiRifa()
         {

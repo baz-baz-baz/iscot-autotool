@@ -5669,7 +5669,7 @@ riavvio di Explorer, file reali su OneDrive, PC senza runtime .NET, l'aggiorname
 > ogni ingresso.
 
 **Richiesta.** Togliere DESTINATARI MAIL e DATABASE dalla navbar principale e raggrupparli in un modulo
-**SVILUPPO**, all'estrema destra, protetto da password (`12345`), in una finestra dedicata con lo stesso
+**SVILUPPO**, all'estrema destra, protetto da password, in una finestra dedicata con lo stesso
 aspetto della principale.
 
 | File | Ruolo |
@@ -7616,7 +7616,7 @@ sia in `App.xaml` sia in `AmbienteWpfTest`.
 
 - Sostituisce la finestra separata di §6.1-quinquagies-bis.
 - La voce "Sviluppo" della barra laterale (lucchetto) apre `SviluppoView`. Senza password la pagina mostra un campo; la
-  password giusta (`AccessoSviluppo`, sempre `12345`) sblocca DESTINATARI MAIL e DATABASE in due linguette.
+  password giusta (`AccessoSviluppo`) sblocca DESTINATARI MAIL e DATABASE in due linguette.
 - `SbloccoSviluppo` (nuovo) tiene lo stato. `ShellViewModel.ImpostaSezione` lo **ri-blocca appena si lascia la
   pagina**: la password si chiede a ogni ingresso, come quando era una finestra.
 - Tolti `SviluppoWindow`, `PasswordSviluppoDialog`, `ModuloSviluppo` e i loro test.
@@ -8303,12 +8303,13 @@ Il pulsante è uno, «Completa intervento», e si può ripremere sempre: fa solo
 - Un documento nato da dati poi cambiati, e non ancora firmato, si rifà da solo.
 - Firmata una delle due copie della DDC, l'altra ne diventa una copia.
 - «Correggi…» apre la pagina del documento già compilata. Ciò che si cambia resta nell'intervento e vale anche rigenerando.
-- **Telefono, manutentore e strumenti** corretti una volta tornano nel prossimo intervento dello stesso tecnico (`Intervento.Abituali`). Gli
-  strumenti solo se si è sostituito un apparato, e mai con la taratura scaduta.
+- **Telefono e manutentore** corretti una volta tornano nel prossimo intervento dello stesso tecnico (`Intervento.Abituali`). Gli strumenti si
+  scelgono dal database Strumentazioni (§6.1-octogies-novies).
 
 **Destinatari.** `destinatari_fiorenza.json` su SharePoint, `{ "a": ["…"], "cc": ["…"] }`, con la copia locale di riserva. La rubrica non dice chi
 va in A e chi in CC, per questo serve un file suo. Finché su SharePoint non c'è, valgono quelli salvati sul PC, presi la prima volta
-dall'ultima «DDC & Report» inviata. Il file lo mette su SharePoint una persona: il programma lo esporta soltanto.
+dall'ultima «DDC & Report» inviata. Il file lo mette su SharePoint una persona: il programma lo esporta soltanto. **C'è dal 24/12/2026**, uguale ai
+destinatari delle ultime 25 mail inviate.
 
 **LOG e DUMP in rete.** Server di Fiorenza, diverso da quello di Milano; configurazione in `sites\imc_fiorenza\network_config.dat`, cifrata con DPAPI.
 - Il contratto `ClientSoloAggiunta` ha solo «c'è già?» e «aggiungi»: cancellare, rinominare, spostare e cambiare cartella **non esistono**,
@@ -8321,7 +8322,7 @@ dall'ultima «DDC & Report» inviata. Il file lo mette su SharePoint una persona
 **Scelte da non rifare.**
 - **Aprire un modello avvia Excel**: in un giro si apre una volta sola per tipo di documento. Con tre NC: da 66 secondi a meno di 35.
 - **Il modello della NC cambia etichette da una versione all'altra** («Ticket», «TICKET:»): si confrontano senza maiuscole e due punti.
-- **Nessuna statistica, Verifica o Passaggio consegne**: Fiorenza non ha una sorgente per quei dati. Non si mostrano sezioni vuote.
+- **Nessuna statistica o Verifica**: Fiorenza non ha una sorgente per quei dati. Non si mostrano sezioni vuote.
 
 **Verifica.** Suite 2144/2144; eseguibile di 95,8 MiB (GitHub ne accetta 100). Giro completo nella finestra vera con i modelli veri e cartelle di prova: OdL, cartelle, Report, DDC, tre NC, ZIP, firma, due mail. Il client
 FTP contro un server locale. **Non provati**: un server SFTP vero e la bozza dentro Outlook.
@@ -8373,6 +8374,99 @@ presente; programma rovinato. **Non provato**: un PC d'officina con proxy o anti
 - I vecchi commit restano raggiungibili da chi ne conosce il codice, finché l'assistenza di GitHub non li elimina. Deve chiederlo il
   proprietario del repository.
 - Prima di ogni commit: nessun file di lavoro vero nel repository, neanche in una cartella di prova. È così che ci era finito il report.
+- **Seconda riscrittura, 24/12/2026**, su richiesta del committente: tolto un cognome rimasto nelle vecchie versioni di questo file. Riscritti 66 commit,
+  `main`, `feature/cantieri` e i 17 tag; contenuto, autori, date e titoli identici. ⚠️ Vale di nuovo: **mai pubblicare da una copia precedente al
+  24/12/2026**.
+
+### 6.1-octogies-novies Strumentazioni nei due siti; Report Interventi, Passaggio consegne e nuova pagina Interventi a Fiorenza (ramo `feature/cantieri`) ⭐⭐⭐
+
+**Richiesta.** L'ergonomia di Milano a Fiorenza, solo con ciò che le serve; il Report Interventi gestito come a Milano ma con `work` come
+appoggio; un database degli strumenti per ciascun sito. Il 24/12/2026 il committente ha precisato: gli strumenti usati vanno nel report che si manda
+per mail (il **Foglio di lavoro**), mai nel Report Interventi, che a Fiorenza deve funzionare esattamente come a Milano.
+
+**Strumentazioni** (tabella `strumenti`: nome, seriale, scadenza, note). Due database, due file SharePoint, due copie del codice.
+
+| Sito | File su SharePoint | Codice | Contenuto |
+|---|---|---|---|
+| Milano | `strumenti_milano.db` | `modules/strumentazioni/`, `core/Condivisi/FonteStrumenti` | **Vuoto**: nessun dato di Fiorenza |
+| Fiorenza | `strumenti_fiorenza.db` | `Strumenti/`, `Pagine/Strumentazioni*` | Estratto dai Report allegati alle sue mail |
+
+- La chiave è il seriale normalizzato: `ABC123`, `ABC 123` e `abc-123` sono lo stesso strumento.
+- Lo stato (valida, in scadenza entro 30 giorni, scaduta) si calcola ogni volta, non si salva.
+- **Estrazione ripetibile**: Sviluppo › Strumentazioni › «Cerca nei Report…» legge i Report di una cartella (`LettoreStrumenti`) e `ConsolidaStrumenti`
+  propone. Vince la scadenza più recente fra quelle confermate da più Report; quelle isolate si scartano e si elencano, perché di solito sono
+  errori di battitura. Nulla si salva senza conferma.
+- Gli strumenti del cliente che compaiono in alcuni Report non si registrano: non sono del cantiere.
+- A Fiorenza si scelgono con un clic nella scheda **Documenti** dell'intervento e finiscono nel Foglio di lavoro, con seriale e scadenza. Il modello
+  ha due righe: dal terzo in poi la pagina lo dice, e valgono i primi due.
+- A Milano c'è solo il database, in Sviluppo › Strumentazioni: il suo report non è cambiato.
+
+**Report Interventi di Fiorenza** (`ReportInterventi/`). È un file Excel che passa di mano: finché è in `work` i colleghi non lo vedono.
+
+| Passo | Classe | Regola |
+|---|---|---|
+| Sposta | `GestioneReport` | Da SharePoint a `work`; una copia va fra i vecchi |
+| Compila | `RigaReport`, `ReportInterventiViewModel` | Un campo per colonna, con i menu del file, già riempito con i dati dell'intervento |
+| Scrivi | `FileReport` | Una riga nuova sotto l'ultima, una per clic. Il resto del foglio resta identico, byte per byte |
+| Riporta | `GestioneReport` | Nome aggiornato con data, ora e tecnico. Mai sopra a un altro file; se intanto ne è comparso un altro, lo si dice |
+
+- È il giro di Milano, con gli stessi pulsanti e messaggi e codice proprio. Come a Milano, premere due volte «Scrivi nel report» scrive due righe.
+- Con più ticket si sceglie il ticket nel suo campo e si scrive di nuovo. Un campo toccato dal tecnico non segue più i dati dell'intervento.
+- Un valore proposto che nel menu non c'è si aggiunge alle voci; il tecnico si riconosce dal nome, preferendo «Iscot».
+- Nel report la flotta resta `ETR521-S1`, anche se mail e documenti dicono ETR522.
+- «Completa intervento» non tocca il Report Interventi, e un intervento è «Completato» con le mail preparate. Che il report manchi lo ricordano la
+  sua scheda e il Passaggio consegne.
+- La cartella è `Hitachi Group\SSB_SST - Interventi Caravaggio Ferrovie Nord Milano`; altrove si indica con `CartellaReportInterventi` in
+  `sharepoint_config.json`. ⚠️ **Contiene lavorazioni vere: chi prova il programma usa sempre una copia.** Nei test il modulo cerca il report
+  dentro la cartella di prova.
+
+**Passaggio consegne** (`Consegne/`). La mail «Passaggio Consegne IMC Fiorenza», come il cantiere la scrive da sempre: le novità del turno in cima,
+sotto l'elenco delle attività in sospeso, ripreso ogni volta dalla mail di prima.
+- Le novità sono già scritte dagli interventi del turno; ciò che il tecnico cambia non si riscrive da solo.
+- Il resto è l'ultima mail ricevuta o inviata, senza la firma di chi l'ha mandata. Una firma che non si riconosce resta: meglio che perdere una riga.
+- I destinatari sono quelli dell'ultima mail **nuova**: una risposta va solo a chi ha scritto.
+- Outlook si legge solo premendo «Prepara mail», e la mail si apre come bozza.
+
+**Pagine.** Il menu ha Nuovo intervento, Panoramica, Interventi e Passaggio consegne. Foglio di lavoro, DDC e NC si aprono dall'intervento o dalla ricerca.
+La pagina Interventi ha cinque schede nell'ordine del lavoro: Dati, LOG e DUMP, Report Interventi, Documenti, Email.
+
+**Verifica.** Suite 2260/2260. Report vero letto in sola lettura: 26 campi e i loro menu, mezzo secondo; la riga nuova provata solo in memoria.
+Excel ha aperto senza riparazioni una copia compilata.
+Mail composta da 24 passaggi consegne veri: manca solo la firma. Lettura dell'ultima da Outlook in meno di mezzo secondo.
+**Non provati**: Sposta e Riporta sulla cartella SharePoint vera, la bozza del passaggio consegne dentro Outlook.
+
+### 6.1-nonagies Le tredici anomalie della verifica di IMC Fiorenza, corrette (24/12/2026, ramo `feature/cantieri`) ⭐⭐⭐
+
+**Richiesta.** Una verifica completa in sola lettura ha trovato tredici anomalie, nessuna critica. Il committente ha chiesto di correggerle tutte.
+
+| # | Anomalia | Adesso |
+|---|---|---|
+| 1 | Un file rimasto a metà sul server risultava «in rete» | `InvioInRete` confronta anche la **grandezza**. Se è diversa l'intervento non è «in rete» e lo si dice; il programma non tocca il file sul server |
+| 2 | Dal menu dell'icona si usciva senza avvisi; un report poteva restare copiato a metà | `DomandaUscita` (Shell) dice che cosa si perde, per ogni «Esci definitivamente». Con un lavoro in corso la chiusura attende fino a 20 s. `FileOperationRetry.MoveSafely` e `CopySafely` danno il nome vero solo alla copia intera |
+| 3 | Modifiche agli interventi perse se il file era bloccato | `ArchivioInterventi` riprova, avvisa, e intanto le salva in `interventi_da_recuperare.json`, che si riprende all'avvio dopo |
+| 4 | «Completa intervento» non parlava delle tarature scadute | `CatenaIntervento.TaratureScadute`: un avviso negli esiti. I documenti si fanno lo stesso |
+| 5 | Un cognome vero in questo file | Tolto, anche dalla storia Git (§6.1-octogies-octies) |
+| 6 | Password di Sviluppo in chiaro nel codice | Solo l'impronta (`ImprontaPassword`, PBKDF2 con sale), anche a Milano. Nei test non c'è più |
+| 7 | Controlli incompleti sui treni | `RegoleTreni`, le stesse per SharePoint e per Sviluppo › Database. «015» è il treno 15 |
+| 8 | Origine dei dati poco chiara | Ora dell'ultima lettura anche dopo un riavvio, con il giorno se non è oggi; gli strumenti nella barra di stato |
+| 9 | ZIP fatto a mano sostituito; messaggi in inglese | Se contiene altro resta accanto come `….zip.<data>.precedente`; `ErroreDiFile` spiega in italiano |
+| 10 | `work` si poteva mettere dentro SharePoint | `SpostamentoWork.Valida` rifiuta `Hitachi Group` e `C:\SP_Sync` |
+| 11 | «Scade oggi» riferito al giorno dell'intervento | `Strumento.DescriviPerIntervento`: solo date |
+| 12 | Errori solo in `Debug.WriteLine` | Nel log del sito, o in `crash.log` per la shell. Una cartella irraggiungibile si scrive una volta, non a ogni tentativo |
+| 13 | `System.Security.Cryptography.Pkcs` 8.0.1 nei test | Riferimento diretto alla 10.0.16 nel progetto dei test |
+
+**Scelte da ricordare.**
+- Un software mancante, o «CR3» su un treno solo quando gli altri hanno «CR2», **si segnala e non si rifiuta** («· 1 da controllare»): può essere un
+  trascinamento di Excel, ma anche il primo treno aggiornato davvero.
+- Per cambiare la password di un sito si scrive il risultato di `ImprontaPassword.Crea("…")` nella costante `Impronta` di quel sito. Una password
+  corta si indovina anche dall'impronta: resta un blocco contro gli errori, non una sicurezza.
+- La data dei file in `condivisi\` è l'ora dell'ultima lettura riuscita: non va cambiata per altri scopi.
+
+**Anche a Milano**, con codice suo: `CaricamentoReteService` confronta la grandezza. Un file diverso va fra quelli da controllare e nel registro diventa
+`DA CONTROLLARE SUL SERVER`: da lì in poi la Panoramica non lo dà più per consegnato, neanche se una versione precedente l'aveva scritto. Se il server non
+dice la grandezza, ciò che il registro diceva prima resta com'era.
+
+**Verifica.** Suite 2288/2288. **Non provati**: server vero, Outlook, cartella SharePoint vera in scrittura, uscita dal menu dell'icona nel programma vero.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

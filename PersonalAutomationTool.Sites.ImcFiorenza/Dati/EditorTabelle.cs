@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
 {
@@ -32,7 +34,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
 
         public string Percorso => _database.Percorso;
 
-        /// <summary>Le tabelle del database, in ordine alfabetico: <c>flotte</c>, <c>indirizzi_email</c>.</summary>
+        /// <summary>
+        /// Le tabelle da modificare qui, in ordine alfabetico: <c>flotte</c>, <c>indirizzi_email</c>. Gli strumenti no: hanno la loro scheda,
+        /// che controlla numeri di serie e scadenze.
+        /// </summary>
         public IReadOnlyList<string> Nomi()
         {
             using var connessione = _database.ApriConnessione();
@@ -41,6 +46,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
             using var lettore = comando.ExecuteReader();
             var nomi = new List<string>();
             while (lettore.Read()) nomi.Add(lettore.GetString(0));
+            nomi.Remove(ArchivioStrumenti.Tabella);
             return nomi;
         }
 
@@ -75,6 +81,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
         /// ha quel software.
         /// </summary>
         /// <returns>Quante righe ha scritto.</returns>
+        /// <exception cref="InvalidDataException">Un treno che viola <see cref="RegoleTreni"/>: non si è scritto nulla.</exception>
         /// <exception cref="SqliteException">
         /// Un vincolo non rispettato o il file non scrivibile: il file resta com'era e le modifiche restano in <paramref name="dati"/>.
         /// </exception>
@@ -85,6 +92,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
             if (modificate.Count == 0) return 0;
 
             Controlla(dati.TableName);
+            if (dati.TableName == Flotte) ControllaTreni(modificate);
             var colonne = dati.Columns.Cast<DataColumn>().Select(c => c.ColumnName).Where(c => c != Chiave).ToList();
             using var connessione = _database.ApriConnessione();
             using var transazione = connessione.BeginTransaction();
@@ -131,6 +139,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
             comando.CommandText = sql;
             if (chiave is { } valore) comando.Parameters.AddWithValue("$chiave", valore);
             return comando.ExecuteScalar();
+        }
+
+        /// <summary>Solo le righe modificate, come il salvataggio: una riga appena aggiunta e ancora da compilare non impedisce di salvare le altre.</summary>
+        private static void ControllaTreni(IEnumerable<DataRow> righe)
+        {
+            foreach (var riga in righe)
+            {
+                string Testo(string colonna) => (Convert.ToString(riga[colonna], CultureInfo.InvariantCulture) ?? string.Empty).Trim();
+                var (tipo, treno) = (Testo("tipo"), Testo("treno"));
+                if (tipo.Length == 0 || treno.Length == 0) continue; // lo dice già il vincolo della tabella
+                if (RegoleTreni.Difetto(tipo, treno, Testo("software")) is { } difetto) throw new InvalidDataException($"riga «{tipo} {treno}», {difetto}.");
+            }
         }
 
         private static object Valore(object cella) => cella switch

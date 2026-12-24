@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.ReportInterventi;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
@@ -20,6 +21,25 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
         private static string[] Testi(IEnumerable<VoceEsito> esiti) => [.. esiti.Select(e => $"{e.Tono}: {e.Testo}")];
 
+        /// <summary>Uno strumento scaduto finisce in un documento legale: lo si dice a ogni giro, una volta sola, e solo se lo era il giorno dell'intervento.</summary>
+        [Fact]
+        public async Task TaraturaScaduta_DettaPrimaDelleMail()
+        {
+            var i = _c.Comincia("2");
+            var giorno = DateOnly.FromDateTime(i.Giorno);
+            _c.Archivio.Modifica(i.Id, x => x with { Strumenti = [new(1, "Multimetro", "PROVA-1", giorno.AddDays(-1), ""), new(2, "Tester", "PROVA-2", giorno, "")] });
+
+            var (esiti, _) = await _c.Completa(i);
+            Assert.Contains("Multimetro PROVA-1", Assert.Single(esiti, e => e.Testo.Contains("Taratura già scaduta")).Testo);
+            Assert.DoesNotContain(esiti, e => e.Testo.Contains("PROVA-2"));
+
+            _c.Firma(i);
+            (esiti, _) = await _c.Completa(i);
+            Assert.Single(_c.Posta.Aperte);
+            Assert.Single(esiti, e => e.Testo.Contains("Taratura già scaduta"));
+            Assert.Contains(await _c.Catena.MailAsync(i.Id, _ => { }, System.Threading.CancellationToken.None), e => e.Tono == TonoEsito.Avviso && e.Testo.Contains("PROVA-1"));
+        }
+
         [Fact]
         public async Task DueCabine_UnReportEUnaDdc_DueMail()
         {
@@ -29,6 +49,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             string ordine = Path.Combine(_c.Treno(i), "OdL.pdf");
             File.WriteAllText(ordine, "odl");
             i = _c.Archivio.Modifica(i.Id, x => x with { Lavori = [.. x.Lavori.Select(l => l with { OrdineDiLavoro = "OdL.pdf" })] })!;
+
+            string interventi = ReportDiProva.SuDisco(_c.Work.Percorso);
+            byte[] comEra = File.ReadAllBytes(interventi);
 
             var (esiti, daFirmare) = await _c.Completa(i);
 
@@ -68,7 +91,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             }
             var finito = _c.Archivio.Trova(i.Id)!;
             Assert.True(finito.Concluso);
+            Assert.Equal((false, true), (finito.ReportScritto, finito.Scaricati));
+            Assert.Equal(comEra, File.ReadAllBytes(interventi)); // nel Report Interventi si scrive solo dalla sua scheda
             Assert.Equal(_c.Adesso, finito.InRete);
+
+            // Un file di log aggiunto dopo: l'archivio si rifà, e quello in rete non è più lo stesso.
+            string cartella = Path.Combine(_c.Work.Percorso, finito.CartelleLogDump().First());
+            File.WriteAllText(Path.Combine(cartella, "aggiunto dopo.txt"), "altro");
+            await _c.Catena.ArchiviAsync(finito.Id, _ => { }, System.Threading.CancellationToken.None);
+            Assert.Null(_c.Archivio.Trova(finito.Id)!.InRete);
+            var rete = await _c.Catena.ReteAsync(finito.Id, _ => { }, System.Threading.CancellationToken.None);
+            Assert.Contains(rete, e => e.Tono == TonoEsito.Errore && e.Testo.Contains("versione precedente"));
+            Assert.Null(_c.Archivio.Trova(finito.Id)!.InRete);
             Assert.Empty(_c.Anomalie);
         }
 

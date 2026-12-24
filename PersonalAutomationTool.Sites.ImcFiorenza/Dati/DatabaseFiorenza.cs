@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Microsoft.Data.Sqlite;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
 {
@@ -16,7 +17,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
 
     /// <summary>
     /// Il database di IMC Fiorenza (AUDIT_SITI.md §7.8): <c>sites\imc_fiorenza\database\imc_fiorenza.db</c>, soltanto suo.
-    /// Due tabelle: <c>flotte</c>, una riga per treno con il suo software, e la rubrica <c>indirizzi_email</c>. Nasce alla prima
+    /// Tre tabelle: <c>flotte</c>, una riga per treno con il suo software, la rubrica <c>indirizzi_email</c> e gli <c>strumenti</c>. Nasce alla prima
     /// attivazione con i treni di Fiorenza già dentro (<c>Dati/flotte_iniziali.sql</c>) e la rubrica vuota; nulla viene da IMC AV
     /// Milano. Da lì in poi i dati sono dell'utente, che li modifica in Sviluppo › Database (<see cref="EditorTabelle"/>).
     ///
@@ -162,6 +163,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Dati
 
                 DROP TABLE precedenti;
                 """),
+            new PassoSchema(5, "Gli strumenti di misura del cantiere, con la scadenza della taratura", ArchivioStrumenti.Ddl),
         ];
 
         /// <summary>I treni di Fiorenza con il loro software: <c>Dati/flotte_iniziali.sql</c>, incorporato nell'assembly.</summary>

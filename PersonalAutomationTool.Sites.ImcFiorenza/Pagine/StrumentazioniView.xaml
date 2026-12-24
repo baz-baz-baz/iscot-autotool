@@ -1,0 +1,216 @@
+<UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.StrumentazioniView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
+             Background="{DynamicResource BrushSfondo}">
+    <!-- Sviluppo › Strumentazioni di IMC Fiorenza: gli strumenti di misura e la scadenza della taratura. Il contesto è StrumentazioniViewModel. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="StiliFiorenza.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+            <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
+            <converters:LivelloStatoBrushConverter x:Key="ColoreLivello"/>
+            <Style x:Key="Etichetta" TargetType="TextBlock" BasedOn="{StaticResource TemaEtichettaCampo}">
+                <Setter Property="Margin" Value="0,0,0,5"/>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,16,28,32">
+            <!-- ===================== Da dove vengono ===================== -->
+            <Border Style="{StaticResource TemaCard}" Padding="16,10" Margin="0,0,0,14">
+                <DockPanel>
+                    <Button x:Name="BtnRicarica" DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding Condivisi.RicaricaCommand}"
+                            VerticalAlignment="Center" Margin="14,0,0,0" ToolTip="Rilegge subito i file della cartella condivisa, senza perdere le modifiche locali">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE753;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                            <TextBlock Text="Ricarica da SharePoint"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel VerticalAlignment="Center">
+                        <DockPanel ToolTip="{Binding Condivisi.Strumenti.Spiegazione}">
+                            <Ellipse Style="{StaticResource TemaPunto}" Fill="{Binding Condivisi.Strumenti.Voce.Livello, Converter={StaticResource ColoreLivello}}" Margin="0,0,9,0"/>
+                            <TextBlock x:Name="TxtOrigine" Text="{Binding Condivisi.Strumenti.Voce.Testo}" FontSize="13" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <TextBlock FontSize="12" Foreground="{DynamicResource BrushAttenzione}" TextWrapping="Wrap" Margin="17,2,0,0"
+                                   Visibility="{Binding Condivisi.Strumenti.HaModificheLocali, Converter={StaticResource VisibileSeVero}}">
+                            <Run Text="{Binding Condivisi.Strumenti.ModificheLocali, Mode=OneWay}"/>
+                            <Hyperlink Command="{Binding Condivisi.UsaSharePointStrumentiCommand}" Foreground="{DynamicResource BrushPrimario}">Usa la versione di SharePoint</Hyperlink>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ===================== Comandi ===================== -->
+            <Border Style="{StaticResource TemaCard}" Padding="16,12" Margin="0,0,0,14">
+                <StackPanel>
+                    <WrapPanel Margin="0,0,0,-8">
+                        <Grid Width="260" Margin="0,0,14,8">
+                            <TextBox x:Name="TxtRicerca" Style="{StaticResource TemaCampo}" Text="{Binding Ricerca, UpdateSourceTrigger=PropertyChanged}" Padding="30,6,8,6"
+                                     AutomationProperties.Name="Cerca uno strumento" ToolTip="Cerca per nome o numero di serie"/>
+                            <TextBlock Text="&#xE721;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushTesto3}" Margin="10,0,0,0"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <TextBlock Text="Nome o numero di serie…" FontSize="13" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center" Margin="31,0,0,0" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Ricerca}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                        <Button x:Name="BtnNuovo" Style="{StaticResource TemaPulsantePrimario}" Command="{Binding NuovoCommand}" Margin="0,0,8,8">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,8,0"/>
+                                <TextBlock Text="Nuovo strumento"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BtnCerca" Style="{StaticResource TemaPulsante}" Command="{Binding CercaNeiReportCommand}" Content="Cerca nei Report…" Margin="0,0,8,8"
+                                ToolTip="Legge una cartella di Report in PDF e ne ricava gli strumenti; non tocca i file"/>
+                        <Button x:Name="BtnEsporta" Style="{StaticResource TemaPulsante}" Command="{Binding EsportaCommand}" Content="Esporta per SharePoint…" Margin="0,0,8,8"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtRiepilogo" Text="{Binding Riepilogo}" Style="{StaticResource TemaTestoTenue}" Margin="0,10,0,0"/>
+                    <TextBlock x:Name="TxtMessaggio" Text="{Binding Messaggio}" TextWrapping="Wrap" FontSize="13" Margin="0,8,0,0" Visibility="{Binding HaMessaggio, Converter={StaticResource VisibileSeVero}}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Errore}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+
+            <!-- ===================== Aggiunta e modifica ===================== -->
+            <Border x:Name="PannelloModifica" Style="{StaticResource TemaCard}" Padding="16,14" Margin="0,0,0,14" Visibility="{Binding InModifica, Converter={StaticResource VisibileSeVero}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding TitoloModifica}" Style="{StaticResource TemaTitoloCard}" Margin="0,0,0,12"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="150"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Nome" Style="{StaticResource Etichetta}"/>
+                            <TextBox x:Name="TxtNome" Style="{StaticResource TemaCampo}" Text="{Binding Nome, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Nome dello strumento"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Serial Number" Style="{StaticResource Etichetta}"/>
+                            <TextBox x:Name="TxtSeriale" Style="{StaticResource TemaCampo}" Text="{Binding Seriale, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numero di serie"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Data di scadenza" Style="{StaticResource Etichetta}"/>
+                            <TextBox x:Name="TxtScadenza" Style="{StaticResource TemaCampo}" Text="{Binding Scadenza, UpdateSourceTrigger=PropertyChanged}" ToolTip="GG/MM/AAAA"
+                                     AutomationProperties.Name="Data di scadenza, giorno mese anno"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="Note" Style="{StaticResource Etichetta}" Margin="0,12,0,5"/>
+                    <TextBox x:Name="TxtNote" Style="{StaticResource TemaCampo}" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Note"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button x:Name="BtnSalva" Style="{StaticResource TemaPulsantePrimario}" Command="{Binding SalvaCommand}" Content="Salva" IsDefault="True" Margin="0,0,8,0"/>
+                        <Button Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding AnnullaCommand}" Content="Annulla"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ===================== Trovati nei Report ===================== -->
+            <Border x:Name="PannelloTrovati" Style="{StaticResource TemaCard}" Padding="16,14" Margin="0,0,0,14" Visibility="{Binding HaTrovati, Converter={StaticResource VisibileSeVero}}">
+                <StackPanel>
+                    <TextBlock Text="Trovati nei Report" Style="{StaticResource TemaTitoloCard}" Margin="0,0,0,8"/>
+                    <ItemsControl ItemsSource="{Binding Trovati}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,0,0,1" Padding="0,8">
+                                    <DockPanel>
+                                        <CheckBox DockPanel.Dock="Left" Style="{StaticResource TemaCasella}" IsChecked="{Binding Scelto}" IsEnabled="{Binding Cambia}" VerticalAlignment="Top" Margin="0,2,10,0"
+                                                  AutomationProperties.Name="{Binding Elemento.Seriale}"/>
+                                        <ContentControl DockPanel.Dock="Right" Content="{Binding Elemento}" ContentTemplate="{StaticResource BadgeTaratura}" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                                        <StackPanel>
+                                            <TextBlock FontSize="13.5" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap">
+                                                <Run Text="{Binding Elemento.Nome, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" · "/><Run Text="{Binding Elemento.Seriale, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Elemento.Scadenza, Mode=OneWay}"/>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Esito}" FontSize="12" Foreground="{DynamicResource BrushTesto2}" Margin="0,2,0,0"/>
+                                            <TextBlock x:Name="Dettaglio" Text="{Binding Dettaglio}" FontSize="12" Foreground="{DynamicResource BrushTesto3}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding HaAnomalie}" Value="True">
+                                        <Setter TargetName="Dettaglio" Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button x:Name="BtnRegistra" Style="{StaticResource TemaPulsantePrimario}" Command="{Binding RegistraCommand}" Content="Registra gli strumenti scelti" Margin="0,0,8,0"/>
+                        <Button Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding LasciaCommand}" Content="Lascia perdere"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ===================== Elenco ===================== -->
+            <Border Style="{StaticResource TemaCard}" Padding="16,6">
+                <StackPanel>
+                    <TextBlock x:Name="TxtVuoto" Text="{Binding TestoVuoto}" Style="{StaticResource TemaTestoTenue}" Margin="0,10" Visibility="{Binding Vuoto, Converter={StaticResource VisibileSeVero}}"/>
+                    <Grid Margin="0,6,0,2" Visibility="{Binding Vuoto, Converter={StaticResource NascostoSeVero}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="190"/>
+                            <ColumnDefinition Width="80"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Nome" Style="{StaticResource TemaEtichettaCampo}"/>
+                        <TextBlock Grid.Column="1" Text="Serial Number" Style="{StaticResource TemaEtichettaCampo}"/>
+                        <TextBlock Grid.Column="2" Text="Scadenza" Style="{StaticResource TemaEtichettaCampo}"/>
+                        <TextBlock Grid.Column="3" Text="Taratura" Style="{StaticResource TemaEtichettaCampo}"/>
+                    </Grid>
+                    <ItemsControl x:Name="Elenco" ItemsSource="{Binding Strumenti}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="0,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="110"/>
+                                            <ColumnDefinition Width="190"/>
+                                            <ColumnDefinition Width="80"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <TextBlock Text="{Binding Nome}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Note}" FontSize="12" Foreground="{DynamicResource BrushTesto3}" TextWrapping="Wrap" Visibility="{Binding HaNote, Converter={StaticResource VisibileSeVero}}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Seriale}" FontFamily="{StaticResource CarattereMono}" FontSize="13" Foreground="{DynamicResource BrushTesto}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Scadenza}" FontSize="13" Foreground="{DynamicResource BrushTesto}" VerticalAlignment="Center"/>
+                                        <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource BadgeTaratura}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                        <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding DataContext.ModificaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                    Content="&#xE70F;" ToolTip="Modifica" AutomationProperties.Name="Modifica"/>
+                                            <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding DataContext.EliminaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                    Content="&#xE74D;" ToolTip="Togli dall'elenco" AutomationProperties.Name="Togli dall'elenco"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

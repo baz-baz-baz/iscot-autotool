@@ -54,14 +54,18 @@ namespace PersonalAutomationTool.Shell.Preferenze
 
         private static readonly JsonSerializerOptions OpzioniScrittura = new() { WriteIndented = true };
 
-        private static readonly Lazy<GlobalPrefsStore> _predefinito = new(() => new GlobalPrefsStore(() => CartellaDati.File(NomeFile)));
+        private static readonly Lazy<GlobalPrefsStore> _predefinito = new(() => new GlobalPrefsStore(() => CartellaDati.File(NomeFile), CrashReporter.RegistraAnomalia));
 
         private readonly Func<string> _percorsoFile;
         private readonly object _lock = new();
 
+        private readonly Action<string, Exception?> _anomalia;
+
         /// <param name="percorsoFile">Il file, calcolato a ogni uso: la cartella dati si sceglie all'avvio.</param>
-        public GlobalPrefsStore(Func<string> percorsoFile)
+        /// <param name="anomalia">Dove dire che il file non si legge; null per non dirlo.</param>
+        public GlobalPrefsStore(Func<string> percorsoFile, Action<string, Exception?>? anomalia = null)
         {
+            _anomalia = anomalia ?? ((_, _) => { });
             _percorsoFile = percorsoFile ?? throw new ArgumentNullException(nameof(percorsoFile));
         }
 
@@ -165,7 +169,7 @@ namespace PersonalAutomationTool.Shell.Preferenze
             }
         }
 
-        private static void Scrivi(string percorso, JsonObject radice)
+        private void Scrivi(string percorso, JsonObject radice)
         {
             string? cartella = Path.GetDirectoryName(percorso);
             if (!string.IsNullOrEmpty(cartella)) Directory.CreateDirectory(cartella);
@@ -181,7 +185,7 @@ namespace PersonalAutomationTool.Shell.Preferenze
                 try { File.Delete(temporaneo); }
                 catch (Exception pulizia) when (pulizia is IOException or UnauthorizedAccessException)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Temporaneo di {NomeFile} non eliminato: {pulizia.Message}");
+                    _anomalia($"Preferenze: temporaneo di {NomeFile} non eliminato", pulizia);
                 }
                 throw;
             }
@@ -190,7 +194,7 @@ namespace PersonalAutomationTool.Shell.Preferenze
         /// <summary>Il contenuto del file come oggetto JSON; <see langword="null"/> se manca o non è un oggetto valido.</summary>
         private JsonObject? LeggiRadice() => LeggiOggetto(PercorsoFile);
 
-        private static JsonObject? LeggiOggetto(string percorso)
+        private JsonObject? LeggiOggetto(string percorso)
         {
             try
             {
@@ -199,7 +203,7 @@ namespace PersonalAutomationTool.Shell.Preferenze
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                System.Diagnostics.Debug.WriteLine($"{Path.GetFileName(percorso)} non leggibile, uso i valori predefiniti: {ex.Message}");
+                _anomalia($"Preferenze: {Path.GetFileName(percorso)} non leggibile, si usano i valori predefiniti", ex);
                 return null;
             }
         }

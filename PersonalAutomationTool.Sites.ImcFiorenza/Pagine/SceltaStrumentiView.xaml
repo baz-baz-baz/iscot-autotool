@@ -1,0 +1,112 @@
+<UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.SceltaStrumentiView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Gli strumenti usati in un intervento: un clic aggiunge, un altro toglie. Il contesto è SceltaStrumentiViewModel. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="StiliFiorenza.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <!-- ===================== Usati ===================== -->
+        <ItemsControl x:Name="ElencoScelti" ItemsSource="{Binding Scelti}" Margin="0,0,0,10" Visibility="{Binding HaScelti, Converter={StaticResource VisibileSeVero}}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="{DynamicResource BrushSuperficie2}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1" CornerRadius="8" Padding="12,4,4,4" Margin="0,0,0,6">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding DataContext.SuCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                        Content="&#xE70E;" FontSize="12" ToolTip="Sposta su" AutomationProperties.Name="Sposta su"/>
+                                <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding DataContext.GiuCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                        Content="&#xE70D;" FontSize="12" ToolTip="Sposta giù" AutomationProperties.Name="Sposta giù"/>
+                                <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding DataContext.TogliCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                        Content="&#xE711;" FontSize="12" ToolTip="Togli dal foglio di lavoro" AutomationProperties.Name="Togli dal foglio di lavoro"/>
+                            </StackPanel>
+                            <ContentControl DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource BadgeTaratura}" VerticalAlignment="Center" Margin="10,0"/>
+                            <TextBlock FontSize="13.5" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap" VerticalAlignment="Center">
+                                <Run Text="{Binding Nome, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding Seriale, Mode=OneWay}"/>
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border x:Name="PannelloAvviso" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10" Visibility="{Binding HaAvviso, Converter={StaticResource VisibileSeVero}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource BrushAttenzioneBordo}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HaScaduti}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource BrushPericoloTenue}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource BrushPericoloBordo}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock x:Name="TxtAvviso" Text="{Binding Avviso}" FontSize="13" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- ===================== Da aggiungere ===================== -->
+        <Button x:Name="BtnUltimi" Style="{StaticResource TemaPulsanteTenue}" Command="{Binding UltimiCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"
+                ToolTip="Gli strumenti dell'ultimo lavoro dello stesso genere" Visibility="{Binding HaUltimi, Converter={StaticResource VisibileSeVero}}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE81C;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                <TextBlock Text="{Binding TestoUltimi}"/>
+            </StackPanel>
+        </Button>
+        <Grid Width="260" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="{Binding HaStrumenti, Converter={StaticResource VisibileSeVero}}">
+            <TextBox x:Name="TxtRicerca" Style="{StaticResource TemaCampo}" Text="{Binding Ricerca, UpdateSourceTrigger=PropertyChanged}" Padding="30,6,8,6"
+                     AutomationProperties.Name="Cerca uno strumento" ToolTip="Cerca per nome o numero di serie"/>
+            <TextBlock Text="&#xE721;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushTesto3}" Margin="10,0,0,0"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            <TextBlock Text="Nome o numero di serie…" FontSize="13" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center" Margin="31,0,0,0" IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Ricerca}" Value="">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+        <ItemsControl x:Name="ElencoDisponibili" ItemsSource="{Binding Disponibili}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Style="{StaticResource TemaPulsante}" Command="{Binding DataContext.AggiungiCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                            Margin="0,0,8,8" ToolTip="{Binding DescrizioneStato}" AutomationProperties.Name="{Binding Seriale}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="11" Margin="0,0,8,0"/>
+                            <TextBlock VerticalAlignment="Center"><Run Text="{Binding Nome, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Seriale, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>
+                            <Ellipse x:Name="Punto" Style="{StaticResource TemaPunto}" Fill="{DynamicResource BrushPuntoOk}" Margin="9,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Stato}" Value="InScadenza">
+                            <Setter TargetName="Punto" Property="Fill" Value="{DynamicResource BrushPuntoAttenzione}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Stato}" Value="Scaduta">
+                            <Setter TargetName="Punto" Property="Fill" Value="{DynamicResource BrushPuntoErrore}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Stato}" Value="SenzaScadenza">
+                            <Setter TargetName="Punto" Property="Fill" Value="{DynamicResource BrushPuntoSpento}"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Name="TxtNessuno" Text="{Binding TestoNessuno}" Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Visibility="{Binding NessunoDisponibile, Converter={StaticResource VisibileSeVero}}"/>
+    </StackPanel>
+</UserControl>

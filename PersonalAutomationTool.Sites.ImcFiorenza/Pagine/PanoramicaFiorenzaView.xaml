@@ -6,7 +6,7 @@
              xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
              Background="{DynamicResource BrushSfondo}">
     <!-- Pagina d'apertura di IMC Fiorenza. A sinistra LOG & DUMP: la cartella work, che si sposta da qui, e i comandi per comprimere e inviare.
-         A destra gli interventi ancora aperti, i turni con quello in corso, la separazione da IMC AV Milano. In una pagina stretta la colonna
+         A destra gli interventi ancora aperti e i turni, con quello in corso. In una pagina stretta la colonna
          di destra va sotto (Pagina_SizeChanged). Il contesto è PanoramicaFiorenzaViewModel, impostato dal modulo del sito. -->
     <UserControl.Resources>
         <ResourceDictionary>
@@ -153,7 +153,7 @@
                     </Border>
 
                     <!-- ===== Turni ===== -->
-                    <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
+                    <Border Style="{StaticResource TemaCard}">
                         <StackPanel>
                             <TextBlock Text="Turni di lavoro" Style="{StaticResource TemaTitoloCard}"/>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,10"
@@ -188,21 +188,6 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- ===== In comune con IMC AV Milano ===== -->
-                    <Border Style="{StaticResource TemaCard}">
-                        <DockPanel>
-                            <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{DynamicResource BrushSuperficie3}"
-                                    VerticalAlignment="Top" Margin="0,0,14,0">
-                                <TextBlock Text="&#xE1D3;" Style="{StaticResource TemaIcona}" FontSize="18" Foreground="{DynamicResource BrushTesto2}"
-                                           HorizontalAlignment="Center"/>
-                            </Border>
-                            <StackPanel>
-                                <TextBlock Text="Separato da IMC AV Milano" Style="{StaticResource TemaTitoloCard}"/>
-                                <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0"
-                                           Text="Nulla è in comune: profilo, database, destinatari delle mail, impostazioni, cartelle e notifiche di IMC Fiorenza sono soltanto suoi. Niente passa da un cantiere all'altro."/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
                 </StackPanel>
             </Grid>
         </StackPanel>

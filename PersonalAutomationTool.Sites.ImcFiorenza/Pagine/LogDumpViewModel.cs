@@ -107,7 +107,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             try { archivi = await Task.Run(() => InvioInRete.Archivi(cartella)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Esiti = [new(TonoEsito.Errore, $"La cartella non si legge: {ex.Message}")];
+                Esiti = [new(TonoEsito.Errore, $"La cartella non si legge: {ErroreDiFile.Spiega(ex)}.")];
                 return;
             }
             if (archivi.Count == 0)

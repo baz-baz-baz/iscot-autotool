@@ -9,14 +9,60 @@ using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
+    /// <summary>Le schede di un intervento, nell'ordine in cui si lavora.</summary>
+    public enum SchedaIntervento
+    {
+        Dati,
+        LogDump,
+        Report,
+        Documenti,
+        Email,
+    }
+
+    /// <summary>La linguetta di una scheda: è anche un passo del lavoro, con a che punto è.</summary>
+    public sealed class PassoIntervento(SchedaIntervento scheda, string nome) : ViewModelBase
+    {
+        public SchedaIntervento Scheda => scheda;
+        public string Numero => ((int)scheda + 1).ToString(CultureInfo.InvariantCulture);
+        public string Nome => nome;
+
+        private LivelloStato _livello = LivelloStato.Spento;
+        public LivelloStato Livello { get => _livello; private set { if (SetProperty(ref _livello, value)) OnPropertyChanged(nameof(Fatto)); } }
+        public bool Fatto => Livello == LivelloStato.Ok;
+
+        private string _stato = string.Empty;
+        public string Stato { get => _stato; private set => SetProperty(ref _stato, value); }
+
+        private bool _prossimo;
+        /// <summary>È il primo che resta da fare.</summary>
+        public bool Prossimo { get => _prossimo; internal set => SetProperty(ref _prossimo, value); }
+
+        private bool _aperta;
+        /// <summary>È la scheda a video.</summary>
+        public bool Aperta { get => _aperta; internal set => SetProperty(ref _aperta, value); }
+
+        /// <summary>Per il suggerimento e per chi usa un lettore di schermo.</summary>
+        public string Descrizione => $"{Nome}: {Stato}";
+
+        internal void Mostra(LivelloStato livello, string stato)
+        {
+            (Livello, Stato) = (livello, stato);
+            OnPropertyChanged(nameof(Descrizione));
+        }
+    }
+
     /// <summary>Una riga di «A che punto è»: un documento, gli archivi, la rete, la mail.</summary>
+    /// <param name="Gruppo">La scheda in cui compare.</param>
     /// <param name="Apri">Apre il file; null se non c'è.</param>
     /// <param name="Correggi">Apre la pagina che lo compila; null se la riga non è un documento.</param>
-    public sealed record RigaPasso(LivelloStato Livello, string Titolo, string Stato, ICommand? Apri = null, ICommand? Correggi = null)
+    /// <param name="Nota">Una riga in più, es. l'oggetto della mail.</param>
+    public sealed record RigaPasso(SchedaIntervento Gruppo, LivelloStato Livello, string Titolo, string Stato, ICommand? Apri = null, ICommand? Correggi = null, string Nota = "")
     {
+        public bool HaNota => Nota.Length > 0;
         public bool Apribile => Apri is not null;
         public bool Correggibile => Correggi is not null;
     }
@@ -139,9 +185,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private Intervento _intervento;
         private StatoIntervento? _stato;
 
-        internal DettaglioInterventoViewModel(ArchivioInterventi archivio, Intervento intervento, Action<LavoroViewModel> scegliOrdine, Action<string> togliAllegato)
+        internal DettaglioInterventoViewModel(ArchivioInterventi archivio, Intervento intervento, Action<LavoroViewModel> scegliOrdine, Action<string> togliAllegato, SceltaStrumentiViewModel strumenti)
         {
-            (_archivio, _intervento) = (archivio, intervento);
+            (_archivio, _intervento, Strumenti) = (archivio, intervento, strumenti);
+            AllineaStrumenti(sempre: true);
+            strumenti.Cambiata += () => Modifica(i => i with { Strumenti = strumenti.Usati });
+            AllineaPassi();
             Lavori = [.. intervento.Lavori.Select(l => new LavoroViewModel(intervento.Tipo, l, Modifica, scegliOrdine))];
             AvariaCommand = new RelayCommand(t => { if (t is TestoRicorrente testo) Avaria = testo.Testo; });
             DescrizioneCommand = new RelayCommand(t => { if (t is TestoRicorrente testo) Descrizione = testo.Testo; });
@@ -158,6 +207,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (ReferenceEquals(intervento, _intervento)) return;
             _intervento = intervento;
             foreach (var (vista, lavoro) in Lavori.Zip(intervento.Lavori)) vista.Lavoro = lavoro;
+            AllineaStrumenti(sempre: false);
+            AllineaPassi();
             OnPropertyChanged(string.Empty);
         }
 
@@ -211,10 +262,76 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         public string Vuoti => CatenaIntervento.Vuoti(_intervento) is { Count: > 0 } vuoti ? $"Nei documenti resterà vuoto: {string.Join(", ", vuoti)}." : string.Empty;
         public bool HaVuoti => Vuoti.Length > 0;
 
+        // ------------------------------------------------------------------ strumenti
+
+        /// <summary>Gli strumenti di misura usati: un clic li aggiunge al foglio di lavoro, il report che si allega alla mail.</summary>
+        public SceltaStrumentiViewModel Strumenti { get; }
+
+        /// <summary>Il modello ha un numero fisso di righe: quelli in più non ci entrano, e va detto dove si scelgono.</summary>
+        public string StrumentiDiTroppo => _intervento.Strumenti.Count <= Precompilazione.RigheStrumenti ? string.Empty
+            : $"Nel foglio di lavoro c'è posto per {Precompilazione.RigheStrumenti} strumenti: ci vanno i primi {Precompilazione.RigheStrumenti} di questo elenco. Con le frecce scegli quali.";
+        public bool HaStrumentiDiTroppo => StrumentiDiTroppo.Length > 0;
+
+        private void AllineaStrumenti(bool sempre)
+        {
+            var giorno = DateOnly.FromDateTime(_intervento.Giorno);
+            if (sempre || giorno != Strumenti.Giorno || !Strumenti.Usati.SequenceEqual(_intervento.Strumenti)) Strumenti.Mostra(_intervento.Strumenti, giorno);
+            if (_intervento.Strumenti.Count > 0) return;
+            bool ConApparati(Intervento i) => i.Lavori.Any(l => l.Sostituzioni.Count > 0);
+            Strumenti.Proponi(_archivio.Tutti.FirstOrDefault(i => i.Id != Id && i.Strumenti.Count > 0 && i.TipoIntervento == _intervento.TipoIntervento && ConApparati(i) == ConApparati(_intervento))?.Strumenti ?? []);
+        }
+
         // ------------------------------------------------------------------ stato
 
+        /// <summary>Le linguette in alto: i passi del lavoro, nell'ordine in cui si fanno.</summary>
+        public IReadOnlyList<PassoIntervento> Schede { get; } =
+        [
+            new(SchedaIntervento.Dati, "Dati"), new(SchedaIntervento.LogDump, "LOG e DUMP"), new(SchedaIntervento.Report, "Report Interventi"),
+            new(SchedaIntervento.Documenti, "Documenti"), new(SchedaIntervento.Email, "Email"),
+        ];
+
+        private void AllineaPassi()
+        {
+            void Mostra(SchedaIntervento scheda, LivelloStato livello, string stato) => Schede[(int)scheda].Mostra(livello, stato);
+
+            bool compilati = CatenaIntervento.Manca(_intervento) is null;
+            Mostra(SchedaIntervento.Dati, compilati ? LivelloStato.Ok : LivelloStato.Attenzione, compilati ? "completi" : "da compilare");
+
+            int previste = _intervento.CartelleLogDump().Count();
+            var (logDump, testo) = _intervento.InRete is not null ? (LivelloStato.Ok, "in rete")
+                : _stato is not { } stato ? (LivelloStato.Spento, "…")
+                : !stato.Scaricati ? (LivelloStato.Attenzione, "da scaricare")
+                : stato.Archivi < previste ? (LivelloStato.Attenzione, "ZIP da creare") : (LivelloStato.Attenzione, "da inviare");
+            Mostra(SchedaIntervento.LogDump, logDump, testo);
+
+            Mostra(SchedaIntervento.Report, _intervento.ReportScritto ? LivelloStato.Ok : LivelloStato.Spento, _intervento.ReportScritto ? "scritto" : _intervento.TicketNelReport.Count > 0 ? "scritto in parte" : "da scrivere");
+
+            var documenti = _stato?.Documenti ?? [];
+            var (livello, fase) = documenti.Count == 0 || documenti.Any(d => d.Stato == StatoDocumento.Mancante) ? (compilati ? LivelloStato.Attenzione : LivelloStato.Spento, "da compilare")
+                : documenti.Any(d => d.Stato == StatoDocumento.FirmatoSuperato) ? (LivelloStato.Errore, "da controllare")
+                : documenti.Any(d => d.Stato == StatoDocumento.Superato) ? (LivelloStato.Attenzione, "da rifare")
+                : documenti.Any(d => d.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc && d.Stato == StatoDocumento.Pronto) ? (LivelloStato.Attenzione, "DDC da firmare") : (LivelloStato.Ok, "pronti");
+            Mostra(SchedaIntervento.Documenti, livello, fase);
+
+            Mostra(SchedaIntervento.Email, _intervento.Concluso ? LivelloStato.Ok : LivelloStato.Spento, _intervento.Concluso ? "in Outlook" : "da preparare");
+
+            var prossimo = Schede.FirstOrDefault(s => !s.Fatto);
+            foreach (var scheda in Schede) scheda.Prossimo = scheda == prossimo;
+        }
+
         private IReadOnlyList<RigaPasso> _passi = [];
-        public IReadOnlyList<RigaPasso> Passi { get => _passi; private set => SetProperty(ref _passi, value); }
+        public IReadOnlyList<RigaPasso> Passi
+        {
+            get => _passi;
+            private set
+            {
+                if (!SetProperty(ref _passi, value)) return;
+                foreach (string proprieta in new[] { nameof(PassiLogDump), nameof(PassiDocumenti), nameof(PassiEmail) }) OnPropertyChanged(proprieta);
+            }
+        }
+        public IEnumerable<RigaPasso> PassiLogDump => Passi.Where(p => p.Gruppo == SchedaIntervento.LogDump);
+        public IEnumerable<RigaPasso> PassiDocumenti => Passi.Where(p => p.Gruppo == SchedaIntervento.Documenti);
+        public IEnumerable<RigaPasso> PassiEmail => Passi.Where(p => p.Gruppo == SchedaIntervento.Email);
 
         /// <summary>Che cosa resta da fare; vuoto finché «work» non è stata guardata.</summary>
         public string ProssimoPasso => _stato?.ProssimoPasso(_intervento) ?? string.Empty;
@@ -225,7 +342,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             int previste = _intervento.CartelleLogDump().Count();
             var passi = new List<RigaPasso>
             {
-                new(stato.Cartelle < previste || stato.Vuote > 0 ? LivelloStato.Attenzione : LivelloStato.Ok, "Cartelle LOG e DUMP",
+                new(SchedaIntervento.LogDump, stato.Cartelle < previste || stato.Vuote > 0 ? LivelloStato.Attenzione : LivelloStato.Ok, "Cartelle LOG e DUMP",
                     stato.Cartelle < previste ? $"ne mancano {previste - stato.Cartelle} in work"
                     : stato.Vuote == 0 ? "con i file scaricati"
                     : stato.Cartelle == 1 ? "vuota: copiaci i file scaricati" : $"{(stato.Vuote == 1 ? "1 vuota" : $"{stato.Vuote} vuote")} su {stato.Cartelle}: copiaci i file scaricati"),
@@ -241,14 +358,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     _ => (LivelloStato.Errore, "firmato, ma poi l'intervento è cambiato"),
                 };
                 string file = Path.Combine(work, r.Documento.File[0]);
-                return new RigaPasso(livello, r.Documento.Nome, testo, r.Stato == StatoDocumento.Mancante ? null : new RelayCommand(_ => apri(file)), new RelayCommand(_ => correggi(r.Documento)));
+                return new RigaPasso(SchedaIntervento.Documenti, livello, r.Documento.Nome, testo, r.Stato == StatoDocumento.Mancante ? null : new RelayCommand(_ => apri(file)), new RelayCommand(_ => correggi(r.Documento)));
             }));
-            passi.Add(new(stato.Archivi == 0 ? LivelloStato.Spento : stato.Archivi < previste ? LivelloStato.Attenzione : LivelloStato.Ok, "Archivi ZIP",
+            passi.Add(new(SchedaIntervento.LogDump, stato.Archivi == 0 ? LivelloStato.Spento : stato.Archivi < previste ? LivelloStato.Attenzione : LivelloStato.Ok, "Archivi ZIP",
                 stato.Archivi == 0 ? "da creare" : $"{stato.Archivi} su {previste}"));
-            passi.Add(new(_intervento.InRete is null ? LivelloStato.Spento : LivelloStato.Ok, "LOG e DUMP in rete", Quando(_intervento.InRete, "inviati", "da inviare")));
-            passi.AddRange(_intervento.Lavori.Select(l => new RigaPasso(l.Bozza is null ? LivelloStato.Spento : LivelloStato.Ok,
-                _intervento.Lavori.Count == 1 ? "Mail" : $"Mail {NomiFiorenza.Treno(_intervento.Tipo, l.Treno)} Cab{l.Cabina}", Quando(l.Bozza, "bozza aperta in Outlook", "da preparare"))));
+            passi.Add(new(SchedaIntervento.LogDump, _intervento.InRete is null ? LivelloStato.Spento : LivelloStato.Ok, "LOG e DUMP in rete", Quando(_intervento.InRete, "inviati", "da inviare")));
+            passi.AddRange(_intervento.Lavori.Select(l => new RigaPasso(SchedaIntervento.Email, l.Bozza is null ? LivelloStato.Spento : LivelloStato.Ok,
+                _intervento.Lavori.Count == 1 ? "Mail" : $"Mail {NomiFiorenza.Treno(_intervento.Tipo, l.Treno)} Cab{l.Cabina}", Quando(l.Bozza, "bozza aperta in Outlook", "da preparare"), Nota: NomiFiorenza.Oggetto(_intervento, l))));
             Passi = passi;
+            AllineaPassi();
             OnPropertyChanged(nameof(ProssimoPasso));
         }
 

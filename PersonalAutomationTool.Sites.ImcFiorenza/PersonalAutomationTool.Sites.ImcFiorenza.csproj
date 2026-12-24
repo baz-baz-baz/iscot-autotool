@@ -6,15 +6,18 @@
     soltanto l'eseguibile, in Composizione/SiteRegistry.cs.
 
     Cartelle:
-    - Condivisi/  treni e rubrica dalla cartella SharePoint, con ripiego sul database del cantiere;
+    - Condivisi/  treni, rubrica e strumenti dalla cartella SharePoint, con ripiego sul database del cantiere;
     - Documenti/  il foglio di lavoro e la dichiarazione di conformità, compilati sui modelli della cartella Blueprints;
+    - Consegne/  la mail di fine turno;
     - Dati/    il database del cantiere (sites\imc_fiorenza\database\imc_fiorenza.db), il suo schema versionato e i treni con
                cui nasce;
     - Interventi/  l'intervento e il suo archivio, i nomi di cartelle e file, gli archivi .zip, la catena che completa tutto;
     - Lavoro/  la cartella «work» e il suo spostamento;
     - Posta/   la mail «DDC & Report»: testi, destinatari, bozza in Outlook;
+    - ReportInterventi/  il report Excel del cantiere: prenderlo, scriverci le righe, riportarlo;
     - Rete/    l'invio degli archivi al server, solo in aggiunta;
-    - Pagine/  Panoramica, Nuovo intervento, Interventi, compilazione dei documenti, sezioni delle Impostazioni, Sviluppo;
+    - Pagine/  Panoramica, Nuovo intervento, Interventi, Passaggio consegne, compilazione dei documenti, sezioni delle Impostazioni, Sviluppo;
+    - Strumenti/  gli strumenti di misura con la loro taratura, e come ricavarli dai Report;
     - Turni/   i due turni di Fiorenza.
   -->
   <PropertyGroup>

@@ -170,7 +170,10 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Controllo aggiornamenti non riuscito, si prosegue con la versione locale: {ex.Message}");
+                const string Contesto = "Aggiornamento automatico non riuscito, si prosegue con la versione installata";
+                // Senza rete è normale: una riga basta. Il resto è da capire.
+                if (ex is HttpRequestException or OperationCanceledException) CrashReporter.RegistraDiagnostica($"{Contesto}: {ex.Message}");
+                else CrashReporter.RegistraAnomalia(Contesto, ex);
                 return false;
             }
         }
@@ -242,7 +245,7 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"Pulizia del file residuo '{file}' non riuscita: {ex.Message}");
+                    CrashReporter.RegistraAnomalia($"Aggiornamento automatico: file residuo non eliminato ({file})", ex);
                 }
             }
         }

@@ -49,11 +49,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         /// <summary>L'impronta dell'ultimo contenuto applicato; null se non se n'è ancora applicato nessuno.</summary>
         public string? Impronta { get; private set; }
 
+        /// <summary>L'ultima volta che SharePoint è stato letto, anche in un avvio precedente; null se mai.</summary>
+        public DateTime? UltimaLettura { get; private set; }
+
         public StatoFonte Stato { get; set; } = StatoFonte.Iniziale;
 
         public LettoreFileSincronizzato Lettore { get; init; } = new();
 
         public abstract string Tabella { get; }
+
+        /// <summary>
+        /// Vero se nella cartella condivisa il file può non esserci ancora: non è un guasto, e quando qualcuno lo metterà lo dirà il watcher.
+        /// </summary>
+        public virtual bool PuoMancare => false;
 
         /// <summary>Le colonne, senza <c>id</c>.</summary>
         protected abstract IReadOnlyList<string> Colonne { get; }
@@ -63,6 +71,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
 
         /// <summary>Che cosa non va in una riga condivisa; null se è valida. Senza riportare indirizzi: finisce nel log.</summary>
         protected abstract string? Difetto(RigaDati riga);
+
+        /// <summary>Le righe valide ma da far vedere a qualcuno, ognuna con il perché. Non fermano nulla.</summary>
+        protected virtual IReadOnlyList<string> Strane(IEnumerable<RigaDati> righe) => [];
 
         /// <summary>Le righe con cui nasce il database: ancora uguali a quelle, non le ha toccate nessuno. Null se nasce vuoto.</summary>
         protected virtual IEnumerable<RigaDati>? RigheIniziali() => null;
@@ -93,6 +104,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
                 if (LocaleRicreata()) scritto = Applica(contenuto, vinceSharePoint: false);
                 else _base = LeggiCondivisa(contenuto);
                 Impronta = ContenutoLetto.CalcolaImpronta(contenuto);
+                UltimaLettura = File.GetLastWriteTime(PercorsoSnapshot);
                 return scritto;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or SqliteException)
@@ -124,6 +136,27 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
                 anomalie.RegistraAnomalia($"Dati condivisi · {Nome}: snapshot locale non scritto", ex);
             }
             return cambiato;
+        }
+
+        /// <summary>SharePoint è stato appena letto: lo ricorda la data dello snapshot, che vale anche al prossimo avvio.</summary>
+        public void SegnaLettura()
+        {
+            UltimaLettura = DateTime.Now;
+            try
+            {
+                if (File.Exists(PercorsoSnapshot)) File.SetLastWriteTime(PercorsoSnapshot, UltimaLettura.Value);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                anomalie.RegistraAnomalia($"Dati condivisi · {Nome}: ora della lettura non ricordata", ex);
+            }
+        }
+
+        /// <summary>Le righe in uso su questo PC valide ma strane (<see cref="Strane"/>).</summary>
+        public IReadOnlyList<string> DaControllare()
+        {
+            using var connessione = database.ApriConnessione();
+            return Strane(Righe(connessione, null).Select(r => r.Riga));
         }
 
         /// <summary>Le righe che differiscono dall'ultima versione di SharePoint; vuoto se non se ne conosce ancora una.</summary>
@@ -274,7 +307,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         }
 
         /// <summary>Spazi ai bordi o ripetuti: il report di Fiorenza ne è pieno, e non fanno un software diverso.</summary>
-        private static RigaDati Normalizza(RigaDati riga) =>
+        protected virtual RigaDati Normalizza(RigaDati riga) =>
             new([.. riga.Valori.Select(v => string.Join(' ', v.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))]);
 
         /// <summary>Un file troncato (sincronizzazione a metà) dichiara più pagine di quante ne contenga.</summary>

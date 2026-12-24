@@ -7,13 +7,14 @@ using System.Windows.Threading;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Database;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Strumentazioni;
 using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Sviluppo
 {
     /// <summary>
     /// Pagina SVILUPPO della finestra principale (§6.1-septuagies-quater di PROJECT_MEMORY.md): password, poi
-    /// DESTINATARI MAIL e DATABASE di IMC AV Milano in due linguette. Il contesto (<see cref="SbloccoSviluppo"/>) lo imposta
+    /// DESTINATARI MAIL, DATABASE e STRUMENTAZIONI di IMC AV Milano in tre linguette. Il contesto (<see cref="SbloccoSviluppo"/>) lo imposta
     /// il modulo del sito.
     ///
     /// <para>
@@ -72,18 +73,20 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Sviluppo
             if (_stato is not { Sbloccato: true }) return;
             if (TabDatabase.IsChecked == true)
                 AreaSottomodulo.Content = _viste.Ottieni<DatabaseView>();
+            else if (TabStrumentazioni.IsChecked == true)
+                AreaSottomodulo.Content = _viste.Ottieni<StrumentazioniView>();
             else
                 AreaSottomodulo.Content = _viste.Ottieni<DestinatariMailView>();
         }
 
         /// <summary>
-        /// Ciò che andrebbe perso lasciando IMC AV Milano: le celle modificate e non salvate di DATABASE, se la linguetta è
-        /// stata aperta. Null se nulla.
+        /// Ciò che andrebbe perso lasciando IMC AV Milano: le celle modificate e non salvate di DATABASE e lo strumento aperto in
+        /// STRUMENTAZIONI, se le linguette sono state aperte. Null se nulla.
         /// </summary>
         internal string? ModificheNonSalvate() =>
             _viste.Trova<DatabaseView>() is { } database && database.HaModifichePendenti()
                 ? "modifiche non salvate in Sviluppo › Database"
-                : null;
+                : _viste.Trova<StrumentazioniView>() is { Modificato: true } ? "uno strumento non salvato in Sviluppo › Strumentazioni" : null;
 
         private void MettiFocusPassword() =>
             Dispatcher.BeginInvoke(() => TxtPassword.Focus(), DispatcherPriority.Input);

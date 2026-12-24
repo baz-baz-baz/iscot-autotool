@@ -127,7 +127,6 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
 
                 var testi = Testi(panoramica);
                 Assert.Contains("IMC Fiorenza", testi);
-                Assert.Contains("Separato da IMC AV Milano", testi);
                 Assert.DoesNotContain(testi, t => t.Contains("allestimento", StringComparison.OrdinalIgnoreCase));
                 // Senza un modulo dietro, le schede che gli servono non si vedono.
                 Assert.All(new[] { panoramica.SchedaWork, (FrameworkElement)panoramica.SchedaLogDump, panoramica.SchedaInterventi, destinatari.SchedaDestinatari },

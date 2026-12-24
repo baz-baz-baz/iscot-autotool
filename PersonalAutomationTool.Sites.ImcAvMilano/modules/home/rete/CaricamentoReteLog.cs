@@ -19,6 +19,15 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
     {
         public const string NomeFile = "network_upload.log";
 
+        internal const string Inviato = "INVIATO";
+        internal const string GiaPresente = "GIÀ PRESENTE, SALTATO";
+
+        /// <summary>Sul server c'è un file con quel nome ma di un'altra grandezza: da qui in poi non conta come consegnato.</summary>
+        internal const string DaControllare = "DA CONTROLLARE SUL SERVER";
+
+        /// <summary>C'è già, ma non si sa se è intero: ciò che il registro diceva prima resta com'era.</summary>
+        internal const string GrandezzaIgnota = "GIÀ PRESENTE, GRANDEZZA IGNOTA";
+
         private const long DimensioneMassima = 1_000_000;
 
         private static readonly object Lock = new();
@@ -37,7 +46,8 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
 
         /// <summary>
         /// Nomi dei file che, secondo il registro, sono sul server: righe <c>INVIATO</c> e <c>GIÀ PRESENTE, SALTATO</c>
-        /// (§6.1-sexagies-septies, "ZIP da inviare" della Panoramica). Funzione pura sulle righe del registro.
+        /// (§6.1-sexagies-septies, "ZIP da inviare" della Panoramica), se dopo non è venuto <c>DA CONTROLLARE SUL SERVER</c>.
+        /// Funzione pura sulle righe del registro, dalla più vecchia.
         /// </summary>
         public static HashSet<string> NomiSulServer(IEnumerable<string> righe)
         {
@@ -47,8 +57,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
                 // "yyyy-MM-dd HH:mm:ss | INVIATO | nome | 123 byte" — "… | GIÀ PRESENTE, SALTATO | nome"
                 var parti = riga.Split(" | ");
                 if (parti.Length < 3) continue;
-                if (parti[1] is "INVIATO" or "GIÀ PRESENTE, SALTATO" && parti[2].Trim() is { Length: > 0 } nome)
-                    nomi.Add(nome);
+                if (parti[2].Trim() is not { Length: > 0 } nome) continue;
+                if (parti[1] is Inviato or GiaPresente) nomi.Add(nome);
+                else if (parti[1] is DaControllare) nomi.Remove(nome);
             }
             return nomi;
         }

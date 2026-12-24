@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
+using PersonalAutomationTool.Sites.ImcFiorenza.Consegne;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
 {
@@ -21,6 +22,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
         /// <summary>I destinatari dell'ultima «DDC &amp; Report» inviata; null se non ce n'è nessuna. Legge soltanto.</summary>
         /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
         Task<DestinatariMail?> UltimiDestinatariAsync();
+
+        /// <summary>L'ultima mail «Passaggio Consegne IMC Fiorenza», ricevuta o inviata; null se non ce n'è nessuna. Legge soltanto.</summary>
+        /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
+        Task<PassaggioPrecedente?> UltimoPassaggioAsync();
     }
 
     /// <summary>
@@ -29,7 +34,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
     /// </summary>
     internal sealed class Outlook : IPosta
     {
-        private const int CartellaInviata = 5, Mail = 0, PerConoscenza = 2, Destinatario = 1;
+        private const int CartellaInviata = 5, CartellaArrivo = 6, MailRicevuta = 43, Mail = 0, PerConoscenza = 2, Destinatario = 1;
         private const string IndirizzoSmtp = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E";
 
         public Task ApriAsync(IReadOnlyList<BozzaMail> bozze) => EseguiAsync<object?>(outlook =>
@@ -61,19 +66,83 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
 
         public Task<DestinatariMail?> UltimiDestinatariAsync() => EseguiAsync(outlook =>
         {
-            dynamic? sessione = null, cartella = null, tutte = null, trovate = null, ultima = null, elenco = null;
+            dynamic? sessione = null, ultima = null;
             try
             {
                 sessione = outlook.GetNamespace("MAPI");
-                cartella = sessione.GetDefaultFolder(CartellaInviata);
-                tutte = cartella.Items;
-                trovate = tutte.Restrict("@SQL=\"urn:schemas:httpmail:subject\" LIKE 'DDC & Report%'");
-                trovate.Sort("[SentOn]", true);
-                ultima = trovate.GetFirst();
-                if (ultima is null) return null;
+                ultima = Prima(sessione, CartellaInviata, "\"urn:schemas:httpmail:subject\" LIKE 'DDC & Report%'");
+                return ultima is null || Destinatari(ultima) is not DestinatariMail { A.Count: > 0 } destinatari ? null : destinatari;
+            }
+            finally
+            {
+                Rilascia(ultima);
+                Rilascia(sessione);
+            }
+        });
 
-                List<string> a = [], cc = [];
-                elenco = ultima.Recipients;
+        public Task<PassaggioPrecedente?> UltimoPassaggioAsync() => EseguiAsync<PassaggioPrecedente?>(outlook =>
+        {
+            const string Oggetto = "\"urn:schemas:httpmail:subject\"";
+            // Una risposta ha il testo più recente, ma va a chi ha scritto: i destinatari di sempre sono quelli dell'ultima mail nuova.
+            string tutte = $"{Oggetto} LIKE '%{PassaggioConsegne.Oggetto}'", nuove = $"{Oggetto} LIKE '{PassaggioConsegne.Oggetto}'";
+            dynamic? sessione = null, ultima = null, modello = null;
+            try
+            {
+                sessione = outlook.GetNamespace("MAPI");
+                ultima = PiuRecente(sessione, tutte);
+                if (ultima is null) return null;
+                modello = PiuRecente(sessione, nuove);
+                return new PassaggioPrecedente((DateTime)ultima.SentOn, modello is null ? DestinatariMail.Nessuno : (DestinatariMail)Destinatari(modello), (string?)ultima.HTMLBody ?? string.Empty);
+            }
+            finally
+            {
+                Rilascia(modello);
+                Rilascia(ultima);
+                Rilascia(sessione);
+            }
+        });
+
+        /// <summary>La più recente fra posta in arrivo e inviata.</summary>
+        private static dynamic? PiuRecente(dynamic sessione, string filtro)
+        {
+            dynamic? arrivata = Prima(sessione, CartellaArrivo, filtro), inviata = Prima(sessione, CartellaInviata, filtro);
+            if (arrivata is null || inviata is null) return arrivata ?? inviata;
+            bool laArrivata = (DateTime)arrivata.SentOn > (DateTime)inviata.SentOn;
+            Rilascia(laArrivata ? inviata : arrivata);
+            return laArrivata ? arrivata : inviata;
+        }
+
+        /// <summary>La mail più recente di una cartella fra quelle del filtro; null se nessuna.</summary>
+        private static dynamic? Prima(dynamic sessione, int quale, string filtro)
+        {
+            dynamic? cartella = null, tutte = null, trovate = null;
+            try
+            {
+                cartella = sessione.GetDefaultFolder(quale);
+                tutte = cartella.Items;
+                trovate = tutte.Restrict($"@SQL={filtro}");
+                trovate.Sort("[SentOn]", true);
+                dynamic? voce = trovate.GetFirst();
+                while (voce is not null && (int)voce.Class != MailRicevuta) // una convocazione o una ricevuta con lo stesso oggetto
+                {
+                    Rilascia(voce);
+                    voce = trovate.GetNext();
+                }
+                return voce;
+            }
+            finally
+            {
+                foreach (object? oggetto in new object?[] { trovate, tutte, cartella }) Rilascia(oggetto);
+            }
+        }
+
+        private static DestinatariMail Destinatari(dynamic mail)
+        {
+            List<string> a = [], cc = [];
+            dynamic? elenco = null;
+            try
+            {
+                elenco = mail.Recipients;
                 for (int i = 1; i <= (int)elenco.Count; i++)
                 {
                     dynamic voce = elenco.Item(i);
@@ -89,13 +158,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
                         Rilascia(voce);
                     }
                 }
-                return a.Count == 0 ? null : new DestinatariMail(a, cc);
+                return new DestinatariMail(a, cc);
             }
             finally
             {
-                foreach (object? oggetto in new object?[] { elenco, ultima, trovate, tutte, cartella, sessione }) Rilascia(oggetto);
+                Rilascia(elenco);
             }
-        });
+        }
 
         /// <summary>L'indirizzo SMTP anche per un contatto aziendale, che Outlook tiene in un'altra forma.</summary>
         private static string Indirizzo(dynamic destinatario)

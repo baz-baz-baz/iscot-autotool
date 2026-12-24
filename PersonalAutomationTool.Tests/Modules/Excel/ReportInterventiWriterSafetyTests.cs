@@ -276,6 +276,45 @@ namespace PersonalAutomationTool.Tests.Modules.Excel
 
             Assert.True(File.Exists(source), "L'origine è stata rimossa nonostante la copia non sia riuscita.");
             Assert.Equal("contenuto del report", File.ReadAllText(source));
+            Assert.Empty(Directory.GetFiles(_root.FullName, "~iscot-*")); // nessun avanzo
+        }
+
+        /// <summary>
+        /// Mentre si copia, il nome definitivo non esiste ancora: chiudendo il programma a metà non resta un report troncato
+        /// che i colleghi aprirebbero.
+        /// </summary>
+        [Fact]
+        public async System.Threading.Tasks.Task MoveSafely_IlNomeVeroCompareSoloACopiaIntera()
+        {
+            string source = Path.Combine(_root.FullName, "origine_grande.xlsx");
+            string destination = Path.Combine(_root.FullName, "destinazione_grande.xlsx");
+            File.WriteAllBytes(source, new byte[48 * 1024 * 1024]);
+
+            var spostamento = System.Threading.Tasks.Task.Run(() => FileOperationRetry.MoveSafely(source, destination));
+            while (!spostamento.IsCompleted)
+                if (new FileInfo(destination) is { Exists: true } visto) Assert.Equal(48 * 1024 * 1024, visto.Length);
+            await spostamento;
+
+            Assert.Equal(48 * 1024 * 1024, new FileInfo(destination).Length);
+            Assert.False(File.Exists(source));
+            Assert.Empty(Directory.GetFiles(_root.FullName, "~iscot-*"));
+        }
+
+        [Fact]
+        public void CopySafely_CopiaSenzaSovrascrivere_ESenzaAvanzi()
+        {
+            string source = Path.Combine(_root.FullName, "origine_copia.xlsx");
+            string destination = Path.Combine(_root.FullName, "copia.xlsx");
+            File.WriteAllText(source, "contenuto del report");
+
+            FileOperationRetry.CopySafely(source, destination);
+            Assert.Equal("contenuto del report", File.ReadAllText(destination));
+            Assert.True(File.Exists(source));
+
+            File.WriteAllText(source, "un altro");
+            Assert.ThrowsAny<IOException>(() => FileOperationRetry.CopySafely(source, destination, maxAttempts: 1));
+            Assert.Equal("contenuto del report", File.ReadAllText(destination));
+            Assert.Empty(Directory.GetFiles(_root.FullName, "~iscot-*"));
         }
 
         [Fact]

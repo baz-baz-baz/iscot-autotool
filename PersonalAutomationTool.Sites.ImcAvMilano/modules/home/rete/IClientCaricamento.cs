@@ -55,6 +55,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home.Rete
         /// <summary>Vero se nella directory iniziale esiste già un elemento con questo nome.</summary>
         bool Esiste(string nomeBase);
 
+        /// <summary>Quanti byte ha il file sul server (sola lettura); null se il server non lo sa dire.</summary>
+        long? Dimensione(string nomeBase);
+
         /// <summary>
         /// Crea <paramref name="nomeBase"/> nella directory iniziale con il contenuto di
         /// <paramref name="sorgente"/>. Non sovrascrive mai: se il file esiste già restituisce

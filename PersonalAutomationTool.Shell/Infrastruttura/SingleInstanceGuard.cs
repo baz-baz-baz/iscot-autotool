@@ -241,7 +241,7 @@ namespace PersonalAutomationTool.Shell.Infrastruttura
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"Rilascio del mutex di istanza singola non riuscito: {ex.Message}");
+                        CrashReporter.RegistraAnomalia("Istanza singola: mutex non rilasciato", ex);
                     }
                     finally
                     {

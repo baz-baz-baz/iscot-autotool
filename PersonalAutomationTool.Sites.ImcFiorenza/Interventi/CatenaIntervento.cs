@@ -9,6 +9,7 @@ using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 using PersonalAutomationTool.Sites.ImcFiorenza.Rete;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 {
@@ -75,9 +76,23 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 .. i.TipoIntervento == TipiIntervento.Correttiva && i.DataAvaria.Trim().Length == 0 ? new[] { "la data dell'avaria" } : [],
                 .. Precompilazione.Durata(i) is null ? new[] { "l'ora di inizio e di fine" } : [],
                 .. i.Lavori.Where(l => l.Sostituzioni.Any(s => s.Revisione.Trim().Length == 0)).Select(l => $"la revisione dell'apparato di Cab{l.Cabina}"),
-                .. i.PerTreno().Any(t => Precompilazione.SenzaStrumenti(i, t)) ? new[] { "gli strumenti utilizzati (scrivili una volta con «Correggi…» nel Report: poi tornano da soli)" } : [],
-                .. i.PerTreno().Any(t => t.Sum(l => l.Sostituzioni.Count) > Precompilazione.RigheApparati) ? new[] { $"nel Report, gli apparati dopo il {Precompilazione.RigheApparati}° (non ha altre righe)" } : [],
+                .. i.PerTreno().Any(t => Precompilazione.SenzaStrumenti(i, t)) ? new[] { "gli strumenti utilizzati (si scelgono con un clic nella scheda «Documenti»)" } : [],
+                .. i.PerTreno().Any(t => t.Sum(l => l.Sostituzioni.Count) > Precompilazione.RigheApparati) ? new[] { $"nel foglio di lavoro, gli apparati dopo il {Precompilazione.RigheApparati}° (non ha altre righe)" } : [],
+                .. i.Strumenti.Count > Precompilazione.RigheStrumenti ? new[] { $"nel foglio di lavoro, gli strumenti dopo il {Precompilazione.RigheStrumenti}° (non ha altre righe)" } : [],
             ];
+        }
+
+        /// <summary>
+        /// Gli strumenti già scaduti il giorno dell'intervento; null se nessuno. I documenti si fanno lo stesso, perché dicono ciò che si è usato
+        /// davvero, ma hanno valore legale: va detto ogni volta, prima che partano.
+        /// </summary>
+        public static VoceEsito? TaratureScadute(Intervento i)
+        {
+            ArgumentNullException.ThrowIfNull(i);
+            var giorno = DateOnly.FromDateTime(i.Giorno);
+            string[] scaduti = [.. i.Strumenti.Where(s => s.Stato(giorno) == StatoTaratura.Scaduta).Select(s => $"{s.Nome} {s.Seriale} (scaduta il {s.TestoScadenza})")];
+            return scaduti.Length == 0 ? null
+                : new(TonoEsito.Avviso, $"Taratura già scaduta il giorno dell'intervento: {string.Join(", ", scaduti)}. Controlla lo strumento nella scheda «Documenti» prima di inviare.");
         }
 
         /// <summary>Tutti i passi, uno dopo l'altro. Con la dichiarazione ancora da firmare si ferma prima delle mail.</summary>
@@ -97,7 +112,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 esiti.Add(new(TonoEsito.Avviso, "Firma la DDC e salvala con lo stesso nome, poi premi di nuovo «Completa intervento»: si apriranno le mail."));
                 return (esiti, daFirmare);
             }
-            esiti.AddRange(await MailAsync(id, avanzamento, annullamento).ConfigureAwait(false));
+            esiti.AddRange((await MailAsync(id, avanzamento, annullamento).ConfigureAwait(false)).Except(esiti)); // la stessa cosa non si dice due volte
             return (esiti, []);
         }
 
@@ -186,7 +201,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             if (esiti.Any(e => e.Tono == TonoEsito.Fatto) && Vuoti(intervento) is { Count: > 0 } vuoti)
                 esiti.Add(new(TonoEsito.Avviso, $"Nei documenti è rimasto vuoto: {string.Join(", ", vuoti)}"));
             if (esiti.All(e => e.Tono != TonoEsito.Errore)) esiti.AddRange(await Task.Run(() => TogliSuperati(id, work), annullamento).ConfigureAwait(false));
-            return esiti.Count > 0 ? esiti : [new(TonoEsito.Fatto, "I documenti erano già pronti")];
+            if (esiti.Count == 0) esiti.Add(new(TonoEsito.Fatto, "I documenti erano già pronti"));
+            if (TaratureScadute(intervento) is { } scadute) esiti.Add(scadute);
+            return esiti;
         }
 
         /// <summary>Scrive un documento con tutti i suoi nomi e lo annota nell'intervento.</summary>
@@ -252,6 +269,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             avanzamento("Controllo le cartelle LOG e DUMP…");
             var esito = await Task.Run(() => ArchiviatoreLogDump.Comprimi(intervento.CartelleLogDump().Select(c => Path.Combine(work, c)), n => avanzamento($"Comprimo {n}…"), annullamento), annullamento)
                 .ConfigureAwait(false);
+            await Task.Run(() => AnnotaScaricati(id), CancellationToken.None).ConfigureAwait(false);
+            // Un archivio rifatto non è più quello che era in rete.
+            if (esito.Creati.Count > 0) _archivio.Modifica(id, i => i.InRete is null ? i : i with { InRete = null });
             return Descrivi(esito);
         }
 
@@ -260,6 +280,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             var esiti = new List<VoceEsito>();
             if (esito.Creati.Count > 0) esiti.Add(new(TonoEsito.Fatto, esito.Creati.Count == 1 ? "Creato 1 archivio ZIP" : $"Creati {esito.Creati.Count} archivi ZIP"));
             if (esito.Aggiornati.Count > 0) esiti.Add(new(TonoEsito.Fatto, esito.Aggiornati.Count == 1 ? "1 archivio ZIP era già aggiornato" : $"{esito.Aggiornati.Count} archivi ZIP erano già aggiornati"));
+            esiti.AddRange(esito.MessiDaParte.Select(n => new VoceEsito(TonoEsito.Avviso, $"Lo ZIP di prima conteneva file che nella cartella non ci sono: è rimasto accanto, come «{n}»")));
             esiti.AddRange(esito.NonArchiviate.Select(n => new VoceEsito(TonoEsito.Avviso, $"ZIP non creato, «{n.Nome}»: {n.Motivo}")));
             if (esiti.Count == 0) esiti.Add(new(TonoEsito.Avviso, "Nessuna cartella LOG o DUMP da comprimere"));
             return esiti;
@@ -277,6 +298,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             avanzamento("Mi collego al server…");
             var esito = await _rete.InviaAsync(connessione, archivi, new Avanzamento(avanzamento), annullamento).ConfigureAwait(false);
             if (esito.Completo) _archivio.Modifica(id, i => i with { InRete = _adesso() });
+            else if (esito.NonInviati.Any(n => n.DaControllare)) _archivio.Modifica(id, i => i.InRete is null ? i : i with { InRete = null });
             return Descrivi(esito);
         }
 
@@ -294,6 +316,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         internal sealed class Avanzamento(Action<string> mostra) : IProgress<AvanzamentoInvio>
         {
             public void Report(AvanzamentoInvio a) => mostra($"Invio {a.Numero} di {a.Totale}: {a.Nome} ({a.Percento}%)");
+        }
+
+        /// <summary>
+        /// Annota che nelle cartelle LOG e DUMP c'è almeno un file. Lo si guarda finché l'intervento è aperto: a lavoro finito le cartelle possono
+        /// non esserci più.
+        /// </summary>
+        private void AnnotaScaricati(string id)
+        {
+            if (_archivio.Trova(id) is not { Scaricati: false } intervento) return;
+            if (StatoIntervento.Leggi(intervento, _profilo, _work.Percorso).Scaricati) _archivio.Modifica(id, i => i with { Scaricati = true });
         }
 
         // ------------------------------------------------------------------ mail
@@ -319,6 +351,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             }
             var pronti = cercati.Where(c => c.Allegati.Mancanti.Count == 0).ToList();
             if (pronti.Count == 0) return esiti;
+            if (TaratureScadute(intervento) is { } scadute) esiti.Add(scadute);
 
             try
             {

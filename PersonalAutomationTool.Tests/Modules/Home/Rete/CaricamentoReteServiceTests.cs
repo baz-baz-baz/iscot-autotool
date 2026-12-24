@@ -138,6 +138,68 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
             Assert.Equal(["conteso.zip"], riepilogo.GiaPresenti);
         }
 
+        /// <summary>L'invio si interrompe a metà; al tentativo dopo il file incompleto non passa per consegnato.</summary>
+        [Fact]
+        public void Invia_DopoUnInvioInterrotto_IlFileIncompletoNonRisultaConsegnato()
+        {
+            string file = CreaFile("grande.zip", [1, 2, 3, 4]);
+            var client = new ClientFinto { ErroreAMetaCaricamento = "grande.zip" };
+            Servizio(client).Invia(Configurazione, [file], MaiApprovare);
+
+            var riepilogo = Servizio(client).Invia(Configurazione, [file], MaiApprovare);
+
+            Assert.Empty(riepilogo.Inviati);
+            Assert.Empty(riepilogo.GiaPresenti);
+            Assert.Contains("1 byte invece di 4 byte: è rimasto a metà", Assert.Single(riepilogo.Errori).Motivo);
+            Assert.Equal(new byte[] { 1 }, client.Remoti["grande.zip"]); // il programma non lo tocca
+            Assert.Empty(_log.LeggiNomiSulServer());
+        }
+
+        [Fact]
+        public void Invia_GiaPresenteDiUnAltraGrandezza_TornaDaInviareAncheSePrimaRisultavaSulServer()
+        {
+            string file = CreaFile("a.zip", [1, 2, 3]);
+            _log.Scrivi("GIÀ PRESENTE, SALTATO | a.zip"); // scritto da una versione che guardava solo il nome
+            Assert.Equal(["a.zip"], _log.LeggiNomiSulServer());
+            var client = new ClientFinto();
+            client.Remoti["a.zip"] = [1, 2, 3, 4, 5];
+
+            var riepilogo = Servizio(client).Invia(Configurazione, [file], MaiApprovare);
+
+            Assert.Contains("è di un'altra versione", Assert.Single(riepilogo.Errori).Motivo);
+            Assert.Empty(_log.LeggiNomiSulServer());
+        }
+
+        /// <summary>Un server che non sa dire la grandezza: un file nuovo si dà per inviato, di uno che c'era già lo si dice.</summary>
+        [Fact]
+        public void Invia_GrandezzaIgnota_NonDaPerInteroCioCheCEraGia()
+        {
+            string nuovo = CreaFile("nuovo.zip"), vecchio = CreaFile("vecchio.zip");
+            var client = new ClientFinto { GrandezzaIgnota = true };
+            client.Remoti["vecchio.zip"] = [1, 2, 3];
+
+            var riepilogo = Servizio(client).Invia(Configurazione, [nuovo, vecchio], MaiApprovare);
+
+            Assert.Equal(["nuovo.zip"], riepilogo.Inviati);
+            Assert.Empty(riepilogo.GiaPresenti);
+            Assert.Contains("non dice quanto è grande", Assert.Single(riepilogo.Errori).Motivo);
+
+            Servizio(client).Invia(Configurazione, [nuovo], MaiApprovare);
+            Assert.Equal(["nuovo.zip"], _log.LeggiNomiSulServer()); // era stato inviato: lo resta
+        }
+
+        [Fact]
+        public void Invia_ArrivatoPiuCortoSenzaErrori_NonRisultaInviato()
+        {
+            string file = CreaFile("corto.zip", [1, 2, 3]);
+            var client = new ClientFinto { TroncaInSilenzio = true };
+
+            var riepilogo = Servizio(client).Invia(Configurazione, [file], MaiApprovare);
+
+            Assert.Empty(riepilogo.Inviati);
+            Assert.Contains("2 byte invece di 3 byte", Assert.Single(riepilogo.Errori).Motivo);
+        }
+
         [Fact]
         public void Invia_ConnessioneNonRiuscita_NessunInvio_SessioneChiusa()
         {
@@ -235,7 +297,7 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
 
-            Assert.Equal(["CaricaNuovo", "Connetti", "Disconnetti", "Dispose", "ElencaDirectoryIniziale", "Esiste"], metodi);
+            Assert.Equal(["CaricaNuovo", "Connetti", "Dimensione", "Disconnetti", "Dispose", "ElencaDirectoryIniziale", "Esiste"], metodi);
         }
 
         /// <summary>Server in memoria: registra ogni chiamata ricevuta dal servizio.</summary>
@@ -250,6 +312,8 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
             public string? CreatoDaAltriAlCaricamento { get; init; }
             public string? ErroreAMetaCaricamento { get; init; }
             public bool EsisteLancia { get; init; }
+            public bool GrandezzaIgnota { get; init; }
+            public bool TroncaInSilenzio { get; init; }
             public bool Chiuso { get; private set; }
 
             public string Connetti()
@@ -272,10 +336,20 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
                 return Remoti.ContainsKey(nomeBase);
             }
 
+            public long? Dimensione(string nomeBase)
+            {
+                Chiamate.Add("Dimensione " + nomeBase);
+                return GrandezzaIgnota ? null : Remoti[nomeBase].Length;
+            }
+
             public EsitoCaricamentoFile CaricaNuovo(Stream sorgente, string nomeBase, Action<long> byteInviati)
             {
                 Chiamate.Add("CaricaNuovo " + nomeBase);
-                if (nomeBase == CreatoDaAltriAlCaricamento) return EsitoCaricamentoFile.GiaPresente;
+                if (nomeBase == CreatoDaAltriAlCaricamento)
+                {
+                    Remoti[nomeBase] = [9, 9, 9]; // lo stesso archivio, appena messo da un collega
+                    return EsitoCaricamentoFile.GiaPresente;
+                }
                 if (Remoti.ContainsKey(nomeBase)) throw new InvalidOperationException("Il servizio ha tentato di sovrascrivere un file esistente.");
 
                 using var copia = new MemoryStream();
@@ -287,7 +361,7 @@ namespace PersonalAutomationTool.Tests.Modules.Home.Rete
                     throw new IOException("Connessione interrotta durante il trasferimento.");
                 }
 
-                Remoti[nomeBase] = copia.ToArray();
+                Remoti[nomeBase] = TroncaInSilenzio ? copia.ToArray()[..^1] : copia.ToArray();
                 byteInviati(copia.Length);
                 return EsitoCaricamentoFile.Caricato;
             }

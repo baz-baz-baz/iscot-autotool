@@ -55,6 +55,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
 
         public bool Esiste(string nome) => _client.FileExists(NomeRemoto.Verifica(nome));
 
+        public long? Dimensione(string nome) => _client.GetFileSize(NomeRemoto.Verifica(nome), -1) is >= 0 and var byteRemoti ? byteRemoti : null;
+
         public bool Aggiungi(Stream contenuto, string nome, Action<long> inviati) =>
             _client.UploadStream(contenuto, NomeRemoto.Verifica(nome), FtpRemoteExists.Skip, createRemoteDir: false, a => inviati(a.TransferredBytes)) switch
             {

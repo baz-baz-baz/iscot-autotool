@@ -881,7 +881,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home
                 int errori = riepilogo.Errori.Count;
                 NotificheMilano.Aggiungi(
                     riepilogo.Inviati.Count == 1 ? "1 ZIP inviato in rete" : $"{riepilogo.Inviati.Count} ZIP inviati in rete",
-                    Path.GetFileName(path) + (errori == 0 ? " · nessun errore" : errori == 1 ? " · 1 non inviato" : $" · {errori} non inviati"),
+                    Path.GetFileName(path) + (errori == 0 ? " · nessun errore" : errori == 1 ? " · 1 non inviato o da controllare" : $" · {errori} non inviati o da controllare"),
                     NotificheMilano.IconaInvioRete, errori == 0 ? TonoNotifica.Successo : TonoNotifica.Attenzione,
                     new DestinazioneNotifica(ImcAvMilanoSiteModule.ChiaveInterventi, path), avvisoDiSistema: false);
             }
@@ -915,7 +915,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Home
             if (riepilogo.Errori.Count > 0)
             {
                 testo.AppendLine();
-                testo.AppendLine($"Non inviati per errore: {riepilogo.Errori.Count}");
+                testo.AppendLine($"Non inviati, o da controllare sul server: {riepilogo.Errori.Count}");
                 testo.AppendLine(ElencoPuntato(riepilogo.Errori.Select(e => $"{e.Nome}: {e.Motivo}").ToList(), 10));
             }
 

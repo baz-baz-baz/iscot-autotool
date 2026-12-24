@@ -129,6 +129,20 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
             Assert.NotNull(SpostamentoWork.Valida(baseAttuale, _radice.FullName));
         }
 
+        /// <summary>«work» è di questo PC: dentro la cartella sincronizzata con SharePoint la vedrebbero tutti.</summary>
+        [Theory]
+        [InlineData("Hitachi Group")]
+        [InlineData("hitachi group\\Un reparto\\Una cartella")]
+        public void Valida_RifiutaLaCartellaDiSharePoint(string relativa)
+        {
+            string condivisa = Directory.CreateDirectory(Path.Combine(_desktop, relativa)).FullName;
+
+            Assert.Contains("SharePoint", SpostamentoWork.Valida(_desktop, condivisa));
+            Assert.False(SpostamentoWork.Esegui(_gestore, condivisa).Riuscita);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(condivisa));
+            Assert.Null(SpostamentoWork.Valida(_desktop, Directory.CreateDirectory(Path.Combine(_desktop, "OneDrive - Hitachi Group")).FullName)); // solo il nome somiglia
+        }
+
         /// <summary>Le due cartelle di lavoro restano separate: «work» non finisce mai dentro LOG &amp; DUMP.</summary>
         [Theory]
         [InlineData("LOG & DUMP")]

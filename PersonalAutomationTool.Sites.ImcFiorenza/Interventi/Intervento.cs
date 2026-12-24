@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 {
@@ -95,6 +97,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>Altri file della cartella del treno da allegare a ogni mail (collaudi, test report).</summary>
         public IReadOnlyList<string> Allegati { get; init; } = [];
 
+        /// <summary>Gli strumenti di misura usati, com'erano quando sono stati scelti: vanno nel foglio di lavoro, che si allega alla mail, in quest'ordine.</summary>
+        public IReadOnlyList<Strumento> Strumenti { get; init; } = [];
+
         /// <summary>
         /// Ciò che il tecnico ha corretto a mano nella pagina di un documento, per documento e per campo: rigenerandolo resta valido.
         /// </summary>
@@ -103,17 +108,30 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 
         /// <summary>
         /// Ciò che lo stesso tecnico aveva scritto a mano nel suo ultimo foglio di lavoro e che non cambia da un intervento all'altro
-        /// (<see cref="Documenti.Precompilazione.Abituali"/>): strumenti, telefono, come si presenta. Fissato quando l'intervento nasce.
+        /// (<see cref="Documenti.Precompilazione.Abituali"/>): telefono, come si presenta. Fissato quando l'intervento nasce.
         /// </summary>
         public IReadOnlyDictionary<string, string> Abituali { get; init; } = new Dictionary<string, string>();
 
         /// <summary>I documenti generati, per percorso dentro «work».</summary>
         public IReadOnlyDictionary<string, DocumentoFatto> Generati { get; init; } = new Dictionary<string, DocumentoFatto>();
 
+        /// <summary>I ticket per cui si è premuto «Scrivi nel report».</summary>
+        public IReadOnlyList<string> TicketNelReport { get; init; } = [];
+
+        /// <summary>Per ogni ticket c'è già una riga nel Report Interventi. È un promemoria: per concludere l'intervento non serve.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool ReportScritto => RigaReport.Di(this).All(r => TicketNelReport.Contains(r.Ticket));
+
+        /// <summary>
+        /// Nelle cartelle LOG e DUMP si è visto almeno un file: nel Report Interventi va «Si» in «Scarico dati». Resta vero anche quando, a lavoro finito, le
+        /// cartelle si tolgono da «work».
+        /// </summary>
+        public bool Scaricati { get; init; }
+
         /// <summary>Quando gli archivi sono stati inviati al server l'ultima volta.</summary>
         public DateTime? InRete { get; init; }
 
-        /// <summary>Di ogni lavoro è già stata preparata la mail.</summary>
+        /// <summary>Di ogni lavoro è già stata preparata la mail, che si fa per ultima. Si calcola ogni volta.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool Concluso => Lavori.Count > 0 && Lavori.All(l => l.Bozza is not null);
 

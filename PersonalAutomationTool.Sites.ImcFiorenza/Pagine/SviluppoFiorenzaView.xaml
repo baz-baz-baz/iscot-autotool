@@ -4,8 +4,8 @@
              xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
              xmlns:fiorenza="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Pagine"
              Background="{DynamicResource BrushSfondo}">
-    <!-- Sviluppo di IMC Fiorenza: bloccata, la card con la password (la copia di Fiorenza); sbloccata, due schede: il database
-         dei treni e i destinatari mail di Fiorenza. Il contesto è SbloccoSviluppoFiorenza, lo stesso del lucchetto della barra laterale. -->
+    <!-- Sviluppo di IMC Fiorenza: bloccata, la card con la password (la copia di Fiorenza); sbloccata, tre schede: il database
+         dei treni, gli strumenti di misura e i destinatari mail di Fiorenza. Il contesto è SbloccoSviluppoFiorenza, lo stesso del lucchetto della barra laterale. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
         <converters:InverseBooleanToVisibilityConverter x:Key="NascostoSeVero"/>
@@ -89,6 +89,10 @@
                             <TextBlock x:Name="TxtDatabaseAssente" TextWrapping="Wrap" Foreground="{DynamicResource BrushPericolo}"/>
                         </Border>
                     </Grid>
+                </TabItem>
+                <TabItem Header="Strumentazioni">
+                    <!-- Senza database il contesto manca: al suo posto, il motivo è nella scheda accanto. -->
+                    <fiorenza:StrumentazioniView x:Name="Strumentazioni" Margin="-14,0"/>
                 </TabItem>
                 <TabItem Header="Destinatari mail">
                     <fiorenza:DestinatariFiorenzaView x:Name="Destinatari" Margin="-14,0"/>

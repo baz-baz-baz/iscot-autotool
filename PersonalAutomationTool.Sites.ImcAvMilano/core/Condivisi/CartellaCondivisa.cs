@@ -7,11 +7,11 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
 {
     /// <summary>
     /// Dove IMC AV Milano trova i dati condivisi: la cartella SharePoint scelta dal committente, sincronizzata da OneDrive sotto
-    /// "Hitachi Group", e i nomi dei suoi tre file. Nessun percorso personale: la radice si risolve su ogni PC.
+    /// "Hitachi Group", e i nomi dei suoi file. Nessun percorso personale: la radice si risolve su ogni PC.
     ///
     /// <para>
     /// <b>Un altro posto.</b> In <c>paths_config.json</c> (cartella del sito) <c>CartellaDatiCondivisi</c> indica direttamente la
-    /// cartella con i tre file e vince su tutto; <c>HitachiGroupRootOverride</c> sposta l'intera radice. Senza override si prova
+    /// cartella con quei file e vince su tutto; <c>HitachiGroupRootOverride</c> sposta l'intera radice. Senza override si prova
     /// anche la giunzione <c>C:\SP_Sync</c>, usata dove i percorsi sarebbero troppo lunghi.
     /// </para>
     /// </summary>
@@ -25,6 +25,9 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
 
         /// <summary>I destinatari delle mail per flotta e azione.</summary>
         public const string NomeDestinatari = "destinatari_predefiniti.json";
+
+        /// <summary>Gli strumenti di misura: la tabella <c>strumenti</c>.</summary>
+        public const string NomeStrumenti = "strumenti_milano.db";
 
         internal const string Giunzione = @"C:\SP_Sync";
 

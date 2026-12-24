@@ -28,6 +28,8 @@
                     <Run Text="{Binding Treni.ModificheLocali, Mode=OneWay}"/>
                     <Hyperlink x:Name="LinkTreni" Command="{Binding UsaSharePointTreniCommand}" Foreground="{DynamicResource BrushPrimario}">Usa la versione di SharePoint</Hyperlink>
                 </TextBlock>
+                <TextBlock x:Name="TxtTreniDaControllare" Text="{Binding Treni.DaControllare}" FontSize="12" Foreground="{DynamicResource BrushAttenzione}"
+                           TextWrapping="Wrap" Margin="17,2,0,0" Visibility="{Binding Treni.HaDaControllare, Converter={StaticResource VisibileSeVero}}"/>
                 <DockPanel ToolTip="{Binding Mail.Spiegazione}" Margin="0,5,0,0">
                     <Ellipse Style="{StaticResource TemaPunto}" Fill="{Binding Mail.Voce.Livello, Converter={StaticResource ColoreLivello}}" Margin="0,0,9,0"/>
                     <TextBlock x:Name="TxtMail" Text="{Binding Mail.Voce.Testo}" FontSize="13" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>

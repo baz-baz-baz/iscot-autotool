@@ -84,6 +84,17 @@ namespace PersonalAutomationTool.Tests.Shell
         }
 
         [Fact]
+        public void FileRovinato_LoDice()
+        {
+            File.WriteAllText(FilePreferenze, "non è json");
+            string? detto = null;
+
+            Assert.Null(new GlobalPrefsStore(() => FilePreferenze, (contesto, _) => detto = contesto).LeggiSitoAttivo());
+
+            Assert.Contains($"{GlobalPrefsStore.NomeFile} non leggibile", detto);
+        }
+
+        [Fact]
         public void SitoVuoto_Rifiutato()
         {
             Assert.Throws<ArgumentException>(() => Preferenze().SalvaSitoAttivo(default));

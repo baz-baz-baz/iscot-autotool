@@ -12,8 +12,16 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Sviluppo
     /// </summary>
     public sealed class SbloccoSviluppo : ViewModelBase, Shell.Siti.ISbloccoSviluppo
     {
-        public SbloccoSviluppo()
+        private readonly System.Func<string?, bool> _verifica;
+
+        public SbloccoSviluppo() : this(AccessoSviluppo.Verifica)
         {
+        }
+
+        /// <param name="verifica">Se una password è quella giusta: i test ne usano una loro.</param>
+        internal SbloccoSviluppo(System.Func<string?, bool> verifica)
+        {
+            _verifica = verifica;
             BloccaCommand = new RelayCommand(_ => Blocca());
         }
 
@@ -37,7 +45,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Modules.Sviluppo
         /// <summary>Vero, e pagina sbloccata, solo con la password giusta (<see cref="AccessoSviluppo"/>).</summary>
         public bool Sblocca(string? password)
         {
-            if (AccessoSviluppo.Verifica(password))
+            if (_verifica(password))
             {
                 PasswordErrata = false;
                 Sbloccato = true;

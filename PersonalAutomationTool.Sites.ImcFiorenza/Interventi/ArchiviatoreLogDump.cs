@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
+using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 {
@@ -14,7 +15,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     /// <summary>Com'è andata una compressione. I nomi sono quelli delle cartelle e degli archivi, senza percorso.</summary>
     /// <param name="Creati">I percorsi degli archivi appena scritti.</param>
     /// <param name="Aggiornati">Quelli che c'erano già e contengono ancora esattamente ciò che c'è nella cartella.</param>
-    public sealed record EsitoArchivi(IReadOnlyList<string> Creati, IReadOnlyList<string> Aggiornati, IReadOnlyList<NonArchiviata> NonArchiviate)
+    /// <param name="MessiDaParte">I nomi con cui si sono conservati gli archivi di prima che contenevano file non più nella cartella.</param>
+    public sealed record EsitoArchivi(IReadOnlyList<string> Creati, IReadOnlyList<string> Aggiornati, IReadOnlyList<NonArchiviata> NonArchiviate, IReadOnlyList<string> MessiDaParte)
     {
         /// <summary>Tutti gli archivi validi, appena creati o già pronti.</summary>
         public IEnumerable<string> Pronti => Creati.Concat(Aggiornati);
@@ -27,6 +29,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     /// <para>
     /// I file si leggono senza bloccarli, anche se un altro programma li tiene aperti. L'archivio nasce con un nome provvisorio e prende quello
     /// vero solo a scrittura finita: uno <c>.zip</c> in «work» è sempre intero. Tocca il disco: fuori dal thread UI.
+    /// </para>
+    ///
+    /// <para>
+    /// Se con quel nome c'è già un archivio che contiene qualcosa in più della cartella, fatto a mano o prima di togliere dei file, non lo si
+    /// perde: resta accanto con un altro nome, che non finisce in <c>.zip</c> perché non parta per il server.
     /// </para>
     /// </summary>
     public static partial class ArchiviatoreLogDump
@@ -62,7 +69,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         public static EsitoArchivi Comprimi(IEnumerable<string> cartelle, Action<string>? avanzamento, CancellationToken annullamento)
         {
             ArgumentNullException.ThrowIfNull(cartelle);
-            List<string> creati = [], aggiornati = [];
+            List<string> creati = [], aggiornati = [], messiDaParte = [];
             var problemi = new List<NonArchiviata>();
             foreach (string cartella in cartelle)
             {
@@ -86,17 +93,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                         else
                         {
                             avanzamento?.Invoke(nome);
-                            Scrivi(archivio, file, annullamento);
+                            string? daParte = ContieneAltro(archivio, nome, file) ? $"{archivio}.{DateTime.Now:yyyyMMdd-HHmmss}.precedente" : null;
+                            Scrivi(archivio, file, daParte, annullamento);
                             creati.Add(archivio);
+                            if (daParte is not null) messiDaParte.Add(Path.GetFileName(daParte));
                         }
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
                 {
-                    problemi.Add(new(nome, ex.Message));
+                    problemi.Add(new(nome, ErroreDiFile.Spiega(ex)));
                 }
             }
-            return new EsitoArchivi(creati, aggiornati, problemi);
+            return new EsitoArchivi(creati, aggiornati, problemi, messiDaParte);
         }
 
         /// <summary>I file della cartella con il nome che avranno nell'archivio: la cartella stessa e poi il percorso, come «Comprimi» di Windows.</summary>
@@ -125,7 +134,26 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             }
         }
 
-        private static void Scrivi(string archivio, Dictionary<string, FileInfo> file, CancellationToken annullamento)
+        /// <summary>Nell'archivio che si sta per sostituire c'è almeno un file che nella cartella non c'è.</summary>
+        private static bool ContieneAltro(string archivio, string nome, Dictionary<string, FileInfo> file)
+        {
+            if (!System.IO.File.Exists(archivio)) return false;
+            try
+            {
+                using var flusso = new FileStream(archivio, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var zip = new ZipArchive(flusso, ZipArchiveMode.Read);
+                // Chi comprime a mano può aver preso solo il contenuto, senza la cartella: gli stessi file hanno un percorso più corto.
+                return zip.Entries.Select(v => v.FullName.Replace('\\', '/'))
+                    .Any(v => !v.EndsWith('/') && !file.ContainsKey(v) && !file.ContainsKey($"{nome}/{v}"));
+            }
+            catch (InvalidDataException)
+            {
+                return false; // non è un archivio leggibile
+            }
+        }
+
+        /// <param name="daParte">Dove conservare l'archivio che c'è già; null per sostituirlo.</param>
+        private static void Scrivi(string archivio, Dictionary<string, FileInfo> file, string? daParte, CancellationToken annullamento)
         {
             string provvisorio = $"{archivio}.{Guid.NewGuid():N}.tmp";
             try
@@ -147,6 +175,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                         }
                     }
                 }
+                if (daParte is not null) System.IO.File.Move(archivio, daParte);
                 System.IO.File.Move(provvisorio, archivio, overwrite: true);
             }
             catch

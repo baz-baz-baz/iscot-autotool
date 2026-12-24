@@ -48,6 +48,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
 
         public bool Esiste(string nome) => _client.Exists(NomeRemoto.Verifica(nome));
 
+        public long? Dimensione(string nome) => _client.GetAttributes(NomeRemoto.Verifica(nome)).Size;
+
         public bool Aggiungi(Stream contenuto, string nome, Action<long> inviati)
         {
             _client.UploadFile(contenuto, NomeRemoto.Verifica(nome), canOverride: false, n => inviati((long)n));

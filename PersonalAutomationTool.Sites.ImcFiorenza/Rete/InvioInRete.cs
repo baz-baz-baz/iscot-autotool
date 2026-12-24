@@ -8,17 +8,18 @@ using System.Threading.Tasks;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
 {
-    public sealed record NonInviato(string Nome, string Motivo);
+    /// <param name="DaControllare">Sul server c'è un file con quel nome che non è questo, o che può essere incompleto.</param>
+    public sealed record NonInviato(string Nome, string Motivo, bool DaControllare = false);
 
     /// <summary>A che punto è un invio.</summary>
     public sealed record AvanzamentoInvio(string Nome, int Numero, int Totale, int Percento);
 
     /// <summary>Com'è andato un invio.</summary>
-    /// <param name="GiaPresenti">Sul server c'era già un file con quel nome: non è stato toccato.</param>
+    /// <param name="GiaPresenti">Sul server c'era già un file con quel nome e della stessa grandezza: non è stato toccato.</param>
     /// <param name="Connessione">Perché non ci si è riusciti a collegare; null se la connessione c'è stata.</param>
     public sealed record EsitoInvio(IReadOnlyList<string> Inviati, IReadOnlyList<string> GiaPresenti, IReadOnlyList<NonInviato> NonInviati, string? Connessione = null)
     {
-        /// <summary>Ogni file è sul server, inviato adesso o in passato.</summary>
+        /// <summary>Ogni file è sul server, intero, inviato adesso o in passato.</summary>
         public bool Completo => Connessione is null && NonInviati.Count == 0 && Inviati.Count + GiaPresenti.Count > 0;
     }
 
@@ -27,12 +28,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
     /// già; se c'è lo salta. Sul server non cancella, non rinomina e non sovrascrive: <see cref="IClientSoloAggiunta"/> non ne è capace.
     ///
     /// <para>
+    /// Il nome non basta a dire che un archivio è in rete: un invio interrotto ne lascia uno a metà, e uno rifatto dopo l'invio non è più quello.
+    /// Si confronta sempre anche la grandezza, e se è diversa lo si dice: è il tecnico a sistemare il server.
+    /// </para>
+    ///
+    /// <para>
     /// Tutto fuori dal thread dell'interfaccia, un invio alla volta; la sessione si chiude sempre, anche dopo un errore. Ogni passo va in
     /// <c>logs\network_upload.log</c>, senza host, utente e password.
     /// </para>
     /// </summary>
     public sealed class InvioInRete
     {
+        /// <summary>Dove dire che il registro degli invii non si riesce a scrivere: l'invio prosegue lo stesso.</summary>
+        public Action<string, Exception?> Anomalia { get; init; } = (_, _) => { };
+
         internal const string NomeLog = "network_upload.log";
         private const long GrandezzaMassimaLog = 1024 * 1024;
 
@@ -87,6 +96,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
 
             Registra(configurazione, $"INIZIO {configurazione}, {validi.Count} file");
             IClientSoloAggiunta? client = null;
+            string? inInvio = null;
             try
             {
                 try
@@ -108,7 +118,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
                     avanzamento?.Report(new AvanzamentoInvio(nome, numero, validi.Count, 0));
                     try
                     {
-                        if (client.Esiste(nome) || !Aggiungi(client, validi[i], nome, p => avanzamento?.Report(new AvanzamentoInvio(nome, numero, validi.Count, p)), annullamento))
+                        bool aggiunto = false;
+                        if (!client.Esiste(nome))
+                        {
+                            inInvio = nome;
+                            aggiunto = Aggiungi(client, validi[i], nome, p => avanzamento?.Report(new AvanzamentoInvio(nome, numero, validi.Count, p)), annullamento);
+                            inInvio = null;
+                        }
+                        if (Differenza(client, nome, new FileInfo(validi[i]).Length, aggiunto) is { } differenza)
+                        {
+                            problemi.Add(new NonInviato(nome, differenza, DaControllare: true));
+                            Registra(configurazione, $"DA CONTROLLARE SUL SERVER: {nome}: {differenza}");
+                        }
+                        else if (!aggiunto)
                         {
                             presenti.Add(nome);
                             Registra(configurazione, $"GIÀ PRESENTE, SALTATO: {nome}");
@@ -121,8 +143,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
                     }
                     catch (Exception ex) when (!annullamento.IsCancellationRequested)
                     {
-                        string motivo = ex.Message + AvvisoIncompleto(client, nome);
-                        problemi.Add(new NonInviato(nome, motivo));
+                        bool resta = RestaSulServer(client, nome);
+                        string motivo = ex.Message + (resta ? " Sul server ora c'è un file con questo nome, forse incompleto: va controllato a mano, il programma non lo tocca." : string.Empty);
+                        problemi.Add(new NonInviato(nome, motivo, resta));
+                        inInvio = null;
                         Registra(configurazione, $"NON INVIATO: {nome}: {motivo}");
                     }
                 }
@@ -130,12 +154,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             }
             catch (Exception) when (annullamento.IsCancellationRequested)
             {
-                Registra(configurazione, "INTERROTTO");
+                Registra(configurazione, inInvio is null ? "INTERROTTO" : $"INTERROTTO durante l'invio di {inInvio}: sul server può esserne rimasta una parte");
                 throw new OperationCanceledException(annullamento);
             }
             finally
             {
-                Chiudi(client);
+                Chiudi(client, configurazione);
                 Registra(configurazione, $"FINE: inviati {inviati.Count}, già presenti {presenti.Count}, non inviati {problemi.Count}");
             }
         }
@@ -154,17 +178,26 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             });
         }
 
-        /// <summary>Dopo un errore un file può essere rimasto a metà sul server. Il programma non lo elimina: lo dice.</summary>
-        private static string AvvisoIncompleto(IClientSoloAggiunta client, string nome)
+        /// <summary>
+        /// Perché il file sul server non è lo stesso di questo PC; null se lo è. Di uno appena inviato ci si fida anche se il server non sa dire
+        /// quanto è grande; di uno che c'era già, no.
+        /// </summary>
+        private static string? Differenza(IClientSoloAggiunta client, string nome, long qui, bool appenaInviato)
         {
-            try
-            {
-                return client.Esiste(nome) ? " Sul server ora c'è un file con questo nome, forse incompleto: va controllato a mano, il programma non lo tocca." : string.Empty;
-            }
-            catch (Exception)
-            {
-                return string.Empty; // la connessione è caduta: non si può sapere
-            }
+            const string AMano = "Il programma non lo tocca: va controllato a mano sul server, poi si può rifare l'invio.";
+            if (client.Dimensione(nome) is not { } la)
+                return appenaInviato ? null : $"Sul server c'è già un file con questo nome, ma il server non dice quanto è grande e non si può sapere se è intero. {AMano}";
+            return la == qui ? null
+                : $"Sul server c'è un file con questo nome, ma è di {Byte(la)} invece di {Byte(qui)}: {(la < qui ? "è rimasto a metà, oppure è di una versione precedente" : "è di un'altra versione")}. {AMano}";
+        }
+
+        private static string Byte(long quanti) => $"{quanti.ToString("N0", CultureInfo.GetCultureInfo("it-IT"))} byte";
+
+        /// <summary>Dopo un errore un file può essere rimasto a metà sul server. Il programma non lo elimina: lo dice.</summary>
+        private static bool RestaSulServer(IClientSoloAggiunta client, string nome)
+        {
+            try { return client.Esiste(nome); }
+            catch (Exception) { return false; } // la connessione è caduta: al prossimo invio lo dirà la grandezza
         }
 
         /// <summary>«Testa connessione»: entra, guarda la cartella iniziale, esce. Non scrive nulla sul server.</summary>
@@ -193,17 +226,17 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
                     }
                     finally
                     {
-                        Chiudi(client);
+                        Chiudi(client, configurazione);
                     }
                 }).ConfigureAwait(false);
             }
             finally { _turno.Release(); }
         }
 
-        private static void Chiudi(IClientSoloAggiunta? client)
+        private void Chiudi(IClientSoloAggiunta? client, ConfigurazioneRete configurazione)
         {
             try { client?.Dispose(); }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Chiusura della sessione: {ex.Message}"); } // non copre l'esito
+            catch (Exception ex) { Registra(configurazione, $"CHIUSURA DELLA SESSIONE NON RIUSCITA: {ex.Message}"); } // non copre l'esito
         }
 
         // ------------------------------------------------------------------ registro
@@ -220,7 +253,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                System.Diagnostics.Debug.WriteLine($"{NomeLog} non scritto: {ex.Message}"); // l'invio conta più del registro
+                Anomalia($"IMC Fiorenza: {NomeLog} non scritto", ex); // l'invio conta più del registro
             }
         }
 

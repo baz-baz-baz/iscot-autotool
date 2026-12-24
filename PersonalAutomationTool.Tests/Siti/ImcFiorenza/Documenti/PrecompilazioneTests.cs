@@ -5,6 +5,7 @@ using System.Linq;
 using PersonalAutomationTool.Sites.ImcFiorenza;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi;
 using Xunit;
 
@@ -84,7 +85,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.DoesNotContain(CatenaIntervento.Vuoti(i), v => v.Contains("dopo il 3°"));
         }
 
-        /// <summary>Strumenti e manutentore si scrivono una volta: il prossimo intervento dello stesso tecnico li ha già. Con la taratura scaduta, no.</summary>
+        /// <summary>Il manutentore si scrive una volta: il prossimo intervento dello stesso tecnico ce l'ha già. Strumenti e note no: sono di quell'intervento.</summary>
         [Fact]
         public async Task Abituali_DallUltimoFoglioDelloStessoTecnico()
         {
@@ -103,22 +104,27 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             static IReadOnlyDictionary<string, string> Report(Intervento i) => DocumentiIntervento.Previsti(i, new ProfiloFiorenza())[0].Dati;
 
             var dopo = Nuovo(primo.Giorno.AddDays(2), primo.Tecnico, Piastra);
-            Assert.Equal(("ISCOT Verdi Mario", "Chiave", "123", "31/12/26"), (Report(dopo)["D13"], Report(dopo)["C45"], Report(dopo)["G45"], Report(dopo)["K45"]));
-            Assert.False(Report(dopo).ContainsKey("B49")); // le note sono di quell'intervento
+            Assert.Equal("ISCOT Verdi Mario", Report(dopo)["D13"]);
+            Assert.All(new[] { "C45", "G45", "K45", "B49" }, c => Assert.False(Report(dopo).ContainsKey(c)));
             Assert.Empty(dopo.Correzioni);
-            Assert.DoesNotContain(CatenaIntervento.Vuoti(dopo), v => v.StartsWith("gli strumenti", StringComparison.Ordinal));
-
-            var senzaApparati = Nuovo(primo.Giorno.AddDays(3), primo.Tecnico);
-            Assert.False(Report(senzaApparati).ContainsKey("C45"));
-            Assert.Equal("ISCOT Verdi Mario", Report(senzaApparati)["D13"]);
-
-            var scaduta = Nuovo(new DateTime(2027, 1, 1), primo.Tecnico, Piastra); // passando da un intervento che non li usava
-            Assert.Equal("Chiave", scaduta.Abituali["C45"]);
-            Assert.False(Report(scaduta).ContainsKey("C45"));
-            Assert.Contains(CatenaIntervento.Vuoti(scaduta), v => v.StartsWith("gli strumenti", StringComparison.Ordinal));
+            Assert.Contains(CatenaIntervento.Vuoti(dopo), v => v.StartsWith("gli strumenti", StringComparison.Ordinal));
 
             Assert.Empty(Nuovo(primo.Giorno, "Bianchi A", Piastra).Abituali); // un collega ha i suoi
             await archivio.FermaAsync();
+        }
+
+        /// <summary>Gli strumenti scelti con un clic vanno nelle due righe del modulo; dal terzo in poi lo si dice.</summary>
+        [Fact]
+        public void Strumenti_NelFoglioDiLavoro()
+        {
+            Strumento Uno(string nome, string seriale) => new(0, nome, seriale, new DateOnly(2027, 7, 16), "");
+            var i = InterventoDiProva.Crea("1");
+            i = i with { Lavori = [i.Lavori[0] with { Sostituzioni = [Piastra] }], Strumenti = [Uno("Chiave", "A1"), Uno("Generatore", "B2")] };
+            var foglio = Precompilazione.Foglio(i, i.Lavori, "");
+            Assert.Equal(("Chiave", "A1", "Generatore", "B2"), (foglio["C45"], foglio["G45"], foglio["C46"], foglio["G46"]));
+            Assert.Contains("27", foglio["K45"]);
+            Assert.DoesNotContain(CatenaIntervento.Vuoti(i), v => v.Contains("strumenti"));
+            Assert.Contains(CatenaIntervento.Vuoti(i with { Strumenti = [.. i.Strumenti, Uno("Tester", "C3")] }), v => v.Contains("gli strumenti dopo il 2°"));
         }
 
         /// <summary>Tolto un apparato, le correzioni scritte nella NC di un altro restano alla sua.</summary>

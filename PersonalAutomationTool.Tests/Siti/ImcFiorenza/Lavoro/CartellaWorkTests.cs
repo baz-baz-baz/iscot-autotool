@@ -146,6 +146,25 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
             Assert.Contains("si usa il Desktop", Assert.Single(_anomalie));
         }
 
+        /// <summary>Si riprova spesso: il motivo va nel log una volta, e di nuovo solo se la cartella era tornata.</summary>
+        [Fact]
+        public void Assicura_NonRiesce_UnaRigaSolaNelLog()
+        {
+            var cartella = Nuova();
+            File.WriteAllText(cartella.Percorso, "un file al posto della cartella");
+
+            Assert.Equal(StatoWork.NonRaggiungibile, cartella.Assicura());
+            Assert.Equal(StatoWork.NonRaggiungibile, cartella.Assicura());
+            Assert.Contains(cartella.Percorso, Assert.Single(_anomalie));
+
+            File.Delete(cartella.Percorso);
+            Assert.Equal(StatoWork.Pronta, cartella.Assicura());
+            Directory.Delete(cartella.Percorso, recursive: true);
+            File.WriteAllText(cartella.Percorso, "di nuovo");
+            Assert.Equal(StatoWork.NonRaggiungibile, cartella.Assicura());
+            Assert.Equal(2, _anomalie.Count);
+        }
+
         [Fact]
         public void Desktop_UnPercorsoCompleto() => Assert.True(Path.IsPathFullyQualified(CartellaWork.Desktop()));
 

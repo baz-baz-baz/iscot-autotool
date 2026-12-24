@@ -94,6 +94,71 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Contains(_anomalie, a => a.Contains("illeggibile"));
         }
 
+        /// <summary>Il file è occupato mentre si scrive: si avvisa una volta, si riprova, e appena si libera è tutto lì.</summary>
+        [Fact]
+        public async Task ScritturaFallita_SiRiprovaFinoAQuandoRiesce()
+        {
+            var avvisi = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+            _bus.Sottoscrivi<SalvataggioInterventi>(e => avvisi.Enqueue(e.Problema), Consegna.Immediata);
+            var archivio = Apri();
+            var i = archivio.Aggiungi(InterventoDiProva.Crea("1"));
+            await Attendi(() => File.Exists(Percorso));
+
+            using (new FileStream(Percorso, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                archivio.Modifica(i.Id, x => x with { Descrizione = "scritta a file bloccato" });
+                await Attendi(() => archivio.Problema is not null);
+                Assert.Contains("al sicuro", archivio.Problema);
+            }
+            await Attendi(() => archivio.Problema is null); // da solo, senza altre modifiche
+
+            Assert.Equal("scritta a file bloccato", Apri().Trova(i.Id)!.Descrizione);
+            Assert.False(File.Exists(Path.Combine(_sito.FullName, ArchivioInterventi.NomeRecupero)));
+            Assert.Equal(2, avvisi.Count);
+            Assert.Null(avvisi.Last());
+            await archivio.FermaAsync();
+        }
+
+        /// <summary>Il programma si chiude con il file ancora occupato: all'avvio dopo le modifiche ci sono.</summary>
+        [Fact]
+        public async Task ChiusoConIlFileBloccato_LeModificheTornanoAllAvvioDopo()
+        {
+            var archivio = Apri();
+            var i = archivio.Aggiungi(InterventoDiProva.Crea("1"));
+            await Attendi(() => File.Exists(Percorso));
+            using (new FileStream(Percorso, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                archivio.Modifica(i.Id, x => x with { Descrizione = "ultima" });
+                await archivio.FermaAsync();
+            }
+
+            var riaperto = Apri();
+            Assert.Equal("ultima", riaperto.Trova(i.Id)!.Descrizione);
+            await riaperto.FermaAsync();
+            Assert.False(File.Exists(Path.Combine(_sito.FullName, ArchivioInterventi.NomeRecupero)));
+            Assert.Contains("ultima", File.ReadAllText(Percorso));
+        }
+
+        /// <summary>Una copia di sicurezza più vecchia del file vero non vale niente.</summary>
+        [Fact]
+        public async Task RecuperoVecchio_Ignorato()
+        {
+            string recupero = Path.Combine(_sito.FullName, ArchivioInterventi.NomeRecupero);
+            var archivio = Apri();
+            var i = archivio.Aggiungi(InterventoDiProva.Crea("1") with { Descrizione = "buona" });
+            await archivio.FermaAsync();
+            File.WriteAllText(recupero, File.ReadAllText(Percorso).Replace("buona", "vecchia"));
+            File.SetLastWriteTimeUtc(recupero, File.GetLastWriteTimeUtc(Percorso).AddMinutes(-1));
+
+            Assert.Equal("buona", Apri().Trova(i.Id)!.Descrizione);
+        }
+
+        private static async Task Attendi(Func<bool> condizione)
+        {
+            for (int n = 0; n < 200 && !condizione(); n++) await Task.Delay(50);
+            Assert.True(condizione());
+        }
+
         /// <summary>Un altro programma lo tiene chiuso: non si legge e non si sposta. Sovrascriverlo cancellerebbe gli interventi che contiene.</summary>
         [Fact]
         public async Task FileBloccato_NonSovrascritto()

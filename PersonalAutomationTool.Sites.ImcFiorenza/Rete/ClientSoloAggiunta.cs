@@ -27,6 +27,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
 
         bool Esiste(string nome);
 
+        /// <summary>Quanti byte ha un file della cartella iniziale; null se il server non lo dice. Guarda e basta.</summary>
+        long? Dimensione(string nome);
+
         /// <summary>Aggiunge un file. Falso se nel frattempo ne è comparso uno con quel nome: quello resta com'è.</summary>
         bool Aggiungi(Stream contenuto, string nome, Action<long> inviati);
     }

@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Solo per i test: arriva da un altro pacchetto in una versione con vulnerabilità note. Nel programma c'è quella di .NET. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\PersonalAutomationTool\PersonalAutomationTool.csproj" />
     <ProjectReference Include="..\PersonalAutomationTool.Shell\PersonalAutomationTool.Shell.csproj" />
     <ProjectReference Include="..\PersonalAutomationTool.Sites.ImcAvMilano\PersonalAutomationTool.Sites.ImcAvMilano.csproj" />

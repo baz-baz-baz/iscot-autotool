@@ -59,7 +59,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Temporaneo della migrazione non eliminato '{temporaneo}': {ex.Message}");
+                    CrashReporter.RegistraAnomalia($"IMC Fiorenza: temporaneo della copia del profilo non eliminato ({temporaneo})", ex);
                 }
             }
         }

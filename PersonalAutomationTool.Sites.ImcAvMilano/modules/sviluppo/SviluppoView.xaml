@@ -127,6 +127,13 @@
                             <TextBlock Text="Database"/>
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="TabStrumentazioni" GroupName="SchedeSviluppo" Style="{StaticResource LinguettaSviluppo}"
+                                 Checked="Scheda_Checked">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE90F;" Style="{StaticResource TemaIcona}" FontSize="14" Margin="0,0,8,0"/>
+                            <TextBlock Text="Strumentazioni"/>
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
             </Border>
 

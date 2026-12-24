@@ -14,6 +14,7 @@ using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
+using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Rete;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete;
@@ -75,6 +76,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             ArchivioRete = new ArchivioRete(Sito);
             Rete = new LogDumpInRete(ArchivioRete, new InvioInRete(Sito, Server.Crea), (_, _) => true);
             Destinatari = new FonteDestinatari(Sito, Anomalia);
+            Gestione = new GestioneReport(() => CartellaReport, Work, () => Adesso);
             Catena = new CatenaIntervento(Work, Archivio, Profilo, new Dictionary<string, IDocumento>
             {
                 [ImcFiorenzaSiteModule.ChiaveFoglio] = Report, [ImcFiorenzaSiteModule.ChiaveDdc] = Ddc, [ImcFiorenzaSiteModule.ChiaveNc] = Nc,
@@ -82,6 +84,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         }
 
         public string Sito => Directory.CreateDirectory(Path.Combine(_radice.FullName, "sito")).FullName;
+
+        /// <summary>La cartella SharePoint del Report Interventi: non c'è finché un test non ci mette un report.</summary>
+        public string CartellaReport => Path.Combine(_radice.FullName, "SharePoint", "report");
+        public GestioneReport Gestione { get; }
         public EventBus Bus { get; } = new(azione => azione());
         public CartellaWork Work { get; }
         public ProfiloFiorenza Profilo { get; } = new();

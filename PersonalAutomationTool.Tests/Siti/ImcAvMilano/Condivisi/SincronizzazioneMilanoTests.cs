@@ -14,6 +14,7 @@ using PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Eventi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Core.Percorsi;
 using PersonalAutomationTool.Sites.ImcAvMilano.Modules.DestinatariMail;
+using PersonalAutomationTool.Sites.ImcAvMilano.Modules.Strumentazioni;
 using PersonalAutomationTool.Tests.Core;
 using Xunit;
 
@@ -173,6 +174,33 @@ namespace PersonalAutomationTool.Tests.Siti.ImcAvMilano.Condivisi
             await Avvia();
 
             Assert.Equal(["ETR700|1|101|SW 9", "ETR700|2|102|SW 9"], Treni());
+        }
+
+        // ------------------------------------------------------------------ strumenti di misura
+
+        /// <summary>Milano parte senza strumenti: il file può mancare, può essere vuoto, e quando si riempie arriva da solo.</summary>
+        [Fact]
+        public async Task Strumenti_AssentiPoiVuotiPoiPieni()
+        {
+            CreaCondivisa();
+            string locale = Path.Combine(_radice, "locale", CartellaCondivisa.NomeStrumenti), condiviso = Path.Combine(Condivisa, CartellaCondivisa.NomeStrumenti);
+            StatoFonte? stato = null;
+            using var ascolto = _bus.Sottoscrivi<OrigineDatiCambiata>(e => Volatile.Write(ref stato, e.Strumenti), Consegna.Immediata);
+            var sincronizzazione = new SincronizzazioneSharePoint(_bus, () => Condivisa, Snapshot, new FonteTreni(Snapshot, TreniLocali, () => { }), new FonteRubrica(Snapshot, RubricaLocale),
+                new FonteDestinatari(Snapshot, DestinatariLocali), new TempiSincronizzazione { Debounce = TimeSpan.FromMilliseconds(150), AttesaContenutoNonValido = TimeSpan.FromMilliseconds(50) },
+                new FonteStrumenti(Snapshot, locale));
+            _create.Add(sincronizzazione);
+            sincronizzazione.Avvia();
+            await sincronizzazione.RicaricaAsync();
+            Assert.True(Volatile.Read(ref stato)!.FileAssente);
+            Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoMail().Origine); // non trascina le altre fonti
+
+            ScritturaAtomica.Scrivi(condiviso, ArchivioStrumenti.CreaFile([]));
+            Assert.True(await Attesa.FinoA(() => Volatile.Read(ref stato)!.Origine == OrigineDati.SharePoint));
+            Assert.Empty(new ArchivioStrumenti(locale).Leggi());
+
+            ScritturaAtomica.Scrivi(condiviso, ArchivioStrumenti.CreaFile([new Strumento(0, "Tester", "1", new DateOnly(2027, 1, 2), string.Empty)]));
+            Assert.True(await Attesa.FinoA(() => new ArchivioStrumenti(locale).Leggi().Count == 1));
         }
 
         // ------------------------------------------------------------------ ripiego
@@ -441,6 +469,23 @@ namespace PersonalAutomationTool.Tests.Siti.ImcAvMilano.Condivisi
             if (!File.Exists(Path.Combine(cartella, CartellaCondivisa.NomeTreni))) return;
             Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoTreni().Origine);
             Assert.True(Treni().Count > 200);
+        }
+
+        /// <summary>Gli strumenti veri di Milano, alle stesse condizioni. Il file può essere vuoto: è così che nasce.</summary>
+        [Fact]
+        public async Task StrumentiVeri_SeRaggiungibili_LettiInSolaLettura()
+        {
+            string cartella = CartellaCondivisa.Risolvi(), locale = Path.Combine(_radice, "locale", CartellaCondivisa.NomeStrumenti);
+            if (!File.Exists(Path.Combine(cartella, CartellaCondivisa.NomeStrumenti))) return;
+
+            var fonte = new FonteStrumenti(Snapshot, locale);
+            var sincronizzazione = new SincronizzazioneSharePoint(_bus, () => cartella, Snapshot, new FonteTreni(Snapshot, TreniLocali, () => { }), new FonteRubrica(Snapshot, RubricaLocale),
+                new FonteDestinatari(Snapshot, DestinatariLocali), strumenti: fonte);
+            _create.Add(sincronizzazione);
+            await sincronizzazione.AggiornaAsync("prova");
+            if (fonte.Stato.Motivo == EsitoLettura.Descrivi(MotivoNonLetto.SoloCloud)) return;
+
+            Assert.Equal(OrigineDati.SharePoint, fonte.Stato.Origine);
         }
 
         /// <summary>

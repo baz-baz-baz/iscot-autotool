@@ -55,7 +55,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 IReadOnlyList<string> File(Func<Intervento, LavoroCabina, string> nome) => [.. lavori.Select(l => Path.Combine(i.CartellaDi(l), nome(i, l)))];
 
                 documenti.Add(new(ImcFiorenzaSiteModule.ChiaveFoglio, ChiaveReport(lavori[0]), $"Report {cabine}",
-                    Uniti(DelTecnico(Precompilazione.Foglio(i, lavori, nomeTecnico), "D13"), Precompilazione.AbitualiPer(i, lavori)), File(NomiFiorenza.Report)));
+                    Uniti(DelTecnico(Precompilazione.Foglio(i, lavori, nomeTecnico), "D13"), i.Abituali.Where(c => Precompilazione.Abituali.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value)), File(NomiFiorenza.Report)));
                 documenti.Add(new(ImcFiorenzaSiteModule.ChiaveDdc, $"ddc/{lavori[0].Treno}", $"DDC {cabine}", Precompilazione.Ddc(i, lavori), File(NomiFiorenza.Ddc)));
                 documenti.AddRange(lavori.SelectMany(l => l.Sostituzioni.Select((_, n) => new DocumentoPrevisto(ImcFiorenzaSiteModule.ChiaveNc, ChiaveNc(l, n),
                     $"NC Cab{l.Cabina}" + (l.Sostituzioni.Count == 1 ? string.Empty : $" {NomiFiorenza.RiferimentoNc(l, n)}"),

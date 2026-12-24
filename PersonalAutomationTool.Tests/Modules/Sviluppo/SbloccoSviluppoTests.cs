@@ -15,6 +15,10 @@ namespace PersonalAutomationTool.Tests.Modules.Sviluppo
     /// </summary>
     public sealed class SbloccoSviluppoTests
     {
+        private const string Giusta = "password di prova";
+
+        private static SbloccoSviluppo Nuovo() => new(inserita => inserita == Giusta);
+
         [Fact]
         public void AllAvvio_Bloccata()
         {
@@ -27,9 +31,9 @@ namespace PersonalAutomationTool.Tests.Modules.Sviluppo
         [Fact]
         public void PasswordGiusta_Sblocca()
         {
-            var stato = new SbloccoSviluppo();
+            var stato = Nuovo();
 
-            Assert.True(stato.Sblocca("12345"));
+            Assert.True(stato.Sblocca(Giusta));
 
             Assert.True(stato.Sbloccato);
             Assert.False(stato.PasswordErrata);
@@ -38,11 +42,11 @@ namespace PersonalAutomationTool.Tests.Modules.Sviluppo
         [Theory]
         [InlineData(null)]
         [InlineData("")]
-        [InlineData("1234")]
-        [InlineData(" 12345")]
+        [InlineData("password di prov")]
+        [InlineData(" password di prova")]
         public void PasswordSbagliata_ResteBloccataESegnalaErrore(string? inserita)
         {
-            var stato = new SbloccoSviluppo();
+            var stato = Nuovo();
 
             Assert.False(stato.Sblocca(inserita));
 
@@ -65,13 +69,13 @@ namespace PersonalAutomationTool.Tests.Modules.Sviluppo
         [Fact]
         public void BloccaDiNuovo_ChiedeDiNuovoLaPassword()
         {
-            var stato = new SbloccoSviluppo();
-            stato.Sblocca("12345");
+            var stato = Nuovo();
+            stato.Sblocca(Giusta);
 
             stato.BloccaCommand.Execute(null);
 
             Assert.False(stato.Sbloccato);
-            Assert.True(stato.Sblocca("12345"));
+            Assert.True(stato.Sblocca(Giusta));
         }
 
         /// <summary>I controlli con un nome, dai campi che il compilatore XAML genera: nessuna vista viene costruita.</summary>
@@ -83,8 +87,8 @@ namespace PersonalAutomationTool.Tests.Modules.Sviluppo
                 .ToArray();
 
         [Fact]
-        public void PaginaSviluppo_HaSoloIDueSottomoduli() =>
-            Assert.Equal(["TabDatabase", "TabDestinatariMail"], CampiDi(typeof(SviluppoView), typeof(RadioButton)));
+        public void PaginaSviluppo_HaSoloITreSottomoduli() =>
+            Assert.Equal(["TabDatabase", "TabDestinatariMail", "TabStrumentazioni"], CampiDi(typeof(SviluppoView), typeof(RadioButton)));
 
         [Fact]
         public void BarraPrincipale_HaSviluppoENonISuoiSottomoduli()

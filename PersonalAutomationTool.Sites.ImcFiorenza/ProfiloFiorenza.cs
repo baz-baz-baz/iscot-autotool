@@ -69,11 +69,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         /// <summary>Legge il profilo dal file del sito. Un file assente o rovinato vale come profilo vuoto.</summary>
         /// <param name="cartellaSito">La cartella di IMC Fiorenza (<see cref="ISiteHost.CartellaSito"/>).</param>
-        public void Carica(string cartellaSito)
+        /// <param name="anomalia">Il log del sito: un profilo rovinato va detto, perché i documenti nascerebbero senza tecnico.</param>
+        public void Carica(string cartellaSito, Action<string, Exception?>? anomalia = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(cartellaSito);
             _percorsoFile = Path.Combine(cartellaSito, NomeFile);
-            var (nome, cognome, cid) = Leggi(_percorsoFile);
+            var (nome, cognome, cid) = Leggi(_percorsoFile, anomalia);
             Imposta(nome, cognome, cid);
         }
 
@@ -111,7 +112,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             OnPropertyChanged(nameof(Iniziali));
         }
 
-        internal static (string Nome, string Cognome, string Cid) Leggi(string percorso)
+        internal static (string Nome, string Cognome, string Cid) Leggi(string percorso, Action<string, Exception?>? anomalia = null)
         {
             try
             {
@@ -126,8 +127,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
             {
-                // Un file rovinato non è un errore da segnalare: al prossimo salvataggio viene riscritto.
-                System.Diagnostics.Debug.WriteLine($"Profilo di IMC Fiorenza non leggibile ({percorso}): {ex.Message}");
+                // Nessun avviso a video: il profilo vuoto si vede, e al prossimo salvataggio il file viene riscritto.
+                anomalia?.Invoke("IMC Fiorenza: profilo del tecnico non leggibile, resta vuoto finché non lo si riscrive", ex);
                 return (string.Empty, string.Empty, string.Empty);
             }
         }

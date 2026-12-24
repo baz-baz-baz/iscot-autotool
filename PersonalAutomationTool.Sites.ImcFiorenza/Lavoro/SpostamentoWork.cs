@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
 {
@@ -100,6 +101,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
                 return "La nuova posizione non può trovarsi dentro la cartella «work» attuale, né contenerla.";
             }
 
+            // «work» è roba di questo PC, SharePoint è di tutti: lì dentro i colleghi si troverebbero LOG, DUMP e modelli, e togliendola sparirebbero a tutti.
+            if (normalizzata.Split(Path.DirectorySeparatorChar).Contains(CartellaCondivisa.NomeRadice, StringComparer.OrdinalIgnoreCase) ||
+                CartellaWork.StessoPercorso(normalizzata, CartellaCondivisa.Giunzione) || CartellaWork.ContenutoIn(normalizzata, CartellaCondivisa.Giunzione))
+                return $"La cartella indicata è dentro «{CartellaCondivisa.NomeRadice}», che OneDrive tiene uguale a SharePoint: LOG, DUMP e documenti di work arriverebbero a tutti i colleghi. Sceglierne una solo di questo PC.";
+
             // Le due cartelle di lavoro non si mescolano: spostando LOG & DUMP, IMC AV Milano porterebbe via anche questa.
             if (normalizzata.Split(Path.DirectorySeparatorChar).Contains(CartellaDellAltroCantiere, StringComparer.OrdinalIgnoreCase))
                 return "La cartella indicata è dentro LOG & DUMP, che è di IMC AV Milano. Sceglierne un'altra: i due cantieri restano separati.";
@@ -130,7 +136,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             try
             {
                 avanzamento?.Report("Preparazione dello spostamento...");
-                copia = Copia(vecchia, nuova, avanzamento);
+                copia = Copia(vecchia, nuova, avanzamento, cartella.Anomalia);
             }
             catch (Exception ex)
             {
@@ -193,6 +199,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             public List<string> CartelleRelative { get; } = [];
             public List<string> FileCreati { get; } = [];
             public List<string> CartelleCreate { get; } = [];
+
+            /// <summary>Dove finisce ciò che non cambia l'esito ma non deve sparire: un file provvisorio rimasto, una cartella non tolta.</summary>
+            public Action<string, Exception?> Anomalia { get; init; } = (_, _) => { };
         }
 
         /// <summary>
@@ -205,9 +214,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
 
         private const string PrefissoProvaScrittura = ".iscot-prova-scrittura-";
 
-        internal static CopiaVerificata Copia(string origine, string destinazione, IProgress<string>? avanzamento)
+        internal static CopiaVerificata Copia(string origine, string destinazione, IProgress<string>? avanzamento, Action<string, Exception?>? anomalia = null)
         {
-            var risultato = new CopiaVerificata();
+            var risultato = new CopiaVerificata { Anomalia = anomalia ?? ((_, _) => { }) };
             var radice = new DirectoryInfo(origine);
 
             // 1. Elenco completo, prima di scrivere qualunque cosa. Se la vecchia cartella non esiste
@@ -242,7 +251,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             var giaPresenti = new Dictionary<string, FileCopiato>(StringComparer.OrdinalIgnoreCase);
             if (Directory.Exists(destinazione))
             {
-                RimuoviTemporaneiPrecedenti(destinazione);
+                RimuoviTemporaneiPrecedenti(destinazione, risultato.Anomalia);
 
                 var conflitti = new List<string>();
                 foreach (var f in file)
@@ -454,7 +463,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
         }
 
         /// <summary>Rimuove i temporanei lasciati nella destinazione da uno spostamento interrotto (solo i propri, riconosciuti dal nome).</summary>
-        private static void RimuoviTemporaneiPrecedenti(string destinazione)
+        private static void RimuoviTemporaneiPrecedenti(string destinazione, Action<string, Exception?> anomalia)
         {
             foreach (string file in Directory.EnumerateFiles(destinazione, ".iscot-*.tmp", TuttoRicorsivo))
             {
@@ -470,7 +479,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Temporaneo '{file}' non rimosso: {ex.Message}");
+                    anomalia($"IMC Fiorenza, spostamento di work: file provvisorio non rimosso ({file})", ex);
                 }
             }
         }
@@ -561,7 +570,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Annullamento copia: '{file}' non rimosso: {ex.Message}");
+                    copia.Anomalia($"IMC Fiorenza, spostamento di work annullato: copia non rimossa ({file})", ex);
                 }
             }
 
@@ -577,7 +586,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    System.Diagnostics.Debug.WriteLine($"Annullamento copia: cartella '{cartella}' non rimossa: {ex.Message}");
+                    copia.Anomalia($"IMC Fiorenza, spostamento di work annullato: cartella non rimossa ({cartella})", ex);
                 }
             }
         }
@@ -629,8 +638,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             }
 
             foreach (string relativo in copia.CartelleRelative.OrderByDescending(r => r.Length))
-                EliminaSeVuota(Path.Combine(percorso, relativo));
-            EliminaSeVuota(percorso);
+                EliminaSeVuota(Path.Combine(percorso, relativo), copia.Anomalia);
+            EliminaSeVuota(percorso, copia.Anomalia);
 
             if (!Directory.Exists(percorso))
                 return [];
@@ -673,7 +682,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             }
         }
 
-        private static void EliminaSeVuota(string cartella)
+        private static void EliminaSeVuota(string cartella, Action<string, Exception?> anomalia)
         {
             try
             {
@@ -686,7 +695,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                System.Diagnostics.Debug.WriteLine($"Cartella '{cartella}' non eliminata: {ex.Message}");
+                anomalia($"IMC Fiorenza, spostamento di work: vecchia cartella non eliminata ({cartella})", ex);
             }
         }
 

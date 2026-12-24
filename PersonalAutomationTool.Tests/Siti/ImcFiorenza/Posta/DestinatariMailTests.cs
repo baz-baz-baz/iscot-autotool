@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
+using PersonalAutomationTool.Sites.ImcFiorenza.Consegne;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 using Xunit;
@@ -17,6 +18,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
     {
         public List<BozzaMail> Aperte { get; } = [];
         public DestinatariMail? Ultimi { get; set; }
+        public PassaggioPrecedente? Passaggio { get; set; }
         public string? Errore { get; set; }
 
         public Task ApriAsync(IReadOnlyList<BozzaMail> bozze)
@@ -27,6 +29,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         }
 
         public Task<DestinatariMail?> UltimiDestinatariAsync() => Errore is null ? Task.FromResult(Ultimi) : throw new PostaException(Errore);
+
+        public Task<PassaggioPrecedente?> UltimoPassaggioAsync() => Errore is null ? Task.FromResult(Passaggio) : throw new PostaException(Errore);
     }
 
     /// <summary>Il file dei destinatari, la copia su questo PC e la pagina di Sviluppo che li mostra.</summary>

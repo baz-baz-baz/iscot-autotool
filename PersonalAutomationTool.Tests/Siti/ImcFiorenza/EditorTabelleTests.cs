@@ -99,6 +99,40 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             Assert.Equal("ELO 00.00.0009", Treno(_editor.Leggi("flotte"), "ETR421", 18)["software"]);
         }
 
+        /// <summary>Le stesse regole del file condiviso, e valgono solo per ciò che si salva: una riga nuova lasciata a metà non blocca le altre.</summary>
+        [Fact]
+        public void Salva_LeRegoleDeiTreni()
+        {
+            _editor.Aggiungi("flotte");
+            var dati = _editor.Leggi("flotte");
+            Treno(dati, "ETR421", 18)["note"] = "ok";
+            Assert.Equal(1, _editor.Salva(dati));
+
+            Treno(dati, "Nuovo", 1)["software"] = "ELO 1";
+            Assert.Contains("«Nuovo» non è una flotta", Assert.Throws<InvalidDataException>(() => _editor.Salva(dati)).Message);
+            Treno(dati, "Nuovo", 1)["tipo"] = "ETR521";
+            Assert.Contains("software ELO su un ETR521", Assert.Throws<InvalidDataException>(() => _editor.Salva(dati)).Message);
+            Treno(dati, "ETR521", 1)["software"] = "STB 08.00.0015";
+            Assert.Equal(1, _editor.Salva(dati));
+        }
+
+        [Fact]
+        public void Regole_VuotiERefusiDiTrascinamento_SegnalatiSenzaRifiutarli()
+        {
+            const string solita = "ELO_ERTMS_BL3_02.02.B06 CR2";
+            var treni = Enumerable.Range(1, 5).Select(n => ("ETR421", $"{n}", solita)).ToList();
+            Assert.Empty(RegoleTreni.DaControllare([.. treni, ("ETR421", "6", "ELO 00.00.0009"), ("ETR421", "7", "ELO_ERTMS_BL3_02.02.B06 CR1")]));
+
+            var strani = RegoleTreni.DaControllare([.. treni, ("ETR421", "8", solita.Replace("CR2", "CR3")), ("ETR521-S1", "9", solita.Replace("CR2", "CR4")), ("ETR521", "24", "")]);
+            Assert.Equal(["ETR521 24 senza software", $"ETR421 8 è l'unico con «{solita.Replace("CR2", "CR3")}», gli altri hanno «{solita}»",
+                          $"ETR521-S1 9 è l'unico con «{solita.Replace("CR2", "CR4")}», gli altri hanno «{solita}»"], strani);
+            Assert.All(treni, t => Assert.Null(RegoleTreni.Difetto(t.Item1, t.Item2, t.Item3)));
+
+            // Una versione nuova su più treni è un aggiornamento vero; i treni di partenza non hanno nulla di strano.
+            Assert.Empty(RegoleTreni.DaControllare([.. treni, ("ETR421", "8", "ELO_ERTMS_BL3_02.02.B06 CR3"), ("ETR421", "9", "ELO_ERTMS_BL3_02.02.B06 CR3")]));
+            Assert.Empty(RegoleTreni.DaControllare(DatabaseFiorenza.TreniIniziali().Select(t => (t.Tipo, $"{t.Treno}", t.Software))));
+        }
+
         [Fact]
         public void AggiungiEdElimina()
         {

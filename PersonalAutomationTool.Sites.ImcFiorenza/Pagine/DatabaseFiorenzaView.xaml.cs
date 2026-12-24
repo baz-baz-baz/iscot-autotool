@@ -193,6 +193,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 Mostra($"{seNonRiesce}: {SpiegaVincolo(ex)}", errore: true);
             }
+            catch (InvalidDataException ex) // una regola dei treni: anche questo è da correggere
+            {
+                Mostra($"{seNonRiesce}: {ex.Message}", errore: true);
+            }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
             {
                 _registraAnomalia?.Invoke($"IMC Fiorenza, Sviluppo › Database: {seNonRiesce}", ex);

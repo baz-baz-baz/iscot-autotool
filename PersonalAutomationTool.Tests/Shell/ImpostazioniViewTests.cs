@@ -63,9 +63,11 @@ namespace PersonalAutomationTool.Tests.Shell
         [Fact]
         public void Uscita_ConESenzaLavoroDelSito()
         {
-            Assert.Equal("Chiudere del tutto Personal Automation Tool?", ImpostazioniView.TestoUscita(null));
+            Assert.Equal("Chiudere del tutto Personal Automation Tool?", DomandaUscita.Testo(null, null));
             Assert.Equal("Chiudere del tutto Personal Automation Tool?\n\nSmetterà di sorvegliare la cartella.",
-                ImpostazioniView.TestoUscita("Smetterà di sorvegliare la cartella."));
+                DomandaUscita.Testo(null, "Smetterà di sorvegliare la cartella."));
+            Assert.Equal("Chiudere del tutto Personal Automation Tool?\n\nUna perdita.\n\nSmetterà di sorvegliare la cartella.",
+                DomandaUscita.Testo("Una perdita.", "Smetterà di sorvegliare la cartella."));
         }
 
         /// <summary>Il reset a fabbrica elenca i dati locali di ogni sito che ne ha, col nome del sito se sono più d'uno.</summary>

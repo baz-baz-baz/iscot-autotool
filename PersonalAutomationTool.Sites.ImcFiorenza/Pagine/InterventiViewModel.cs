@@ -1,17 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Input;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
+using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
@@ -19,21 +23,27 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     public sealed class VoceIntervento : ViewModelBase
     {
         private Intervento _intervento;
+        private FaseIntervento _fase;
+        private bool _concluso;
 
-        internal VoceIntervento(Intervento intervento) => _intervento = intervento;
+        internal VoceIntervento(Intervento intervento) => (_intervento, _fase, _concluso) = (intervento, FaseIntervento.Di(intervento), intervento.Concluso);
 
         public string Id => _intervento.Id;
         public string Titolo => _intervento.Titolo;
         public string Dettagli => $"{_intervento.Giorno.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} · {_intervento.Impianto}";
         public string Ticket => string.Join(" e ", _intervento.Lavori.Select(l => $"SR{l.Ticket}"));
-        public string Stato => FaseIntervento.Di(_intervento).Testo;
-        public LivelloStato Livello => FaseIntervento.Di(_intervento).Livello;
-        public bool Concluso => _intervento.Concluso;
+        public string Stato => _fase.Testo;
+        public LivelloStato Livello => _fase.Livello;
+        public bool Concluso => _concluso;
+
+        /// <summary>Tutte le parole cercate sono da qualche parte: treno, ticket, impianto, giorno, tecnico, avaria.</summary>
+        internal bool Corrisponde(string ricerca) => ricerca.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .All(p => $"{Titolo} {Ticket} {Dettagli} {Stato} {_intervento.Tipo} {_intervento.Tecnico} {_intervento.Avaria}".Contains(p, StringComparison.CurrentCultureIgnoreCase));
 
         internal void Aggiorna(Intervento intervento)
         {
             if (ReferenceEquals(intervento, _intervento)) return;
-            _intervento = intervento;
+            (_intervento, _fase, _concluso) = (intervento, FaseIntervento.Di(intervento), intervento.Concluso);
             OnPropertyChanged(string.Empty);
         }
 
@@ -44,7 +54,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// <param name="Conferma">Una domanda Sì/No; vero per Sì.</param>
     /// <param name="ScegliFile">Uno o più file; vuoto se l'utente annulla.</param>
     /// <param name="Apri">Apre un file o una cartella; null se si è aperto, altrimenti il motivo.</param>
-    internal sealed record DialoghiInterventi(Func<string, bool> Conferma, Func<string, IReadOnlyList<string>> ScegliFile, Func<string, string?> Apri)
+    /// <param name="Avvisa">Dice com'è andata, e aspetta che l'utente lo legga.</param>
+    internal sealed record DialoghiInterventi(Func<string, bool> Conferma, Func<string, IReadOnlyList<string>> ScegliFile, Func<string, string?> Apri, Action<string, TonoEsito> Avvisa)
     {
         public static DialoghiInterventi DiWindows() => new(
             Conferma: domanda => MessageBox.Show(domanda, "Interventi", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes,
@@ -54,7 +65,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 bool? scelta = Application.Current?.MainWindow is { } finestra ? dialogo.ShowDialog(finestra) : dialogo.ShowDialog();
                 return scelta == true ? dialogo.FileNames : [];
             },
-            Apri: DialoghiWork.DiWindows().Apri);
+            Apri: DialoghiWork.DiWindows().Apri,
+            Avvisa: (testo, tono) => MessageBox.Show(testo, tono switch { TonoEsito.Fatto => "Successo", TonoEsito.Avviso => "Attenzione", _ => "Errore" }, MessageBoxButton.OK,
+                tono switch { TonoEsito.Fatto => MessageBoxImage.Information, TonoEsito.Avviso => MessageBoxImage.Warning, _ => MessageBoxImage.Error }));
     }
 
     /// <summary>
@@ -68,6 +81,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         private readonly ArchivioInterventi _archivio;
         private readonly CatenaIntervento _catena;
+        private readonly Func<IReadOnlyList<Strumento>> _strumenti;
         private readonly CartellaWork _work;
         private readonly ProfiloFiorenza _profilo;
         private readonly Func<string, IDisposable> _iniziaOperazione;
@@ -80,10 +94,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private bool _fermato;
 
         /// <param name="iniziaOperazione">Segna un lavoro in corso: finché dura, il cantiere non si può lasciare.</param>
-        internal InterventiViewModel(ArchivioInterventi archivio, CatenaIntervento catena, CartellaWork work, ProfiloFiorenza profilo, EventBus bus,
+        /// <param name="strumenti">Gli strumenti del cantiere, dal database.</param>
+        internal InterventiViewModel(ArchivioInterventi archivio, CatenaIntervento catena, GestioneReport report, Func<IReadOnlyList<Strumento>> strumenti, CartellaWork work, ProfiloFiorenza profilo, EventBus bus,
                                      Func<string, IDisposable> iniziaOperazione, Action<string, Exception?> anomalia, DialoghiInterventi dialoghi)
         {
             (_archivio, _catena, _work, _profilo, _iniziaOperazione, _anomalia, _dialoghi) = (archivio, catena, work, profilo, iniziaOperazione, anomalia, dialoghi);
+            _strumenti = strumenti;
+            Report = new ReportInterventiViewModel(report, dialoghi, () => NomiFiorenza.Tecnico(profilo.Cognome, profilo.Nome), iniziaOperazione, anomalia, ScrittoNelReport);
+            Visibili = CollectionViewSource.GetDefaultView(Elenco);
+            Visibili.Filter = v => ((VoceIntervento)v).Corrisponde(Ricerca);
 
             CompletaCommand = Comando("completamento di un intervento", async (id, avanzamento, annullamento) =>
             {
@@ -95,6 +114,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             ArchiviCommand = Comando("compressione di LOG e DUMP", _catena.ArchiviAsync);
             ReteCommand = Comando("invio di LOG e DUMP in rete", _catena.ReteAsync);
             MailCommand = Comando("preparazione delle mail", _catena.MailAsync);
+            ApriSchedaCommand = new RelayCommand(p => { if (p is PassoIntervento passo) Scheda = passo.Scheda; });
             AnnullaCommand = new RelayCommand(_ => _annullamento?.Cancel(), _ => InCorso);
             ApriCartellaCommand = new RelayCommand(_ => ApriCartella(), _ => Dettaglio is not null);
             AllegaCommand = new RelayCommand(_ => _ = AggiungiFileAsync(_dialoghi.ScegliFile("Scegli gli ordini di lavoro e gli altri file da allegare")), _ => Dettaglio is not null && !InCorso);
@@ -129,8 +149,44 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Quanti sono ancora aperti è cambiato.</summary>
         internal Action<int>? ApertiCambiati { get; init; }
 
+        /// <summary>La scheda del Report Interventi.</summary>
+        public ReportInterventiViewModel Report { get; }
+
+        private SchedaIntervento _scheda;
+        /// <summary>La scheda aperta: resta quella anche passando a un altro intervento.</summary>
+        public SchedaIntervento Scheda
+        {
+            get => _scheda;
+            set
+            {
+                _scheda = value;
+                foreach (var scheda in Dettaglio?.Schede ?? []) scheda.Aperta = scheda.Scheda == value;
+                MostraReport();
+            }
+        }
+
+        /// <summary>Apre la scheda nel parametro (<see cref="PassoIntervento"/>).</summary>
+        public ICommand ApriSchedaCommand { get; }
+
         /// <summary>Dal più recente.</summary>
         public ObservableCollection<VoceIntervento> Elenco { get; } = [];
+
+        /// <summary>Quelli che corrispondono alla ricerca.</summary>
+        public ICollectionView Visibili { get; }
+
+        private string _ricerca = string.Empty;
+        public string Ricerca
+        {
+            get => _ricerca;
+            set
+            {
+                if (!SetProperty(ref _ricerca, value ?? string.Empty)) return;
+                Visibili.Refresh();
+                OnPropertyChanged(nameof(Scelto)); // tornato visibile, è di nuovo la riga accesa
+                OnPropertyChanged(nameof(NessunoTrovato));
+            }
+        }
+        public bool NessunoTrovato => Elenco.Count > 0 && Visibili.IsEmpty;
 
         /// <summary>I primi ancora da finire, per la Panoramica.</summary>
         public IReadOnlyList<VoceIntervento> Aperti => [.. Elenco.Where(v => !v.Concluso).Take(5)];
@@ -144,10 +200,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             get => _scelto;
             set
             {
+                if (value is null && _scelto is not null && Elenco.Contains(_scelto)) return; // la ricerca l'ha nascosto: resta aperto
                 if (!SetProperty(ref _scelto, value)) return;
                 if (!InCorso) Esiti = [];
                 Dettaglio = value is not null && _archivio.Trova(value.Id) is { } intervento
-                    ? new DettaglioInterventoViewModel(_archivio, intervento, l => _ = ScegliOrdineAsync(l), TogliAllegato) : null;
+                    ? new DettaglioInterventoViewModel(_archivio, intervento, l => _ = ScegliOrdineAsync(l), TogliAllegato, new SceltaStrumentiViewModel(_strumenti, _anomalia)) : null;
+                Scheda = _scheda;
                 _ = AggiornaStatoAsync();
             }
         }
@@ -173,7 +231,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         {
             var aggiunto = _archivio.Aggiungi(intervento);
             Allinea();
+            Ricerca = string.Empty;
             Scegli(aggiunto.Id);
+            Scheda = SchedaIntervento.Dati;
             Esiti = [new(TonoEsito.Fatto, messaggio)];
         }
 
@@ -213,7 +273,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             while (Elenco.Count > interventi.Count) Elenco.RemoveAt(Elenco.Count - 1);
 
             if (Scelto is null || !Elenco.Contains(Scelto)) Scelto = Elenco.FirstOrDefault();
-            foreach (string proprieta in new[] { nameof(Aperti), nameof(NumeroAperti), nameof(HaAperti), nameof(Vuoto) }) OnPropertyChanged(proprieta);
+            foreach (string proprieta in new[] { nameof(Aperti), nameof(NumeroAperti), nameof(HaAperti), nameof(Vuoto), nameof(NessunoTrovato) }) OnPropertyChanged(proprieta);
             ApertiCambiati?.Invoke(NumeroAperti);
         }
 
@@ -235,10 +295,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         public async Task AggiornaStatoAsync(bool conCalma = false)
         {
             int richiesta = ++_richiestaStato;
-            if (Dettaglio is not { } dettaglio || _fermato) return;
+            if (_fermato) return;
             if (conCalma) await Task.Delay(AttesaScrittura);
-            if (richiesta != _richiestaStato) return;
+            if (richiesta != _richiestaStato || Dettaglio is not { } dettaglio) return;
 
+            MostraReport();
             var intervento = dettaglio.Intervento;
             string work = _work.Percorso;
             StatoIntervento stato;
@@ -248,7 +309,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 _anomalia("IMC Fiorenza: stato di un intervento non letto", ex);
                 return;
             }
-            if (richiesta == _richiestaStato && !_fermato && ReferenceEquals(dettaglio, Dettaglio)) dettaglio.Mostra(stato, work, Apri, d => Correggi?.Invoke(dettaglio.Intervento, d));
+            if (richiesta != _richiestaStato || _fermato || !ReferenceEquals(dettaglio, Dettaglio)) return;
+            dettaglio.Mostra(stato, work, Apri, d => Correggi?.Invoke(dettaglio.Intervento, d));
+            // Lo si annota adesso: a lavoro finito le cartelle possono non esserci più.
+            if (stato.Scaricati && !dettaglio.Intervento.Scaricati) _archivio.Modifica(dettaglio.Id, i => i with { Scaricati = true });
         }
 
         private void Apri(string percorso)
@@ -325,6 +389,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private RelayCommand Comando(string operazione, Func<string, Action<string>, CancellationToken, Task<IReadOnlyList<VoceEsito>>> lavoro) =>
             new(_ => _ = EseguiAsync(operazione, lavoro), _ => Dettaglio is not null && !InCorso);
 
+        /// <summary>Il report si legge solo con la sua scheda aperta: aprirlo costa, e chi lavora sulle altre non ne ha bisogno.</summary>
+        private void MostraReport()
+        {
+            if (Scheda == SchedaIntervento.Report && Dettaglio is { } dettaglio && !_fermato) _ = Report.MostraAsync(dettaglio.Intervento);
+        }
+
+        private void ScrittoNelReport(string id, string ticket, string dove)
+        {
+            if (_archivio.Modifica(id, i => i.TicketNelReport.Contains(ticket) ? i : i with { TicketNelReport = [.. i.TicketNelReport, ticket] }) is { } intervento)
+                Finito?.Invoke(intervento, [new(TonoEsito.Fatto, $"Report Interventi scritto: {dove}")]);
+        }
+
+        /// <summary>Gli strumenti nel database sono cambiati.</summary>
+        internal void RileggiStrumenti() => Dettaglio?.Strumenti.Rileggi();
+
         internal Task EseguiAsync(string operazione, Func<string, Action<string>, CancellationToken, Task<IReadOnlyList<VoceEsito>>> lavoro) =>
             InCorso || _fermato || Dettaglio is not { } dettaglio ? _lavoro : _lavoro = EseguiOraAsync(dettaglio.Id, operazione, lavoro);
 
@@ -366,7 +445,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             _fermato = true;
             foreach (var sottoscrizione in _sottoscrizioni) sottoscrizione.Dispose();
             _annullamento?.Cancel();
-            return _lavoro;
+            return Task.WhenAll(_lavoro, Report.FermaAsync());
         }
     }
 }

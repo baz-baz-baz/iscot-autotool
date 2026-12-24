@@ -31,7 +31,7 @@ namespace PersonalAutomationTool.Shell.Finestra
         private void EsciDefinitivamente_Click(object sender, RoutedEventArgs e)
         {
             var risposta = MessageBox.Show(
-                TestoUscita(LeggiAvvisoUscita()),
+                DomandaUscita.Testo(DomandaUscita.Perdite(Shell?.Modulo), LeggiAvvisoUscita()),
                 "Esci definitivamente",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
@@ -39,12 +39,6 @@ namespace PersonalAutomationTool.Shell.Finestra
 
             if (risposta == MessageBoxResult.Yes) Application.Current?.Shutdown();
         }
-
-        /// <summary>La domanda di «Esci definitivamente», con ciò che il sito attivo smette di fare. Funzione pura, per i test.</summary>
-        internal static string TestoUscita(string? avvisoSito) =>
-            string.IsNullOrWhiteSpace(avvisoSito)
-                ? "Chiudere del tutto Personal Automation Tool?"
-                : "Chiudere del tutto Personal Automation Tool?\n\n" + avvisoSito;
 
         private string? LeggiAvvisoUscita()
         {

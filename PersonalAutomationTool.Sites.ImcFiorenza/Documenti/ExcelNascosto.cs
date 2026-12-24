@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CSharp.RuntimeBinder;
+using PersonalAutomationTool.Shell.Infrastruttura;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 {
@@ -128,9 +129,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 {
                     if (!processo.WaitForExit(3000)) processo.Kill();
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                catch (InvalidOperationException)
                 {
-                    Debug.WriteLine($"Excel già chiuso: {ex.Message}");
+                    // Si è chiuso proprio adesso: è ciò che si voleva.
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    CrashReporter.RegistraAnomalia($"IMC Fiorenza: l'Excel nascosto usato per un documento non si è chiuso (processo {processo.Id})", ex);
                 }
             }
         }
@@ -146,7 +151,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    Thread.Sleep(100 * tentativo); // Excel sta ancora lasciando il file
+                    if (tentativo == 5) CrashReporter.RegistraAnomalia($"IMC Fiorenza: cartella temporanea di un documento non eliminata ({cartella})", ex);
+                    else Thread.Sleep(100 * tentativo); // Excel sta ancora lasciando il file
                 }
             }
         }

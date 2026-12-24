@@ -48,6 +48,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
         private readonly Action<string, Exception?> _anomalia;
         private readonly object _lock = new();
 
+        /// <summary>La cartella che non si è riusciti a creare, già scritta nel log: si riprova spesso, basta una riga.</summary>
+        private string? _segnalata;
+
         private string _cartellaBase;
         private bool _personalizzata;
 
@@ -65,6 +68,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             _personalizzata = salvata is not null;
             _cartellaBase = salvata ?? Normalizza(desktop());
         }
+
+        /// <summary>Il log del sito, anche per <see cref="SpostamentoWork"/>.</summary>
+        internal Action<string, Exception?> Anomalia => _anomalia;
 
         /// <summary>La cartella che contiene «work» (es. il Desktop).</summary>
         public string CartellaBase
@@ -92,10 +98,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
         {
             string percorso = Percorso;
             if (!Crea(percorso)) return StatoWork.NonRaggiungibile;
-            return Crea(Path.Combine(percorso, NomeBlueprints)) ? StatoWork.Pronta : StatoWork.SenzaBlueprints;
+            if (!Crea(Path.Combine(percorso, NomeBlueprints))) return StatoWork.SenzaBlueprints;
+            _segnalata = null;
+            return StatoWork.Pronta;
         }
 
-        private static bool Crea(string cartella)
+        private bool Crea(string cartella)
         {
             try
             {
@@ -104,7 +112,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
             {
-                System.Diagnostics.Debug.WriteLine($"Cartella '{cartella}' non disponibile: {ex.Message}");
+                if (Interlocked.Exchange(ref _segnalata, cartella) != cartella) _anomalia($"IMC Fiorenza: cartella non disponibile ({cartella})", ex);
                 return false;
             }
         }

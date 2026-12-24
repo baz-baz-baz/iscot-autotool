@@ -7,6 +7,7 @@ using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
+using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 using Xunit;
 
@@ -105,6 +106,65 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
             Assert.Equal(["tre@example.com", "uno@example.com"], Rubrica());
         }
 
+        // ------------------------------------------------------------------ strumenti di misura
+
+        private string StrumentiCondivisi => Path.Combine(Condivisa, CartellaCondivisa.NomeStrumenti);
+        private List<string> StrumentiLocali() => DatabaseDiProva.Leggi(_database.Percorso, "SELECT serial_number, data_scadenza FROM strumenti ORDER BY serial_number");
+        private static Strumento Voce(string seriale, int anno) => new(0, "Generatore", seriale, new DateOnly(anno, 4, 8), string.Empty);
+        private static void CreaStrumenti(string percorso, params Strumento[] strumenti) => ScritturaAtomica.Scrivi(percorso, ArchivioStrumenti.CreaFile(strumenti));
+
+        private async Task<SincronizzazioneSharePoint> AvviaConStrumenti(List<OrigineDatiCambiata> eventi)
+        {
+            _bus.Sottoscrivi<OrigineDatiCambiata>(e => { lock (eventi) eventi.Add(e); }, Consegna.Immediata);
+            var sincronizzazione = new SincronizzazioneSharePoint(_bus, () => Condivisa, Snapshot, new FonteTreni(Snapshot, _database, _anomalie), new FonteRubrica(Snapshot, _database, _anomalie), _anomalie,
+                new TempiSincronizzazione { Debounce = TimeSpan.FromMilliseconds(150), AttesaContenutoNonValido = TimeSpan.FromMilliseconds(50) }, strumenti: new FonteStrumenti(Snapshot, _database, _anomalie));
+            _create.Add(sincronizzazione);
+            sincronizzazione.Avvia();
+            await sincronizzazione.RicaricaAsync();
+            return sincronizzazione;
+        }
+
+        /// <summary>Finché nessuno mette il file non è un guasto; quando arriva, si aggiorna da sé e le modifiche fatte qui restano.</summary>
+        [Fact]
+        public async Task Strumenti_PrimaAssentiPoiDaSharePoint_LeModificheLocaliRestano()
+        {
+            CreaTreni(TreniCondivisi);
+            CreaRubrica(RubricaCondivisa, "uno@example.com");
+            var eventi = new List<OrigineDatiCambiata>();
+            var sincronizzazione = await AvviaConStrumenti(eventi);
+            StatoFonte Stato() { lock (eventi) return eventi[^1].Strumenti!; }
+            Assert.True(Stato().FileAssente);
+
+            CreaStrumenti(StrumentiCondivisi, Voce("ABC003", 2027), Voce("ABC005", 2026));
+            Assert.True(await Attesa.FinoA(() => Stato().Origine == OrigineDati.SharePoint));
+            Assert.Equal(["ABC003|2027-04-08", "ABC005|2026-04-08"], StrumentiLocali());
+
+            DatabaseDiProva.Esegui(_database.Percorso, "UPDATE strumenti SET data_scadenza = '2028-01-01' WHERE serial_number = 'ABC005'");
+            CreaStrumenti(StrumentiCondivisi, Voce("ABC 003", 2029), Voce("ABC005", 2026));
+            Assert.True(await Attesa.FinoA(() => StrumentiLocali().Contains("ABC 003|2029-04-08")));
+            Assert.Equal(["ABC 003|2029-04-08", "ABC005|2028-01-01"], StrumentiLocali());
+
+            await sincronizzazione.UsaSharePointStrumentiAsync();
+            Assert.Equal(["ABC 003|2029-04-08", "ABC005|2026-04-08"], StrumentiLocali());
+        }
+
+        [Fact]
+        public async Task Strumenti_FileSbagliato_RestanoQuelliBuoni()
+        {
+            CreaTreni(TreniCondivisi);
+            CreaRubrica(RubricaCondivisa, "uno@example.com");
+            CreaStrumenti(StrumentiCondivisi, Voce("ABC003", 2027));
+            var eventi = new List<OrigineDatiCambiata>();
+            var sincronizzazione = await AvviaConStrumenti(eventi);
+
+            DatabaseDiProva.Esegui(StrumentiCondivisi, "UPDATE strumenti SET data_scadenza = '08/04/2030'");
+            await sincronizzazione.RicaricaAsync();
+
+            lock (eventi) Assert.Equal((OrigineDati.MemoriaLocale, true, false), (eventi[^1].Strumenti!.Origine, eventi[^1].Strumenti!.FileRaggiunto, eventi[^1].Strumenti!.FileAssente));
+            Assert.Equal(["ABC003|2027-04-08"], StrumentiLocali());
+            Assert.Contains("non è una data", Log, StringComparison.Ordinal);
+        }
+
         // ------------------------------------------------------------------ destinatari delle mail
 
         private async Task<(SincronizzazioneSharePoint Sincronizzazione, FonteDestinatari Destinatari)> AvviaConDestinatari()
@@ -200,6 +260,46 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
             Assert.Contains(motivo, Log);
         }
 
+        /// <summary>«015» è il treno 15: né tolto né aggiunto, e nessuna falsa modifica locale. Un software sparito si segnala.</summary>
+        [Fact]
+        public async Task TrenoConLoZeroDavanti_StessoTreno_ESoftwareVuotoSegnalato()
+        {
+            DatabaseDiProva.Esegui(TreniCondivisi,
+                [
+                    "CREATE TABLE flotte (id INTEGER PRIMARY KEY, tipo TEXT, treno TEXT, software TEXT, note TEXT)",
+                    .. DatabaseFiorenza.TreniIniziali().Select(t => $"INSERT INTO flotte (tipo, treno, software) VALUES ('{t.Tipo}', '{t.Treno:000}', '{(t is { Tipo: "ETR421", Treno: 19 } ? "" : t.Software)}')"),
+                ]);
+            CreaRubrica(RubricaCondivisa, "uno@example.com");
+
+            var sincronizzazione = await Avvia();
+
+            Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoTreni().Origine);
+            Assert.Equal(130, _database.LeggiStato().Treni);
+            Assert.Empty(sincronizzazione.StatoTreni().ModificheLocali);
+            Assert.Equal(["ETR421 19 senza software"], sincronizzazione.StatoTreni().DaControllare!);
+        }
+
+        /// <summary>Riaprendo senza rete si sa ancora quando SharePoint è stato letto, anche se da allora il file non è cambiato.</summary>
+        [Fact]
+        public async Task RiavvioSenzaRete_LOraDellUltimaLetturaResta()
+        {
+            CreaTreni(TreniCondivisi);
+            CreaRubrica(RubricaCondivisa, "uno@example.com");
+            await (await Avvia()).FermaAsync();
+            string snapshot = Path.Combine(Snapshot, CartellaCondivisa.NomeTreni);
+            File.SetLastWriteTime(snapshot, DateTime.Now.AddDays(-3));
+
+            var seconda = await Avvia(); // stesso contenuto: è comunque una lettura
+            Assert.InRange(File.GetLastWriteTime(snapshot), DateTime.Now.AddMinutes(-1), DateTime.Now.AddSeconds(2));
+            await seconda.FermaAsync();
+
+            var tre = new DateTime(2026, 12, 20, 9, 5, 0);
+            File.SetLastWriteTime(snapshot, tre);
+            Directory.Delete(Condivisa, recursive: true);
+            var terza = await Avvia();
+            Assert.Equal((OrigineDati.MemoriaLocale, tre), (terza.StatoTreni().Origine, terza.StatoTreni().AggiornataAlle!.Value));
+        }
+
         [Fact]
         public async Task ModificaAMano_Mantenuta_FinchéLUtenteNonSceglieSharePoint()
         {
@@ -263,7 +363,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
         [Fact]
         public void Indicatori_TestiEColori()
         {
-            var stato = new StatoDatiCondivisi(() => null, _ => true);
+            var adesso = new DateTime(2026, 12, 22, 15, 0, 0);
+            var stato = new StatoDatiCondivisi(() => null, _ => true, () => adesso);
 
             stato.Applica(new OrigineDatiCambiata(new StatoFonte(OrigineDati.SharePoint, new DateTime(2026, 12, 22, 14, 30, 0), null, ["ETR421 18", "ETR421 19"]),
                 new StatoFonte(OrigineDati.MemoriaLocale, null, "file mancante", []), LetturaInCorso: false));
@@ -273,6 +374,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
             Assert.Equal("2 modifiche locali, diverse da SharePoint e mantenute: ETR421 18, ETR421 19", stato.Treni.ModificheLocali);
             Assert.Equal("Mail: Memoria locale (SharePoint non raggiungibile)", stato.Mail.Voce.Testo);
             Assert.Equal(LivelloStato.Attenzione, stato.Mail.Voce.Livello);
+
+            adesso = adesso.AddDays(1); // il programma è rimasto aperto: l'ora di ieri vuole il giorno
+            stato.Rinfresca();
+            Assert.Equal("Treni: SharePoint (aggiornato 22/12 14:30)", stato.Treni.Voce.Testo);
+            stato.Applica(new OrigineDatiCambiata(new StatoFonte(OrigineDati.MemoriaLocale, new DateTime(2025, 12, 31, 8, 0, 0), "file mancante", [], DaControllare: ["ETR421 19 senza software"]),
+                StatoFonte.Iniziale, LetturaInCorso: false));
+            Assert.Equal("Treni: Memoria locale (SharePoint non raggiungibile) · 1 da controllare", stato.Treni.Voce.Testo);
+            Assert.EndsWith("Ultima lettura di SharePoint: 31/12/2025 08:00.\nDa controllare: ETR421 19 senza software", stato.Treni.Voce.Suggerimento);
 
             stato.Applica(new OrigineDatiCambiata(StatoFonte.NonDisponibile, StatoFonte.NonDisponibile, LetturaInCorso: false));
             Assert.Equal("Treni: non disponibili", stato.Treni.Voce.Testo);
@@ -293,6 +402,20 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
             Assert.Equal(@"C:\SP_Sync\" + Sotto, Trova(null, null, @"C:\SP_Sync\" + Sotto));
             Assert.Equal(@"D:\HG\" + Sotto, Trova(null, @"D:\HG", @"D:\HG\" + Sotto, @"C:\SP_Sync\" + Sotto));
             Assert.Equal(@"E:\Fiorenza", Trova(@"E:\Fiorenza", @"D:\HG", @"D:\HG\" + Sotto)); // anche se ora non c'è
+        }
+
+        /// <summary>Il Report Interventi sta sotto la stessa radice, in una cartella sua, che si indica a parte.</summary>
+        [Fact]
+        public void CartellaDelReport_CercataSuOgniPc_EConfigurabile()
+        {
+            const string Sotto = "SSB_SST - Interventi Caravaggio Ferrovie Nord Milano";
+            Assert.Equal(@"D:\HG\" + Sotto, CartellaCondivisa.Risolvi(null, @"D:\HG", @"C:\Users\tecnico", [@"C:\Users\tecnico"], c => c == @"D:\HG\" + Sotto, CartellaCondivisa.SegmentiReport));
+
+            var cartella = new CartellaCondivisa(Sito, (_, _) => { });
+            Assert.EndsWith(Sotto, cartella.RisolviReport());
+            File.WriteAllText(Path.Combine(Sito, CartellaCondivisa.NomeFileConfigurazione), """{ "CartellaReportInterventi": "E:\\Report" }""");
+            Assert.Equal(@"E:\Report", cartella.RisolviReport());
+            Assert.EndsWith("OLD MAGAZZINO ETR500 MILANO", cartella.Risolvi()); // i dati condivisi restano dove sono
         }
 
         [Fact]
@@ -327,6 +450,23 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
             Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoTreni().Origine);
             Assert.Equal(OrigineDati.SharePoint, sincronizzazione.StatoMail().Origine);
             Assert.True(_database.LeggiStato().Treni > 100);
+        }
+
+        /// <summary>Gli strumenti veri di Fiorenza, alle stesse condizioni.</summary>
+        [Fact]
+        public async Task StrumentiVeri_SeRaggiungibili_LettiInSolaLettura()
+        {
+            string cartella = new CartellaCondivisa(Sito, (_, _) => { }).Risolvi();
+            if (!File.Exists(Path.Combine(cartella, CartellaCondivisa.NomeStrumenti))) return;
+
+            var fonte = new FonteStrumenti(Snapshot, _database, _anomalie);
+            var sincronizzazione = new SincronizzazioneSharePoint(_bus, () => cartella, Snapshot, new FonteTreni(Snapshot, _database, _anomalie), new FonteRubrica(Snapshot, _database, _anomalie), _anomalie, strumenti: fonte);
+            _create.Add(sincronizzazione);
+            await sincronizzazione.AggiornaAsync("prova");
+            if (fonte.Stato.Motivo == EsitoLettura.Descrivi(MotivoNonLetto.SoloCloud)) return;
+
+            Assert.Equal(OrigineDati.SharePoint, fonte.Stato.Origine);
+            Assert.NotEmpty(StrumentiLocali());
         }
     }
 }

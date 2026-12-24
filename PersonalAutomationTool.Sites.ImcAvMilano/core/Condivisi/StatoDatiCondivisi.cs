@@ -47,7 +47,7 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
                 OrigineDati.SharePoint => ($"{_nome}: SharePoint (aggiornato {quando})", LivelloStato.Ok,
                     "Dati della cartella condivisa: un file nuovo arriva da solo."),
                 OrigineDati.MemoriaLocale => (
-                    $"{_nome}: Memoria locale ({(stato.FileRaggiunto ? "file di SharePoint non utilizzabile" : "SharePoint non raggiungibile")})", LivelloStato.Attenzione,
+                    $"{_nome}: Memoria locale ({(stato.FileAssente ? "su SharePoint non c'è ancora il file" : stato.FileRaggiunto ? "file di SharePoint non utilizzabile" : "SharePoint non raggiungibile")})", LivelloStato.Attenzione,
                     $"Motivo: {stato.Motivo}. Si usano gli ultimi dati presenti su questo PC" +
                     (quando is null ? "." : $", letti da SharePoint alle {quando}.")),
                 _ => ($"{_nome}: Memoria locale (lettura di SharePoint in corso)", LivelloStato.Spento,
@@ -90,13 +90,17 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
         {
             _conferma = conferma;
             RicaricaCommand = new RelayCommand(_ => Avvia(s => s.RicaricaAsync()), _ => !LetturaInCorso);
-            UsaSharePointTreniCommand = new RelayCommand(_ => Sostituisci(treni: true), _ => !LetturaInCorso);
-            UsaSharePointMailCommand = new RelayCommand(_ => Sostituisci(treni: false), _ => !LetturaInCorso);
+            UsaSharePointTreniCommand = new RelayCommand(_ => Sostituisci(Treni, s => s.UsaSharePointAsync(treni: true)), _ => !LetturaInCorso);
+            UsaSharePointMailCommand = new RelayCommand(_ => Sostituisci(Mail, s => s.UsaSharePointAsync(treni: false)), _ => !LetturaInCorso);
+            UsaSharePointStrumentiCommand = new RelayCommand(_ => Sostituisci(Strumenti, s => s.UsaSharePointStrumentiAsync()), _ => !LetturaInCorso);
         }
 
         public IndicatoreOrigine Treni { get; } = new("Treni");
 
         public IndicatoreOrigine Mail { get; } = new("Mail");
+
+        /// <summary>Gli strumenti di misura: si vede in Sviluppo › Strumentazioni.</summary>
+        public IndicatoreOrigine Strumenti { get; } = new("Strumenti");
 
         private bool _letturaInCorso;
         public bool LetturaInCorso
@@ -108,19 +112,20 @@ namespace PersonalAutomationTool.Sites.ImcAvMilano.Core.Condivisi
         public ICommand RicaricaCommand { get; }
         public ICommand UsaSharePointTreniCommand { get; }
         public ICommand UsaSharePointMailCommand { get; }
+        public ICommand UsaSharePointStrumentiCommand { get; }
 
         internal void Applica(OrigineDatiCambiata evento)
         {
             Treni.Applica(evento.Treni);
             Mail.Applica(evento.Mail);
+            if (evento.Strumenti is { } strumenti) Strumenti.Applica(strumenti);
             LetturaInCorso = evento.LetturaInCorso;
         }
 
-        private void Sostituisci(bool treni)
+        private void Sostituisci(IndicatoreOrigine indicatore, Func<SincronizzazioneSharePoint, Task> lavoro)
         {
-            var indicatore = treni ? Treni : Mail;
             if (_conferma($"{indicatore.ModificheLocali}.\n\nSostituirle con la versione di SharePoint? Le modifiche fatte su questo PC andranno perse."))
-                Avvia(s => s.UsaSharePointAsync(treni));
+                Avvia(lavoro);
         }
 
         private static void Avvia(Func<SincronizzazioneSharePoint, Task> lavoro)

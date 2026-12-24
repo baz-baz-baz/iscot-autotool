@@ -7,6 +7,7 @@ using PersonalAutomationTool.Shell.Finestra;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Notifiche;
 using PersonalAutomationTool.Shell.Preferenze;
+using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Shell.Stili;
 
 namespace PersonalAutomationTool;
@@ -40,6 +41,12 @@ public partial class App : Application
 
     /// <summary>All'uscita, il tempo massimo concesso al sito attivo per fermare servizi e pagine (di solito istantaneo).</summary>
     private static readonly TimeSpan AttesaMassimaChiusuraSito = TimeSpan.FromSeconds(3);
+
+    /// <summary>Come sopra, se il sito sta lavorando (un report che si sposta, un archivio): il file che sta scrivendo deve finire.</summary>
+    private static readonly TimeSpan AttesaMassimaConLavoroInCorso = TimeSpan.FromSeconds(20);
+
+    /// <summary>La domanda prima di uscire è già a video: un secondo clic sul menu non ne apre un'altra.</summary>
+    private bool _domandaUscitaAperta;
 
     /// <summary>La finestra principale, per fermare il sito attivo all'uscita. Nulla finché non esiste.</summary>
     private MainWindow? _finestraPrincipale;
@@ -292,10 +299,27 @@ public partial class App : Application
 
     /// <summary>
     /// "Esci definitivamente" dal menu dell'icona di notifica: l'unico modo, per l'utente, di terminare
-    /// l'applicazione. Non fa altro che chiedere la chiusura: lo spegnimento delle risorse vive in
-    /// <see cref="OnExit"/>, così è identico per ogni percorso di uscita, non solo per questo.
+    /// l'applicazione. Se il sito attivo sta lavorando o ha modifiche non salvate chiede conferma; altrimenti esce
+    /// subito. Lo spegnimento delle risorse vive in <see cref="OnExit"/>, così è identico per ogni percorso di uscita.
     /// </summary>
-    private void EsciDefinitivamente() => Shutdown();
+    private void EsciDefinitivamente()
+    {
+        if (_domandaUscitaAperta) return;
+        if (_finestraPrincipale is { } finestra && DomandaUscita.Perdite(finestra.Shell.Modulo) is { } perdite)
+        {
+            _domandaUscitaAperta = true;
+            try
+            {
+                finestra.MostraInPrimoPiano(); // ciò che manca da salvare è lì
+                if (MessageBox.Show(DomandaUscita.Testo(perdite, null), "Esci definitivamente", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            }
+            finally
+            {
+                _domandaUscitaAperta = false;
+            }
+        }
+        Shutdown();
+    }
 
     /// <summary>
     /// Carica esplicitamente all'avvio la libreria nativa <c>e_sqlite3</c> (SQLitePCLRaw), estratta dal
@@ -345,7 +369,9 @@ public partial class App : Application
         // nulla da riprendere, e un servizio lento non deve trattenere il processo.
         EseguiPassoDiChiusura("sito attivo", () =>
         {
-            if (_finestraPrincipale is { } finestra) AttendiSulThreadUi(finestra.Shell.Siti.FermaAsync(), AttesaMassimaChiusuraSito);
+            if (_finestraPrincipale is not { } finestra) return;
+            var attesa = finestra.Shell.Modulo?.OperazioneInCorso is null ? AttesaMassimaChiusuraSito : AttesaMassimaConLavoroInCorso;
+            AttendiSulThreadUi(finestra.Shell.Siti.FermaAsync(), attesa);
         });
         EseguiPassoDiChiusura("connessioni SQLite", Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools);
 

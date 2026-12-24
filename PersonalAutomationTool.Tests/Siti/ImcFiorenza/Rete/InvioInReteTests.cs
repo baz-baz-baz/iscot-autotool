@@ -41,6 +41,21 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
 
         private Task<EsitoInvio> Invia(IReadOnlyList<string> file, CancellationToken annullamento = default) => Invio().InviaAsync(Connessione, file, _ => true, null, annullamento);
 
+        /// <summary>Il registro non si scrive: l'invio riesce lo stesso, ma lo si viene a sapere.</summary>
+        [Fact]
+        public async Task RegistroNonScrivibile_LInvioProsegue_ELoSiDice()
+        {
+            Directory.CreateDirectory(Path.Combine(_sito.FullName, "logs", InvioInRete.NomeLog)); // una cartella al suo posto
+            var anomalie = new List<string>();
+            var invio = new InvioInRete(_sito.FullName, _server.Crea) { Anomalia = (contesto, _) => anomalie.Add(contesto) };
+
+            var esito = await invio.InviaAsync(Connessione, Crea("a.zip"), _ => true, null, default);
+
+            Assert.True(esito.Completo);
+            Assert.All(anomalie, a => Assert.Contains($"{InvioInRete.NomeLog} non scritto", a));
+            Assert.NotEmpty(anomalie);
+        }
+
         // ------------------------------------------------------------------ quali file
 
         [Fact]
@@ -88,15 +103,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
         [Fact]
         public async Task GiaPresente_Saltato_SenzaToccarlo()
         {
-            _server.File["b.zip"] = "quello di prima";
+            _server.File["b.zip"] = "CONTENUTO DI b.zip"; // grande uguale, ma riconoscibile
             var avanzamenti = new List<string>();
 
             var esito = await Invio().InviaAsync(Connessione, Crea("a.zip", "b.zip", "c.zip"), _ => true, new Diretto(a => avanzamenti.Add($"{a.Numero}/{a.Totale} {a.Nome} {a.Percento}")), CancellationToken.None);
 
             Assert.True(esito.Completo);
             Assert.Equal((new[] { "a.zip", "c.zip" }, new[] { "b.zip" }), (esito.Inviati.ToArray(), esito.GiaPresenti.ToArray()), new Coppie());
-            Assert.Equal(("contenuto di a.zip", "quello di prima"), (_server.File["a.zip"], _server.File["b.zip"]));
-            Assert.Equal(["connetti", "esiste a.zip", "aggiungi a.zip", "esiste b.zip", "esiste c.zip", "aggiungi c.zip", "chiudi"], _server.Richieste);
+            Assert.Equal(("contenuto di a.zip", "CONTENUTO DI b.zip"), (_server.File["a.zip"], _server.File["b.zip"]));
+            Assert.Equal(["connetti", "esiste a.zip", "aggiungi a.zip", "dimensione a.zip", "esiste b.zip", "dimensione b.zip", "esiste c.zip", "aggiungi c.zip", "dimensione c.zip", "chiudi"], _server.Richieste);
             Assert.Equal(["1/3 a.zip 0", "1/3 a.zip 100", "2/3 b.zip 0", "3/3 c.zip 0", "3/3 c.zip 100"], avanzamenti);
             Assert.Contains("GIÀ PRESENTE, SALTATO: b.zip", Log);
             Assert.Contains("FINE: inviati 2, già presenti 1, non inviati 0", Log);
@@ -106,10 +121,44 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
         [Fact]
         public async Task ComparsoNelFrattempo_RestaCome()
         {
-            _server.PrimaDiRicevere = nome => _server.File[nome] = "di un altro";
+            _server.PrimaDiRicevere = nome => _server.File[nome] = "CONTENUTO DI a.zip";
             var esito = await Invia(Crea("a.zip"));
             Assert.Equal(["a.zip"], esito.GiaPresenti);
-            Assert.Equal("di un altro", _server.File["a.zip"]);
+            Assert.Equal("CONTENUTO DI a.zip", _server.File["a.zip"]);
+
+            _server.PrimaDiRicevere = nome => _server.File[nome] = "di un altro";
+            esito = await Invia(Crea("b.zip"));
+            Assert.False(esito.Completo);
+            Assert.True(Assert.Single(esito.NonInviati).DaControllare);
+            Assert.Equal("di un altro", _server.File["b.zip"]);
+        }
+
+        /// <summary>Un invio interrotto lascia mezzo file: al secondo tentativo il nome c'è, ma l'archivio non è in rete.</summary>
+        [Fact]
+        public async Task RimastoAMeta_MaiDatoPerInviato()
+        {
+            _server.File["a.zip"] = "contenu";
+            var esito = await Invia(Crea("a.zip", "b.zip"));
+
+            Assert.False(esito.Completo);
+            Assert.Equal(["b.zip"], esito.Inviati);
+            Assert.Empty(esito.GiaPresenti);
+            var problema = Assert.Single(esito.NonInviati);
+            Assert.True(problema.DaControllare);
+            Assert.Contains("7 byte invece di 18 byte", problema.Motivo);
+            Assert.Equal("contenu", _server.File["a.zip"]); // non si tocca
+            Assert.Contains("DA CONTROLLARE SUL SERVER: a.zip", Log);
+        }
+
+        /// <summary>Un server che non dice le dimensioni: ci si fida solo di ciò che si è appena inviato.</summary>
+        [Fact]
+        public async Task DimensioneSconosciuta_ValeSoloPerIlFileAppenaInviato()
+        {
+            _server.DiceLeDimensioni = false;
+            Assert.True((await Invia(Crea("a.zip"))).Completo);
+            var ancora = await Invia(Crea("a.zip"));
+            Assert.False(ancora.Completo);
+            Assert.Contains("non dice quanto è grande", Assert.Single(ancora.NonInviati).Motivo);
         }
 
         [Fact]
@@ -146,7 +195,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Invia(Crea("a.zip", "b.zip"), annullamento.Token));
             Assert.Equal(0, _server.Aperte);
             Assert.DoesNotContain("esiste b.zip", _server.Richieste);
-            Assert.Contains("INTERROTTO", Log);
+            Assert.Contains("INTERROTTO durante l'invio di a.zip", Log);
         }
 
         /// <summary>«Testa connessione» guarda e basta.</summary>
@@ -192,32 +241,40 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
         public async Task FtpVero_SoloComandiInnocui_NellaCartellaIniziale()
         {
             using var server = new ServerFtpDiProva();
-            server.File[$"{ServerFtpDiProva.Arrivo}/b c.zip"] = [1];
+            byte[] presente = Encoding.UTF8.GetBytes("CONTENUTO DI b c.zip"), aMeta = [1];
+            server.File[$"{ServerFtpDiProva.Arrivo}/b c.zip"] = presente;
+            server.File[$"{ServerFtpDiProva.Arrivo}/m.zip"] = aMeta;
             server.File["/altrui/a.zip"] = [2];
             var connessione = Connessione with { Protocollo = ProtocolloRete.Ftp, Host = "localhost", Porta = server.Porta };
             var invio = new InvioInRete(_sito.FullName);
 
             var (elementi, problema) = await invio.ProvaAsync(connessione, _ => false);
             Assert.Null(problema);
-            Assert.Equal(1, elementi);
+            Assert.Equal(2, elementi);
             Assert.DoesNotContain(server.Comandi, c => c.StartsWith("STOR", StringComparison.OrdinalIgnoreCase));
 
             var esito = await invio.InviaAsync(connessione, Crea("a.zip", "b c.zip"), _ => false, null, CancellationToken.None);
 
             Assert.Equal(("a.zip", "b c.zip", 0), (Assert.Single(esito.Inviati), Assert.Single(esito.GiaPresenti), esito.NonInviati.Count));
             Assert.Equal("contenuto di a.zip", Encoding.UTF8.GetString(server.File[$"{ServerFtpDiProva.Arrivo}/a.zip"]));
-            Assert.Equal([1], server.File[$"{ServerFtpDiProva.Arrivo}/b c.zip"]);
+            Assert.Equal(presente, server.File[$"{ServerFtpDiProva.Arrivo}/b c.zip"]);
             Assert.Equal([2], server.File["/altrui/a.zip"]);
-            Assert.Equal(3, server.File.Count);
+            Assert.Equal(4, server.File.Count);
+
+            // Rimasto a metà da un invio di prima: non si tocca e non passa per inviato.
+            var incompleto = await invio.InviaAsync(connessione, Crea("m.zip"), _ => false, null, CancellationToken.None);
+            Assert.False(incompleto.Completo);
+            Assert.Contains("1 byte invece di 18 byte", Assert.Single(incompleto.NonInviati).Motivo);
+            Assert.Equal(aMeta, server.File[$"{ServerFtpDiProva.Arrivo}/m.zip"]);
 
             string[] ammessi = ["USER", "PASS", "FEAT", "SYST", "OPTS", "TYPE", "PWD", "SIZE", "EPSV", "NLST", "STOR", "NOOP", "QUIT"];
             Assert.Empty(server.Comandi.Select(c => c.Split(' ')[0].ToUpperInvariant()).Except(ammessi));
             Assert.Single(server.Comandi, c => c.StartsWith("STOR", StringComparison.OrdinalIgnoreCase));
-            Assert.Equal(2, server.Salutate);
+            Assert.Equal(3, server.Salutate);
 
             var sbagliata = await invio.InviaAsync(connessione with { Password = "altra" }, Crea("d.zip"), _ => false, null, CancellationToken.None);
             Assert.NotNull(sbagliata.Connessione);
-            Assert.Equal(3, server.File.Count);
+            Assert.Equal(4, server.File.Count);
         }
 
         // ------------------------------------------------------------------ il codice
@@ -235,7 +292,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
             var trovato = Regex.Match(codice, @"\.\s*(Delete\w*|Remove\w*|Rename\w*|Move\w*|Create(Directory|Text|SymbolicLink)?\w*|Change\w*|Set\w*(Directory|Permission|Attribute)\w*|Chmod\w*|Overwrite\w*|Append\w*|Resume\w*|OpenWrite\w*|WriteAll\w*|Execute\w*|Run\w*|Synchronize\w*)\b|canOverride: true|createRemoteDir: true");
             Assert.False(trovato.Success, trovato.Value);
             Assert.Contains(modo, codice);
-            Assert.Equal(["Aggiungi", "Connetti", "Elenca", "Esiste"], typeof(IClientSoloAggiunta).GetMethods().Select(m => m.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(["Aggiungi", "Connetti", "Dimensione", "Elenca", "Esiste"], typeof(IClientSoloAggiunta).GetMethods().Select(m => m.Name).Order(StringComparer.Ordinal));
         }
 
         /// <summary>Nessun dato di connessione nel programma: i campi nascono vuoti.</summary>
