@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
@@ -33,17 +34,41 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
         }
     }
 
+    /// <summary>Una cella della tabella nella mail, con la sua intestazione: la stessa nella mail e nell'anteprima.</summary>
+    public sealed record CellaMail(string Titolo, string Testo, bool Grassetto, int Larghezza);
+
     /// <summary>
-    /// La mail «DDC &amp; Report» di Fiorenza, una per cabina: oggetto, saluto, tabella e ticket nella forma che il cantiere usa sempre.
-    /// Funzioni pure.
+    /// La mail «DDC &amp; Report» di Fiorenza, una per cabina: oggetto, saluto, tabella e ticket nella forma che il cantiere usa sempre. Gli apparati
+    /// sostituiti seguono la descrizione dell'intervento, nella stessa cella: la tabella resta quella di sempre. Funzioni pure.
     /// </summary>
     public static class ComposizioneMail
     {
         private const string Carattere = "font-family:Tahoma,sans-serif";
 
-        /// <summary>Le colonne della tabella con la larghezza.</summary>
-        private static readonly (string Titolo, int Larghezza)[] Colonne =
-            [("TRENO", 200), ("CABINA", 200), ("AVARIA SEGNALATA", 380), ("DESCRIZIONE INTERVENTO", 380), ("TIPO DI INTERVENTO", 250)];
+        /// <summary>La riga della tabella, cella per cella.</summary>
+        public static IReadOnlyList<CellaMail> Tabella(Intervento intervento, LavoroCabina lavoro)
+        {
+            ArgumentNullException.ThrowIfNull(intervento);
+            ArgumentNullException.ThrowIfNull(lavoro);
+            return
+            [
+                new("TRENO", NomiFiorenza.Treno(intervento.Tipo, lavoro.Treno), Grassetto: true, 200),
+                new("CABINA", $"Cab-{lavoro.Cabina}", Grassetto: true, 200),
+                new("AVARIA SEGNALATA", Avaria(intervento, lavoro), Grassetto: false, 380),
+                new("DESCRIZIONE INTERVENTO", string.Join('\n', lavoro.Sostituzioni.Select(Componente).Prepend(intervento.Descrizione.Trim()).Where(r => r.Length > 0)), Grassetto: false, 380),
+                new("TIPO DI INTERVENTO", intervento.TipoIntervento, Grassetto: true, 250),
+            ];
+        }
+
+        /// <summary>Un apparato sostituito in una riga, con ciò che se ne sa; vuoto finché non lo si è scelto.</summary>
+        internal static string Componente(Sostituzione s)
+        {
+            string nome = s.Apparato.Trim();
+            if (nome.Length == 0) return string.Empty;
+            if (s.PartNumber.Trim() == VoceComponente.SenzaCodice) return $"Componente: {nome}"; // non è un pezzo: PN e seriali non ci sono
+            var dati = new[] { ("P/N", s.PartNumber), ("S/N rimosso", s.SerialRimosso), ("S/N installato", s.SerialInstallato), ("Rev.", s.Revisione) }.Where(d => d.Item2.Trim().Length > 0);
+            return $"Componente sostituito: {string.Join(" - ", dati.Select(d => $"{d.Item1} {d.Item2.Trim()}").Prepend(nome))}";
+        }
 
         public static BozzaMail Componi(Intervento intervento, LavoroCabina lavoro, DestinatariMail destinatari, IReadOnlyList<string> allegati, DateTime adesso)
         {
@@ -55,17 +80,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
                 .Append(Paragrafo("Vi inoltro i file come da oggetto."))
                 .Append("<br>")
                 .Append("<table border=1 cellspacing=3 cellpadding=1 width=\"85%\" style=\"width:85%\"><tr>");
-            foreach (var (titolo, larghezza) in Colonne)
-                html.Append($"<td width={larghezza} style=\"background:#999999\"><b><i><span style=\"{Carattere};color:black\">{titolo}</span></i></b></td>");
+            var tabella = Tabella(intervento, lavoro);
+            foreach (var cella in tabella)
+                html.Append($"<td width={cella.Larghezza} style=\"background:#999999\"><b><i><span style=\"{Carattere};color:black\">{cella.Titolo}</span></i></b></td>");
             html.Append("</tr><tr>");
-            foreach (var (testo, grassetto) in new[]
-                     {
-                         (NomiFiorenza.Treno(intervento.Tipo, lavoro.Treno), true), ($"Cab-{lavoro.Cabina}", true), (Avaria(intervento, lavoro), false),
-                         (intervento.Descrizione.Trim(), false), (intervento.TipoIntervento, true),
-                     })
+            foreach (var cella in tabella)
             {
-                string cella = $"<span style=\"{Carattere}\">{Html(testo)}</span>";
-                html.Append("<td>").Append(grassetto ? $"<b>{cella}</b>" : cella).Append("</td>");
+                string testo = $"<span style=\"{Carattere}\">{Html(cella.Testo)}</span>";
+                html.Append("<td>").Append(cella.Grassetto ? $"<b>{testo}</b>" : testo).Append("</td>");
             }
             html.Append("</tr></table><br>").Append(Paragrafo("Distinti Saluti."));
 
@@ -113,7 +135,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
 
             string ddc = NomiFiorenza.Ddc(intervento, lavoro);
             if (!Aggiungi(ddc)) mancanti.Add("la dichiarazione di conformità");
-            else if (ImprontaGenerata(intervento, Path.Combine(cartella, ddc)) is { } generata && generata == Impronta(Path.Combine(work, cartella, ddc)))
+            else if (DocumentiIntervento.SenzaFirma(intervento, Path.Combine(cartella, ddc), work))
                 avvisi.Add($"La DDC di {cabina} non è ancora firmata");
 
             for (int n = 0; n < lavoro.Sostituzioni.Count; n++)

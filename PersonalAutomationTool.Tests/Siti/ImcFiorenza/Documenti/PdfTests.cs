@@ -7,6 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
@@ -181,12 +183,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             catch (DocumentoException) { return; }
 
             var valori = modello.Campi.ToDictionary(c => c.Id, c => c.Tipo == TipoCampo.Casella ? CampoDocumento.Spuntata : c.Riquadro.Width < 40 ? "12" : "Àg 1");
-            var generato = await ddc.GeneraAsync(modello, valori, CancellationToken.None); // lancia se un punto fuori dai campi è diverso
+            var generato = await ddc.GeneraAsync(modello, valori, TimbroIscot.Vuoto, CancellationToken.None); // lancia se un punto fuori dai campi è diverso
 
             Assert.Equal(modello.Contenuto, generato.Pdf[..modello.Contenuto.Length]);
             var nuove = ConfrontoPagine.Lettere(generato.Pdf).Skip(ConfrontoPagine.Lettere(modello.Contenuto).Count).ToList();
             foreach (var campo in modello.Campi.Where(c => c.Tipo == TipoCampo.Testo))
                 Assert.True(ConfrontoPagine.Contiene(nuove, campo.Riquadro, valori[campo.Id]), campo.Id);
+
+            // Con CID e firma inventati: solo sopra la riga di «Timbro e firma / Referente ISCOT». GeneraAsync lancia se cambia altro.
+            var spazio = modello.SpazioTimbro!;
+            var firmato = await ddc.GeneraAsync(modello, valori, new TimbroIscot(" ab1234 ", FirmaDiProva.Immagine()), CancellationToken.None);
+            Assert.True(ConfrontoPagine.Contiene([.. ConfrontoPagine.Lettere(firmato.Pdf).Where(l => l.Testo != "_")], Rect.Inflate(spazio.Libero, 0, 2), "AB1234"));
+            Assert.True(ConfrontoPagine.Disegnato(modello.Pagina, ImmaginePdf.Disegna(firmato.Pdf, ConfrontoPagine.Larghezza).Item1, modello.Formato, FirmaIscot.Disponi(modello, firmato.Timbro).Firma));
         }
     }
 }

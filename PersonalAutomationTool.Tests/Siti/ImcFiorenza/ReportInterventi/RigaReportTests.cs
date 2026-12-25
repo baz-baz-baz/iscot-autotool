@@ -58,6 +58,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.ReportInterventi
             Assert.Equal(3, righe.Select(r => r.Chiave).Distinct().Count());
         }
 
+        /// <summary>«NULLA RISCONTRATO» e «CABLAGGIO» hanno una NC ma non un pezzo: niente «###» nel report, e nessuna sostituzione.</summary>
+        [Fact]
+        public void VociSenzaPezzo()
+        {
+            var i = InterventoDiProva.Crea("1");
+            Sostituzione Voce(string nome) => new(nome, "###", "###", "###", "###");
+            var righe = RigaReport.Di(i with { Lavori = [i.Lavori[0] with { Sostituzioni = [Voce("NULLA RISCONTRATO"), Voce("CABLAGGIO") with { Ticket = "1250099" }] }] });
+            Assert.Equal(["NULLA RISCONTRATO", "CORRETTIVA SENZA SOSTITUZIONE"], righe.Select(r => r["L"]));
+            Assert.Equal(["1250031", "1250099"], righe.Select(r => r["D"]));
+            Assert.All(righe, r => Assert.DoesNotContain(r.Valori.Values, v => v.Contains('#')));
+        }
+
         [Fact]
         public void Tipologia_ECategoria()
         {

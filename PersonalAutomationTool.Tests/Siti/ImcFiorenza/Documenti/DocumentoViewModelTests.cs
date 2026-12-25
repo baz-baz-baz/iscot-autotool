@@ -16,6 +16,9 @@ using PersonalAutomationTool.Sites.ImcFiorenza;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
@@ -49,7 +52,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
         private string Modello => Path.Combine(_work.Blueprints, "modello.bin");
 
         private DocumentoViewModel Crea() => new(_documento, _work, _profilo, d => { _operazioni.Add(d); return new Niente(); }, (c, _) => _anomalie.Add(c),
-            new DialoghiDocumento((_, _) => _conferma, (_, _, _) => _file, _ => null));
+            new DialoghiDocumento((_, _) => _conferma, (_, _, _) => _file, _ => null), CataloghiDiProva.Di);
 
         private async Task<DocumentoViewModel> Aperto()
         {
@@ -376,7 +379,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
         private bool _firmato;
 
         private CollegamentoDocumento Collegamento(Dictionary<string, string> dati, Dictionary<string, string>? correzioni = null, Action? torna = null) =>
-            new("Report Cab1 · SR1250031", dati, correzioni ?? [], Path.Combine(_work.Percorso, "ETR", "Report.pdf"), () => _firmato, (pdf, scritte) => _salvati.Add((pdf, scritte)), torna ?? (() => { }));
+            new("Report Cab1 · SR1250031", dati, correzioni ?? [], Path.Combine(_work.Percorso, "ETR", "Report.pdf"), () => _firmato, (generato, scritte) => _salvati.Add((generato.Pdf, scritte)), torna ?? (() => { }));
 
         /// <summary>I dati dell'intervento riempiono la pagina; ciò che si corregge torna all'intervento, e solo quello.</summary>
         [Fact]
@@ -424,6 +427,62 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.Single(_salvati);
         }
 
+        // ------------------------------------------------------------------
+        // Timbro e firma
+        // ------------------------------------------------------------------
+
+        [Fact]
+        public async Task Timbro_InAnteprimaENelDocumento_SoloConLeImpostazioni()
+        {
+            _documento.Spazio = new SpazioTimbro(new Rect(300, 600, 160, 22), 620, "Arial", 10, Grassetto: false);
+            _profilo.Salva("Anna", "Bianchi", "ab1234");
+            var vm = await Aperto();
+            Assert.StartsWith("Firma PNG non configurata", vm.Avvisi);
+            Assert.Equal(("AB1234", null), (vm.AnteprimaTimbro!.Timbro.Cid, vm.AnteprimaTimbro.Timbro.Firma));
+
+            Assert.Null(_profilo.SalvaFirma(FirmaDiProva.Immagine())); // dalle Impostazioni, con la pagina aperta
+            Assert.False(vm.HaAvvisi);
+            Assert.True(vm.AnteprimaTimbro!.Firma.Left > vm.AnteprimaTimbro.Cid.Right);
+            await vm.GeneraAsync(".pdf");
+            Assert.Equal("AB1234", _documento.Timbro!.Cid);
+            Assert.NotNull(_documento.Timbro.Firma);
+            Assert.Contains("CID e firma nel riquadro di ISCOT", vm.Messaggio);
+        }
+
+        [Fact]
+        public async Task Timbro_InterventoDiUnAltro_Niente()
+        {
+            _documento.Spazio = new SpazioTimbro(new Rect(300, 600, 160, 22), 620, "Arial", 10, Grassetto: false);
+            _profilo.Salva("Anna", "Bianchi", "ab1234");
+            _profilo.SalvaFirma(FirmaDiProva.Immagine());
+            var vm = await Aperto();
+            Assert.NotNull(vm.AnteprimaTimbro);
+
+            await vm.CollegaAsync(Collegamento([]) with { Proprio = () => false });
+            Assert.Null(vm.AnteprimaTimbro);
+            Assert.Contains("altro tecnico", vm.Avvisi);
+            await vm.GeneraAsync(".pdf");
+            Assert.True(_documento.Timbro!.Assente);
+        }
+
+        /// <summary>Se il riquadro di ISCOT non si riconosce si chiede: o senza firma, o niente.</summary>
+        [Fact]
+        public async Task Timbro_RiquadroNonRiconosciuto_SiChiede()
+        {
+            _documento.ProblemaTimbro = "CID e firma non inseriti: il riquadro è di HR-STS.";
+            _profilo.Salva("Anna", "Bianchi", "ab1234");
+            var vm = await Aperto();
+            Assert.Null(vm.AnteprimaTimbro);
+            Assert.Contains("HR-STS", vm.Avvisi);
+
+            _conferma = false;
+            await vm.GeneraAsync(".pdf");
+            Assert.Equal(0, _documento.Generazioni);
+            _conferma = true;
+            await vm.GeneraAsync(".pdf");
+            Assert.True(_documento.Timbro!.Assente);
+        }
+
         /// <summary>Aprire un altro documento non butta via ciò che si stava scrivendo senza chiederlo.</summary>
         [Fact]
         public async Task Collega_ConDatiNonSalvati_PrimaSiChiede()
@@ -449,6 +508,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             public Exception? Errore, ErroreApertura;
             public bool Blocca;
             public string Manutentore = string.Empty;
+            public SpazioTimbro? Spazio;
+            public string? ProblemaTimbro;
+            public TimbroIscot? Timbro;
+
+            public bool ConTimbro => Spazio is not null || ProblemaTimbro is not null;
 
             public string Titolo => "Documento finto";
             public string? EstensioneExcel => ".xlsm";
@@ -473,14 +537,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
                     new CampoDocumento("c", "Casella", TipoCampo.Casella, new Rect(0, 40, 10, 10)),
                     new CampoDocumento("e", "Manutentore", TipoCampo.Testo, new Rect(0, 80, 10, 10)) { DalProfilo = p => p.Manutentore, Iniziale = Manutentore },
                     new CampoDocumento("d", "Menu", TipoCampo.Scelta, new Rect(100, 60, 80, 12)) { Iniziale = "due", Scelte = ["", "uno", "due", "tre"] },
-                ]);
+                ]) { SpazioTimbro = Spazio, ProblemaTimbro = ProblemaTimbro };
             }
 
-            public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, CancellationToken annullamento)
+            public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, TimbroIscot timbro, CancellationToken annullamento)
             {
                 Generazioni++;
                 if (Errore is not null) throw Errore;
-                return Task.FromResult(new DocumentoGenerato(System.Text.Encoding.UTF8.GetBytes($"pdf:{valori["a"]}|{valori["c"]}|{valori["b"]}" + (valori["e"].Length > 0 ? $"|{valori["e"]}" : "")), "excel"u8.ToArray()));
+                Timbro = timbro;
+                return Task.FromResult(new DocumentoGenerato(System.Text.Encoding.UTF8.GetBytes($"pdf:{valori["a"]}|{valori["c"]}|{valori["b"]}" + (valori["e"].Length > 0 ? $"|{valori["e"]}" : "")), "excel"u8.ToArray()) { Timbro = timbro });
             }
         }
     }

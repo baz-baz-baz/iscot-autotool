@@ -6,6 +6,7 @@
     soltanto l'eseguibile, in Composizione/SiteRegistry.cs.
 
     Cartelle:
+    - Componenti/  i cataloghi degli apparati sostituibili, uno per famiglia di treni, ricavati dai file Excel; il campo di ricerca con cui si scelgono;
     - Condivisi/  treni, rubrica e strumenti dalla cartella SharePoint, con ripiego sul database del cantiere;
     - Documenti/  il foglio di lavoro e la dichiarazione di conformità, compilati sui modelli della cartella Blueprints;
     - Consegne/  la mail di fine turno;

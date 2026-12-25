@@ -39,6 +39,24 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <summary>Le scritte che dicono che il modulo è quello, ognuna nella sua cella.</summary>
         public required IReadOnlyDictionary<string, string> Etichette { get; init; }
 
+        /// <summary>Il modulo ha il riquadro «Timbro e Firma» di ISCOT.</summary>
+        public bool ConTimbro { get; init; }
+
+        /// <summary>
+        /// La cella «ISCOT» e, sulla stessa riga, quella con «Timbro e Firma», unite com'è unito il modulo. Si cercano le parole e non le
+        /// coordinate; null se di coppie così non ce n'è una sola.
+        /// </summary>
+        public (string Etichetta, string Riquadro)? CelleTimbro(CartellaExcel excel)
+        {
+            var testi = excel.Celle(Foglio);
+            var unioni = excel.Unioni(Foglio);
+            static string Riga(string cella) => cella.TrimStart([.. Enumerable.Range('A', 26).Select(c => (char)c)]);
+            string Intervallo(string cella) => unioni.FirstOrDefault(u => u.StartsWith(cella + ":", StringComparison.Ordinal)) ?? cella;
+            var coppie = testi.Where(t => StessaEtichetta(t.Value, "ISCOT")).SelectMany(_ => testi.Where(t => StessaEtichetta(t.Value, "Timbro e Firma")), (iscot, timbro) => (iscot.Key, timbro.Key))
+                .Where(c => Riga(c.Item1) == Riga(c.Item2)).ToList();
+            return coppie.Count == 1 ? (Intervallo(coppie[0].Item1), Intervallo(coppie[0].Item2)) : null;
+        }
+
         /// <summary>Le celle con lo stile di un'altra (<see cref="CellaModulo.StileDi"/>).</summary>
         public IReadOnlyDictionary<string, string> Stili => Celle.Where(c => c.StileDi is not null).ToDictionary(c => c.Id, c => c.StileDi!);
 

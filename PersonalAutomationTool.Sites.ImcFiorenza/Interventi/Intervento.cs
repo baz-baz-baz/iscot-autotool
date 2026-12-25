@@ -57,7 +57,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     /// <summary>Un documento generato dal programma.</summary>
     /// <param name="Impronta">SHA-256 del file com'è stato scritto: se adesso è un'altra, qualcuno ci ha lavorato (la firma).</param>
     /// <param name="Dati">L'impronta dei dati da cui è nato: se adesso è un'altra, l'intervento è cambiato dopo.</param>
-    public sealed record DocumentoFatto(string Impronta, string Dati);
+    /// <param name="Timbro">L'impronta di CID e firma delle Impostazioni quando è nato: se adesso è un'altra, si può rifare. Vuota se non ce n'erano.</param>
+    /// <param name="Firmato">Il programma ci ha messo davvero la firma del tecnico: non va più firmato a mano.</param>
+    public sealed record DocumentoFatto(string Impronta, string Dati, string Timbro = "", bool Firmato = false);
 
     /// <summary>
     /// Un intervento a IMC Fiorenza: i dati si scrivono una volta sola, qui, e ne escono cartelle, documenti, archivi e mail. Immutabile:

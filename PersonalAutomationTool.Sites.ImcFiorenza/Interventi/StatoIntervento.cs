@@ -20,7 +20,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     }
 
     /// <summary>Un documento dell'intervento e a che punto è.</summary>
-    public sealed record RigaDocumento(DocumentoPrevisto Documento, StatoDocumento Stato);
+    /// <param name="DaFirmare">È la dichiarazione, compilata ma senza la firma: la deve mettere il tecnico.</param>
+    public sealed record RigaDocumento(DocumentoPrevisto Documento, StatoDocumento Stato, bool DaFirmare = false);
 
     /// <summary>Ciò che di un intervento c'è davvero in «work».</summary>
     /// <param name="Cartelle">Le cartelle LOG e DUMP che ci sono.</param>
@@ -45,16 +46,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
             return new StatoIntervento(cartelle, vuote, archivi,
-                [.. DocumentiIntervento.Previsti(i, profilo).Select(d => new RigaDocumento(d, DocumentiIntervento.Stato(i, d, work, DocumentiIntervento.ImprontaDati(i, d, profilo))))]);
+                [.. DocumentiIntervento.Previsti(i, profilo).Select(d => Riga(i, d, DocumentiIntervento.Stato(i, d, work, DocumentiIntervento.ImprontaDati(i, d, profilo)), work))]);
         }
+
+        private static RigaDocumento Riga(Intervento i, DocumentoPrevisto d, StatoDocumento stato, string work) =>
+            new(d, stato, d.Pagina == ImcFiorenzaSiteModule.ChiaveDdc && stato == StatoDocumento.Pronto && d.File.All(f => DocumentiIntervento.SenzaFirma(i, f, work)));
 
         /// <summary>Che cosa resta da fare al tecnico.</summary>
         public string ProssimoPasso(Intervento i)
         {
             ArgumentNullException.ThrowIfNull(i);
             if (CatenaIntervento.Manca(i) is { } manca) return manca;
-            if (Documenti.Any(d => d.Stato is StatoDocumento.Mancante or StatoDocumento.Superato)) return "Premi «Completa intervento»: compila i documenti, crea gli ZIP e li invia in rete.";
-            if (Documenti.Any(d => d.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc && d.Stato == StatoDocumento.Pronto)) return "Firma la DDC e salvala con lo stesso nome, poi premi «Completa intervento» per le mail.";
+            if (Documenti.Any(d => d.Stato is StatoDocumento.Mancante or StatoDocumento.Superato or StatoDocumento.AltroTimbro)) return "Premi «Completa intervento»: compila i documenti, crea gli ZIP e li invia in rete.";
+            if (Documenti.Any(d => d.DaFirmare)) return "Firma la DDC e salvala con lo stesso nome, poi premi «Completa intervento» per le mail.";
             return i.Concluso ? "Controlla le mail in Outlook e inviale." : "La DDC è firmata: premi «Completa intervento» per preparare le mail.";
         }
     }

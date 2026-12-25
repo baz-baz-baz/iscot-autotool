@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 {
@@ -8,6 +9,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
     {
         internal static readonly SchemaModulo Schema = new("foglio di lavoro", "Modulo", "B1:L54", ".xlsm")
         {
+            ConTimbro = true,
             Celle =
             [
                 new("J2:L2", "Service Request"),
@@ -74,7 +76,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             },
         };
 
+        internal static readonly ComponentiDocumento Apparati = new("D10",
+            [.. Enumerable.Range(40, Precompilazione.RigheApparati).Select(r => new RigaApparato($"B{r}", $"D{r}", $"H{r}", $"F{r}", $"J{r}", $"L{r}"))], NomiFiorenza.ApparatoNelFoglio);
+
         public override string Titolo => "Foglio di lavoro";
+
+        public override ComponentiDocumento? Componenti => Apparati;
 
         public override string NomeProposto(IReadOnlyDictionary<string, string> valori) =>
             ModelliBlueprints.NomeFile("Foglio di lavoro", valori.GetValueOrDefault("D10"), valori.GetValueOrDefault("K3"));

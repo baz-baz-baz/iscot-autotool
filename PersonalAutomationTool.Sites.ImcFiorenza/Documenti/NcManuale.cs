@@ -42,7 +42,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             },
         };
 
+        internal static readonly ComponentiDocumento Apparati = new("E3", [new RigaApparato("B11", "C11", PnInstallato: null, "D11", "E11", "F11")]);
+
         public override string Titolo => "NC manuale";
+
+        public override ComponentiDocumento? Componenti => Apparati;
 
         public override string NomeProposto(IReadOnlyDictionary<string, string> valori) =>
             ModelliBlueprints.NomeFile("NC manuale", valori.GetValueOrDefault("E3"), valori.GetValueOrDefault("F3"),

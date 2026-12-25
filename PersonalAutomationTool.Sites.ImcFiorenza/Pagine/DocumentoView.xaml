@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:PersonalAutomationTool.Shell.Controlli;assembly=PersonalAutomationTool.Shell"
              xmlns:pagine="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Pagine"
+             xmlns:componenti="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Componenti"
              Background="{DynamicResource BrushSfondo}">
     <!--
         Un documento da compilare. La pagina è l'immagine del modello vero, com'è stampato, e i campi le stanno sopra nella stessa
@@ -23,7 +24,7 @@
             <TextBox Width="{Binding Larghezza}" Height="{Binding Altezza}" Text="{Binding Valore, UpdateSourceTrigger=PropertyChanged}"
                      FontFamily="{Binding Carattere}" FontSize="{Binding Corpo}" FontWeight="{Binding Peso}" TextAlignment="{Binding Allineamento}"
                      VerticalContentAlignment="{Binding Campo.Verticale}" TextWrapping="{Binding ACapo}" AcceptsReturn="{Binding PiuRighe}"
-                     Foreground="Black" CaretBrush="Black" ToolTip="{Binding Suggerimento}" AutomationProperties.Name="{Binding Campo.Etichetta}"
+                     Foreground="Black" CaretBrush="Black" ToolTip="{Binding Suggerimento}" AutomationProperties.Name="{Binding Campo.Etichetta}" IsReadOnly="{Binding DalCatalogo}"
                      FocusVisualStyle="{x:Null}" LostKeyboardFocus="OnCampoLasciato">
                 <TextBox.Style>
                     <Style TargetType="TextBox">
@@ -237,11 +238,39 @@
 
             <!-- ===== La pagina ===== -->
             <ScrollViewer x:Name="Scorrimento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel>
+                <!-- Gli apparati: gli stessi campi di ricerca dell'intervento, che scrivono nelle celle della pagina. -->
+                <Border x:Name="RiquadroComponenti" Style="{StaticResource TemaCard}" MaxWidth="1100" Margin="28,0,28,12" HorizontalAlignment="Stretch"
+                        Visibility="{Binding HaApparati, Converter={StaticResource VisibileSeVero}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <componenti:BadgeCatalogo DockPanel.Dock="Right" DataContext="{Binding Apparati}" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                            <TextBlock Text="Sostituzione componenti" Style="{StaticResource TemaTitoloCard}"/>
+                        </DockPanel>
+                        <ItemsControl x:Name="ElencoComponenti" ItemsSource="{Binding Apparati.Righe}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type componenti:SceltaComponenteViewModel}">
+                                    <StackPanel Margin="0,10,0,0">
+                                        <TextBlock Text="{Binding Titolo}" Style="{StaticResource TemaTestoTenue}" Margin="0,0,0,4" Visibility="{Binding HaTitolo, Converter={StaticResource VisibileSeVero}}"/>
+                                        <componenti:ComponentSearchPicker/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
                 <Viewbox Stretch="Uniform" MaxWidth="1100" Margin="28,0,28,28" HorizontalAlignment="Left" VerticalAlignment="Top"
                          Visibility="{Binding Pronto, Converter={StaticResource VisibileSeVero}}">
                     <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0.5" Background="White">
                         <Grid Width="{Binding LarghezzaPagina}" Height="{Binding AltezzaPagina}">
                             <Image Source="{Binding Pagina}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <!-- CID e firma dove usciranno: solo nel riquadro di ISCOT. Si cambiano nelle Impostazioni, non qui. -->
+                            <Canvas x:Name="AnteprimaTimbro" DataContext="{Binding AnteprimaTimbro}" IsHitTestVisible="False">
+                                <TextBlock Canvas.Left="{Binding Cid.X, Mode=OneWay}" Canvas.Top="{Binding Cid.Y, Mode=OneWay}" Text="{Binding Timbro.Cid, Mode=OneWay}"
+                                           FontFamily="{Binding Spazio.Carattere, Mode=OneWay}" FontSize="{Binding Spazio.Corpo, Mode=OneWay, FallbackValue=12}" FontWeight="{Binding Peso, Mode=OneWay}" Foreground="Black"/>
+                                <Image Canvas.Left="{Binding Firma.X, Mode=OneWay}" Canvas.Top="{Binding Firma.Y, Mode=OneWay}" Width="{Binding Firma.Width, Mode=OneWay}" Height="{Binding Firma.Height, Mode=OneWay}"
+                                       Source="{Binding Timbro.Firma.Immagine, Mode=OneWay}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Canvas>
                             <ItemsControl x:Name="ElencoCampi" ItemsSource="{Binding Campi}" ItemTemplateSelector="{StaticResource ModelloDelCampo}" Focusable="False">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -258,6 +287,7 @@
                         </Grid>
                     </Border>
                 </Viewbox>
+                </StackPanel>
             </ScrollViewer>
         </DockPanel>
 

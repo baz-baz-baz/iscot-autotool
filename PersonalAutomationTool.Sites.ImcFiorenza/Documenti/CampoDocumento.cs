@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 {
@@ -84,11 +85,22 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
     /// <param name="Pagina">La pagina con i campi vuoti, com'è stampata.</param>
     /// <param name="Formato">Larghezza e altezza della pagina in punti.</param>
     public sealed record ModelloAperto(string File, byte[] Contenuto, string Impronta, BitmapSource Pagina, Size Formato,
-                                       IReadOnlyList<CampoDocumento> Campi);
+                                       IReadOnlyList<CampoDocumento> Campi)
+    {
+        /// <summary>Il riquadro «Timbro e Firma» di ISCOT, riconosciuto in questo modello; null se non c'è.</summary>
+        public SpazioTimbro? SpazioTimbro { get; init; }
+
+        /// <summary>Perché il documento dovrebbe avere quel riquadro ma non lo si riconosce; altrimenti null.</summary>
+        public string? ProblemaTimbro { get; init; }
+    }
 
     /// <summary>Un documento finito e già controllato.</summary>
     /// <param name="Excel">La cartella di lavoro compilata, per i documenti che nascono da Excel; altrimenti null.</param>
-    public sealed record DocumentoGenerato(byte[] Pdf, byte[]? Excel);
+    public sealed record DocumentoGenerato(byte[] Pdf, byte[]? Excel)
+    {
+        /// <summary>CID e firma che ci sono davvero, nel riquadro di ISCOT.</summary>
+        public TimbroIscot Timbro { get; init; } = TimbroIscot.Vuoto;
+    }
 
     /// <summary>Un documento che il programma sa compilare. Tutti i metodi si possono chiamare da qualunque thread.</summary>
     public interface IDocumento
@@ -106,7 +118,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// nel suo riquadro. Altrimenti <see cref="DocumentoException"/>, e nessun documento.
         /// </summary>
         /// <param name="valori">I valori per <see cref="CampoDocumento.Id"/>; un campo assente è vuoto.</param>
-        Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, CancellationToken annullamento);
+        /// <param name="timbro">CID e firma per il riquadro di ISCOT; <see cref="TimbroIscot.Vuoto"/> per lasciarlo com'è. Se il modello non ne ha uno
+        /// riconosciuto è un errore: mai una firma nel posto sbagliato.</param>
+        Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, TimbroIscot timbro, CancellationToken annullamento);
+
+        /// <summary>Nel documento c'è il riquadro «Timbro e Firma» di ISCOT.</summary>
+        bool ConTimbro => false;
 
         /// <summary>
         /// L'altezza del carattere con cui <paramref name="testo"/> sta nel campo, in punti; null se non ci sta. Serve mentre si
@@ -125,6 +142,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 
         /// <summary>Il nome proposto per il file, senza estensione.</summary>
         string NomeProposto(IReadOnlyDictionary<string, string> valori);
+
+        /// <summary>I campi in cui il documento dice quali apparati si sono sostituiti; null se non ne parla.</summary>
+        ComponentiDocumento? Componenti => null;
     }
 
     /// <summary>Un problema da mostrare a chi compila così com'è, con i campi da correggere se ce ne sono.</summary>

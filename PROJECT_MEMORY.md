@@ -379,7 +379,8 @@ pulsante "Aggiorna da VERIFICHE".
 | `interventi.json` (Fiorenza) | `sites\imc_fiorenza\` (`ArchivioInterventi`) | gli interventi di Fiorenza, dal più recente: dati, correzioni ai documenti, impronte dei file generati (§6.1-octogies-sexies). Un file illeggibile si mette da parte, non si perde |
 | `destinatari_fiorenza.json` | cartella SharePoint, copia in `sites\imc_fiorenza\condivisi\` (`FonteDestinatari`) | chi va in A e chi in CC nelle mail «DDC & Report». Mai nel repository |
 | `network_config.dat`, `network_upload.log` (Fiorenza) | `sites\imc_fiorenza\` (`ArchivioRete`, `InvioInRete`) | come quelli di Milano, ma di un altro server: i due siti non si leggono a vicenda |
-| `profilo_utente.json` (Fiorenza) | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | nome, cognome e CID del tecnico per IMC Fiorenza, indipendenti da quelli di Milano |
+| `profilo_utente.json` (Fiorenza) | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | nome, cognome e CID del tecnico per IMC Fiorenza, indipendenti da quelli di Milano; se c'è, la voce della firma |
+| `signature\user_signature.png` | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | la firma del tecnico per il riquadro «Timbro e Firma» di ISCOT: solo su questo PC |
 
 `DatabaseManager` incapsula SQLite (`Microsoft.Data.Sqlite`) e serializza gli accessi con un `lock`
 **per istanza** (era statico e condiviso fra tutte le istanze fino al §6.1-bis: si veda lì per il
@@ -8524,6 +8525,111 @@ Contenuto: §6.1-nonagies-bis; a Milano non cambia nulla. Procedura di §6.1-non
 
 **Prova.** Suite 2323/2323. Finestra in 3,5 s, passaggio fra i due cantieri, dati da SharePoint, nessun errore nei log. La 2.0.17 scaricata da GitHub si è riaperta come
 2.0.18 dopo 7 s. ⚠️ **Non verificati**: la scansione dell'OdL da uno scanner vero, le bozze dentro Outlook, e ciò che restava aperto dalla 2.0.17.
+
+### 6.1-nonagies-quater «Nuovo intervento» più ampio nei due cantieri, senza il riquadro dell'OdL a Fiorenza (24/12/2026) ⭐
+
+**Richiesta.** A Fiorenza togliere il riquadro dell'OdL in cima alla pagina e dare più spazio: i pulsanti di scelta erano tagliati in fondo. Poi le stesse
+misure a Milano (`CartelleView`), dove si tagliavano i treni.
+
+- **Riquadro e «Compila da OdL…» tolti**, solo a Fiorenza. Trascinare un OdL sulla pagina funziona ancora: i file presi si leggono in verde sotto l'avviso, perché entrano nell'intervento.
+- **Il taglio**: le pillole hanno 8 px sotto, compensati da un margine negativo della lista. L'ultima riga toccava così il fondo della sezione, e al 125%
+  l'arrotondamento di 18 + 20 px di margini la tagliava di un pixel. Ora gli 8 px restano dentro la sezione. **Un elenco di pillole in fondo a un riquadro
+  non deve avere il margine negativo.**
+- **Misure**: pagina fino a 1560 px (era 1280), anteprima da 390 a 480 secondo lo spazio, campi e pillole alti 40. Uguali nei due cantieri ma scritte in
+  ognuno, e solo in questa pagina.
+- **Pillole di Milano**: con `CornerRadius="99"` WPF disegnava ellissi. Il raggio è la metà dell'altezza, 20.
+
+**Verifica.** Suite 2323/2323. Le due pagine disegnate al 125% a 764, 1130, 1300 e 1812 px, prima e dopo, con dati di prova.
+
+### 6.1-nonagies-quinquies Sostituzione dei componenti a Fiorenza: due cataloghi, un campo di ricerca (24/12/2026) ⭐⭐⭐
+
+**Richiesta.** Nome e part number degli apparati sostituiti si scelgono da un elenco, non si scrivono: lo stesso elenco nella mail «DDC & Report», nel foglio
+di lavoro e nella NC, e sempre quello del treno su cui si lavora. Mai un elenco unico fra 421/522 e 521.
+
+**I due file.** «421 - 522.xls» e «521.xls» sono rapporti esportati dal sistema delle non conformità: `.xls` BIFF8, protetti con la password predefinita di Excel
+(RC4). Il foglio «Non Conformità» ha un menù che pesca i nomi dalla colonna «Descrizione Prodotto» del foglio «Rapporto1_1»; il PN è «Part Number Prodotto» della
+stessa riga.
+- ⚠️ **Un apparato ha un PN solo, quello del menù** (corretto dall'utente il 24/12/2026). Il foglio `ATTREZZAGGIO_HW` ne elenca altri per la stessa posizione, ma con `FL_VALIDO` = «N»: non sono
+  alternative ammesse, come si era creduto all'inizio, e non si leggono. `FL_VALIDO` non serve da filtro: è «N» anche per apparati che il menù propone (le antenne GSMR del 421).
+- 421/522: 43 apparati; 521: 49. Nessun apparato senza PN.
+- «NULLA RISCONTRATO» e «CABLAGGIO» sono voci del menù e non pezzi: il foglio scrive `###` in PN, seriali e revisione, e così fanno NC e foglio di lavoro.
+  Le righe del software non hanno un PN e restano fuori. Nel foglio non c'è nessuna voce «Altro»: non c'è nemmeno qui.
+- Il file 421/522 è l'esportazione di un solo ETR522, ma vale anche per i 421: confrontato con l'esportazione di un ETR421, ha gli stessi 43 apparati con gli stessi PN. Cambia solo l'ordine
+  delle parole nel nome delle due BLTX («ASSEMBLY BOARD» sul 522, «BOARD ASSEMBLY» sul 421); si usa quello del 522. Nessun sotto-filtro.
+- I rapporti contengono seriali veri: dai file si ricavano solo nome e PN, e nel repository non entra né un file né un catalogo (`.gitignore`).
+
+**Cataloghi** (`Componenti/`).
+- `CartellaXls` + `ContenitoreXls` + `CifraturaXls` leggono il `.xls` da una copia in memoria (`FileShare.ReadWrite | Delete`), senza Excel e senza pacchetti nuovi.
+- `EstrattoreCatalogo` controlla anche **di quale treno è il file**: quello di un'altra famiglia si rifiuta, qualunque nome abbia.
+- `CatalogoComponenti` è immutabile e di una famiglia sola: il costruttore rifiuta voci di due. `FamigliaTreni` decide: ETR521-S1, ETR522 e «…FNM» sono 421/522.
+- `CataloghiComponenti` cerca il file in quest'ordine: scelto a mano, SharePoint del cantiere, Download. Lo rilegge solo se cambia (data e dimensione, poi SHA-256);
+  se non si trova vale la copia in `sites\imc_fiorenza\cataloghi\`. Oggi i due file **sono solo in Download**: per averli su ogni PC vanno messi su SharePoint.
+- Impostazioni di Fiorenza, «Cataloghi dei componenti»: quanti apparati, da quale file, che cosa non va, «Scegli il file…».
+
+**Campo di ricerca** (`ComponentSearchPicker` + `SceltaComponenteViewModel`), uno solo per tutte le pagine. Si cerca per parole, nel nome e nel PN; prima vengono le voci in
+cui ogni parola ne inizia una («piastra r» propone subito la R). Un testo fuori elenco non diventa mai una scelta: si scarta, torna quella di prima e un avviso lo dice.
+
+**Dove si usa.**
+- *Interventi, «Dati»*: ogni apparato ha il suo riquadro, nome e PN su una riga tutta loro. Stretto, il nome si tagliava proprio sulla N o sulla R finale.
+- *Mail*: una riga per apparato dentro DESCRIZIONE INTERVENTO («Componente sostituito: NOME - P/N … - S/N rimosso … - S/N installato … - Rev. …»). **Senza sostituzioni la mail
+  è identica a prima.** «Email» mostra l'anteprima, dalla stessa funzione che compone la mail (`ComposizioneMail.Tabella`).
+- *NC e foglio di lavoro*: «Sostituzione componenti» sopra la pagina; le celle di nome e PN si scrivono solo da lì.
+- **La fonte è una sola, l'intervento.** Una correzione degli apparati fatta sulla NC o sul foglio torna lì (`ApparatiIntervento.Riporta`), e da lì nella mail e negli altri
+  documenti. Prima di documenti e mail `CatenaIntervento.Ferma` controlla che ogni apparato sia nel catalogo del treno e che i documenti corretti a mano dicano lo stesso.
+- *Cambio di treno* nella pagina di un documento: gli apparati che il catalogo nuovo non ha si tolgono solo dopo una conferma; con «No» torna il treno di prima.
+
+**Il nome nel foglio di lavoro si accorcia, se non entra.** La casella tiene 12,1 volte l'altezza del suo Tahoma grassetto, e sette o otto nomi per catalogo sono più larghi: il documento non
+si generava, e un nome scelto da un elenco non si può accorciare a mano. `NomiFiorenza.ApparatoNelFoglio` toglie le ultime parole, mai la N o la R in fondo. Il formato della
+cella non si tocca, perché il documento deve restare uguale al modello. PN accanto, NC e mail restano interi. `CatalogoComponenti.Trova` riconosce il nome breve solo se,
+con quel PN, può essere una voce sola. **I test con documenti finti non lo vedevano**: è uscito solo generando con i modelli veri.
+
+**Verifica.** Suite 2419/2419 (96 test nuovi). Con copie dei due file e dei modelli, ed Excel vero: DDC, NC, foglio e mail per ETR421, ETR521-S1 ed ETR521, con gli stessi nome e PN; Blueprints e file originali
+con lo stesso SHA-256 di prima. Lettore confrontato riga per riga con ciò che estrae Excel. Pagine disegnate al 125%, larghe e strette. ⚠️ **Non verificati**: la mail dentro
+Outlook, il programma avviato e usato a mano, i file letti da SharePoint (là non ci sono ancora).
+
+### 6.1-nonagies-sexies CID e firma PNG nel riquadro di ISCOT: Report e DDC di Fiorenza (24/12/2026) ⭐⭐⭐
+
+**Richiesta.** CID in stampatello maiuscolo e firma del tecnico, da un PNG, messi da soli in «Timbro e Firma» del foglio di lavoro (il Report della mail) e della DDC. **Solo nel riquadro di
+ISCOT**: mai in quelli di HR-STS, di Hitachi o del cliente. Niente di personale su GitHub.
+
+**Dov'è il riquadro.**
+
+| Documento | ISCOT: si scrive qui | Non si tocca mai |
+|---|---|---|
+| Foglio di lavoro, foglio «Modulo» | `H54:L54` «Timbro e Firma:», accanto a `B54:G54` «ISCOT» | riga 53: `B53:G53` «Per il Cliente… HR-STS» e `H53:L53` «Per il Cliente»; `H7` «CT HitachiRail» |
+| DDC | sopra la riga di «Timbro e firma / Referente ISCOT», ultima colonna in basso | «Cliente: Hitachi», in alto |
+
+Nel corpo della mail e nella NC un riquadro così non c'è: la firma sta solo negli allegati. Il CID nel testo («Nome Manutentore», «Tecnico») esce maiuscolo dal profilo.
+
+**Impostazioni › «Timbro e Firma (ISCOT)»** (`TimbroFirma/TimbroFirmaView`). Il CID è quello del profilo utente, uno solo: `ProfiloFiorenza` lo rende maiuscolo leggendo e salvando, quindi vale
+anche per un file cambiato a mano. La firma si copia in `sites\imc_fiorenza\signature\user_signature.png`, e il file scelto si può poi eliminare.
+- `ImmagineFirma` accetta solo un PNG vero e intero: firma del formato, somma di controllo di ogni blocco, fine del file. ⚠️ **Windows un PNG tagliato a metà lo disegna lo stesso**, senza errori:
+  senza questo controllo in un documento uscirebbe mezza firma.
+- Toglie i margini trasparenti o bianchi, porta il lato lungo a 1600 punti al massimo e riscrive il file senza autore, data o altre note. Le proporzioni non cambiano mai.
+- `profilo_utente.json` ha la voce `firma` con il percorso relativo, mai quello del file scelto. Una copia illeggibile non ferma nulla: lo si dice, e si ricarica o si toglie.
+
+**`FirmaIscot`, un servizio solo per i due documenti.**
+- *Prima*, `Verifica`: il riquadro si riconosce dalle parole. Servono «ISCOT» e «Timbro e Firma» affiancati; HR-STS, Hitachi o cliente in uno dei due fanno rifiutare. Nel foglio la coppia si
+  cerca per testo (`SchemaModulo.CelleTimbro`) e dev'essere una sola.
+- *Durante*, `Disponi`: CID con il carattere del modulo e firma di fianco, grande quanto permette il posto.
+- *Dopo*, `Controlla`: il CID si rilegge dal PDF, la firma si vede e non lo copre. Il confronto con il modello esclude solo i due riquadri di CID e firma, e un punto diverso altrove ferma tutto.
+- Se il riquadro non si riconosce il documento esce **senza** firma e un avviso lo dice; dalla pagina del documento prima si chiede.
+- Nel foglio l'immagine si aggiunge al disegno che ha già il logo (`CartellaExcel.Compila`, un `oneCellAnchor`); nel PDF è un oggetto con la sua trasparenza (`AggiuntaPdf.Immagine`). Si parte
+  sempre dal modello, quindi due firme non si sovrappongono mai.
+
+**Nell'intervento.**
+- CID e firma vanno **solo negli interventi a nome di chi usa il programma**; su quello di un altro tecnico no, e lo si dice.
+- Con la firma caricata la DDC nasce firmata: `CatenaIntervento` non si ferma più ad aspettarla e apre subito le mail. Senza firma tutto va come prima.
+- `DocumentoFatto` ricorda l'impronta di CID e firma. Se cambiano, i documenti non ancora firmati a mano diventano «da rifare» (`StatoDocumento.AltroTimbro`); un intervento concluso non si
+  riapre, e un documento firmato a mano non si tocca. I vecchi `interventi.json` si leggono come prima.
+- Ciò che manca si legge prima di generare, in «Documenti» e nella pagina del documento, che mostra CID e firma già al loro posto.
+
+⚠️ **Una funzione passata a Excel non si chiama con un argomento `dynamic`.** `ExcelNascosto.Lavora` chiamava `lavoro(aperta, …)`: la chiamata si risolveva a run time e, appena il risultato
+conteneva un tipo privato, falliva con «inaccessible due to its protection level». Compilazione e test, che non avviano Excel, non lo vedevano: è uscito solo con il modello vero.
+
+**Verifica.** Suite 2470/2470 (51 test nuovi), architettura 20/20. Con copie dei modelli veri, Excel vero, il CID `  ab1234  ` e firme inventate (trasparente, su fondo bianco, alta, larghissima; solo CID,
+solo firma, niente): **0 punti diversi** fuori da CID e firma, proporzioni uguali al file, modelli con lo stesso SHA-256, firma ancora valida dopo aver eliminato il PNG di partenza. Con «HITACHI» o
+«HR-STS» al posto di «ISCOT» il foglio non si firma. ⚠️ **Non verificati**: una firma vera, la stampa su carta, il programma avviato e usato a mano, la mail dentro Outlook.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
@@ -60,15 +61,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
         /// Le piastre pneumatiche da sostituire in una cabina, come le scrivono le NC del cantiere: due anche se la cabina ha due ticket, uno per NC.
         /// I seriali e la revisione li legge il tecnico sull'apparato.
         /// </summary>
-        private static Sostituzione[] Apparati(Proposta proposta, LavoroCabina lavoro)
+        private static Sostituzione[] Apparati(Proposta proposta, LavoroCabina lavoro, CatalogoComponenti? catalogo)
         {
             if (proposta.Piastre == 0) return [];
-            var piastra = Sostituzione.Vuota with { Apparato = Normale, PartNumber = "2/563062" };
-            return proposta.Piastre == 1 && lavoro.AltriTicket.Count == 0 ? [piastra] : [piastra, piastra with { Apparato = Riserva, Ticket = lavoro.AltriTicket.FirstOrDefault() ?? string.Empty }];
+            var piastra = DalCatalogo(Normale, catalogo);
+            return proposta.Piastre == 1 && lavoro.AltriTicket.Count == 0 ? [piastra] : [piastra, DalCatalogo(Riserva, catalogo) with { Ticket = lavoro.AltriTicket.FirstOrDefault() ?? string.Empty }];
         }
 
+        /// <summary>Un apparato con il PN che ha su questi treni; da scegliere a mano, se nel loro catalogo non c'è o se il catalogo manca.</summary>
+        private static Sostituzione DalCatalogo(string nome, CatalogoComponenti? catalogo) =>
+            catalogo?.PerNome(nome) is { } voce ? Sostituzione.Vuota with { Apparato = voce.Nome, PartNumber = voce.Pn } : Sostituzione.Vuota;
+
         /// <summary>Un altro apparato sostituito nella stessa cabina: dopo una piastra viene l'altra, con il prossimo ticket ancora senza NC.</summary>
-        public static Sostituzione Prossimo(LavoroCabina lavoro)
+        /// <param name="catalogo">Quello del treno su cui si lavora; null se non c'è ancora.</param>
+        public static Sostituzione Prossimo(LavoroCabina lavoro, CatalogoComponenti? catalogo)
         {
             ArgumentNullException.ThrowIfNull(lavoro);
             string ticket = lavoro.AltriTicket.FirstOrDefault(t => lavoro.Sostituzioni.All(s => s.Ticket != t)) ?? string.Empty;
@@ -76,14 +82,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
             string? altra = apparati.Contains(Normale) && !apparati.Contains(Riserva) ? Riserva : apparati.Contains(Riserva) && !apparati.Contains(Normale) ? Normale : null;
             return lavoro.Sostituzioni.Count == 0 ? Sostituzione.Vuota
                 : altra is null ? Sostituzione.Vuota with { Ticket = ticket }
-                : Sostituzione.Vuota with { Apparato = altra, PartNumber = lavoro.Sostituzioni[0].PartNumber, Ticket = ticket };
+                : DalCatalogo(altra, catalogo) with { Ticket = ticket };
         }
 
         /// <summary>
         /// L'intervento con un'altra avaria, e con ciò che ne segue. Quello che il tecnico ha già scritto di suo non cambia: si sostituisce solo ciò
         /// che aveva proposto l'avaria di prima.
         /// </summary>
-        public static Intervento Applica(Intervento intervento, string avaria)
+        /// <param name="catalogo">Quello del treno su cui si lavora; null se non c'è ancora.</param>
+        public static Intervento Applica(Intervento intervento, string avaria, CatalogoComponenti? catalogo)
         {
             ArgumentNullException.ThrowIfNull(intervento);
             var prima = Proponi(intervento.Avaria);
@@ -95,7 +102,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
                 TipoIntervento = intervento.TipoIntervento == prima.TipoIntervento ? dopo.TipoIntervento : intervento.TipoIntervento,
                 Descrizione = descrizione.Length == 0 || descrizione == prima.Descrizione ? dopo.Descrizione : intervento.Descrizione,
                 Lavori = prima.Piastre == dopo.Piastre ? intervento.Lavori
-                    : [.. intervento.Lavori.Select(l => l.Sostituzioni.SequenceEqual(Apparati(prima, l)) ? l with { Sostituzioni = Apparati(dopo, l) } : l)],
+                    : [.. intervento.Lavori.Select(l => l.Sostituzioni.SequenceEqual(Apparati(prima, l, catalogo)) ? l with { Sostituzioni = Apparati(dopo, l, catalogo) } : l)],
             };
         }
 

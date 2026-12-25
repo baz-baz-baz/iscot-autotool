@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 {
@@ -66,11 +67,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             new("cocs30", "COCS 30/DT", 174.75, 332.19, 14.25, 13.5),
         ];
 
+        /// <summary>L'ultima colonna in basso, «Timbro e firma / Referente ISCOT», fino al bordo del modulo; in punti dall'alto.</summary>
+        private static readonly Rect ColonnaFirma = new(new Point(372, 658), new Point(558, 714));
+
+        /// <summary>Fra «Referente ISCOT» e la sua riga, larga quanto la riga.</summary>
+        private static readonly SpazioTimbro SopraLaRiga = new(new Rect(new Point(393, 685), new Point(539.7, 707.6)), Base: 707.4, "Arial", CorpoMassimo, Grassetto: false) { SopraUnaRiga = true };
+
         private readonly Lazy<CarattereArial> _misure = new(() => new CarattereArial());
 
         public string Titolo => "Dichiarazione di conformità";
 
         public string? EstensioneExcel => null;
+
+        public bool ConTimbro => true;
 
         /// <summary>I campi, nell'ordine in cui si leggono sulla pagina.</summary>
         internal static IReadOnlyList<CampoDocumento> Campi { get; } =
@@ -99,21 +108,26 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             }
 
             var (immagine, formato, _) = ImmaginePdf.Disegna(modello.Contenuto, ConfrontoPagine.Larghezza);
-            return new ModelloAperto(modello.File, modello.Contenuto, ImprontaRev00, immagine, formato, Campi);
+            string? problema = null;
+            try { FirmaIscot.Verifica(ConfrontoPagine.Lettere(modello.Contenuto), ColonnaFirma, ColonnaFirma); }
+            catch (DocumentoException ex) { problema = ex.Message; }
+            return new ModelloAperto(modello.File, modello.Contenuto, ImprontaRev00, immagine, formato, Campi) { SpazioTimbro = problema is null ? SopraLaRiga : null, ProblemaTimbro = problema };
         }, annullamento);
 
-        public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, CancellationToken annullamento) => Task.Run(() =>
+        public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, TimbroIscot timbro, CancellationToken annullamento) => Task.Run(() =>
         {
-            byte[] pdf = Compila(modello.Contenuto, valori);
+            var posa = timbro.Assente ? null : FirmaIscot.Disponi(modello, timbro);
+            byte[] pdf = Compila(modello.Contenuto, valori, posa);
             annullamento.ThrowIfCancellationRequested();
 
             var compilati = Campi.Where(c => !string.IsNullOrWhiteSpace(valori.GetValueOrDefault(c.Id))).ToList();
             var (immagine, _, pagine) = ImmaginePdf.Disegna(pdf, ConfrontoPagine.Larghezza);
             // Lettere come «À» e «j» sporgono di poco dal riquadro.
-            int diversi = ConfrontoPagine.PixelDiversi(modello.Pagina, immagine, modello.Formato, compilati.Select(c => Rect.Inflate(c.Riquadro, 1, 1)));
+            int diversi = ConfrontoPagine.PixelDiversi(modello.Pagina, immagine, modello.Formato, compilati.Select(c => Rect.Inflate(c.Riquadro, 1, 1)).Concat(posa?.Toccati ?? []));
             if (diversi > 0 || pagine != 1)
                 throw new DocumentoException($"Il PDF non è identico al modello fuori dai campi compilati ({diversi} punti diversi): non è stato salvato.");
-            return new DocumentoGenerato(pdf, Excel: null);
+            if (posa is not null) FirmaIscot.Controlla(modello, posa, pdf, immagine);
+            return new DocumentoGenerato(pdf, Excel: null) { Timbro = timbro };
         }, annullamento);
 
         public string NomeProposto(IReadOnlyDictionary<string, string> valori) =>
@@ -134,8 +148,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             return corpo >= CorpoMinimo ? corpo : null;
         }
 
-        /// <summary>Il modello con i testi e le spunte in coda. Lancia se un testo non sta sulla sua riga.</summary>
-        internal static byte[] Compila(byte[] modello, IReadOnlyDictionary<string, string> valori)
+        /// <summary>Il modello con i testi, le spunte, il CID e la firma in coda. Lancia se un testo non sta sulla sua riga.</summary>
+        internal static byte[] Compila(byte[] modello, IReadOnlyDictionary<string, string> valori, PosaTimbro? posa = null)
         {
             var arial = new CarattereArial();
             var disegno = new StringBuilder();
@@ -162,6 +176,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                     [.. troppoLunghi.Select(r => r.Id)]);
             }
 
+            if (posa is { Timbro.Cid.Length: > 0 })
+            {
+                string cid = posa.Timbro.Cid;
+                if (arial.Mancanti(cid) is { Count: > 0 } mancanti) throw new DocumentoException($"CID: il documento non può contenere {string.Join(" ", mancanti)}. Correggilo in Impostazioni, «{TimbroIscot.Sezione}».");
+                disegno.Append($"BT /FCompilazione {AggiuntaPdf.Numero(posa.Spazio.Corpo)} Tf 1 0 0 1 {AggiuntaPdf.Numero(posa.Cid.X)} {AggiuntaPdf.Numero(AltezzaPagina - posa.Spazio.Base)} Tm {arial.Codifica(cid)} Tj ET\n");
+            }
+
             bool testi = disegno.Length > 0;
             foreach (var quadro in Quadri)
             {
@@ -172,6 +193,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             }
 
             var pdf = new AggiuntaPdf(modello, PrimoOggettoLibero);
+            int? firma = posa?.Timbro.Firma is { } immagine ? pdf.Immagine(immagine) : null;
+            if (firma is not null)
+            {
+                var dove = posa!.Firma;
+                disegno.Append($"q {AggiuntaPdf.Numero(dove.Width)} 0 0 {AggiuntaPdf.Numero(dove.Height)} {AggiuntaPdf.Numero(dove.X)} {AggiuntaPdf.Numero(AltezzaPagina - dove.Bottom)} cm /FirmaIscot Do Q\n");
+            }
             int prima = pdf.Riserva(), dopo = pdf.Riserva();
             pdf.Stream(prima, "q\n"u8.ToArray());
             // Nero pieno e nessuno stato ereditato dal modello: la «q» di prima e questa «Q» lo chiudono.
@@ -180,6 +207,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             string pagina = OggettoPagina(modello)
                 .Replace("/Contents 203 0 R", $"/Contents[{prima} 0 R 203 0 R {dopo} 0 R]", StringComparison.Ordinal);
             if (testi) pagina = pagina.Replace("/Font<<", $"/Font<</FCompilazione {pdf.Carattere(arial)} 0 R", StringComparison.Ordinal);
+            if (firma is not null) pagina = pagina.Replace("/XObject<<", $"/XObject<</FirmaIscot {firma} 0 R", StringComparison.Ordinal);
             pdf.Oggetto(Pagina, pagina);
             return pdf.Chiudi(Indice, Radice, Identificativo);
         }

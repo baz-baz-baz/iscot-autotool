@@ -10,12 +10,15 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Sites.ImcFiorenza;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Rete;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete;
 
@@ -27,6 +30,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public int Generazioni { get; private set; }
         public Exception? Errore { get; set; }
         public string Titolo => titolo;
+        public bool ConTimbro => titolo is "report" or "ddc";
+
+        /// <summary>Il riquadro di ISCOT non si riconosce più: il motivo.</summary>
+        public string? ProblemaTimbro { get; set; }
         public string? EstensioneExcel => null;
 
         public Task<ModelloAperto> ApriAsync(string blueprints, CancellationToken annullamento)
@@ -35,9 +42,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             pagina.Freeze();
             string[] campi = titolo switch
             {
-                "report" => ["J2", "D10", "H13", "B21", "B28", "D13", "B49"],
+                "report" => ["J2", "D10", "H13", "B21", "B28", "D13", "B49", "B40", "D40", "F40", "H40", "J40", "L40"],
                 "ddc" => ["convoglio", "referente", "loco1", "loco2"],
-                _ => ["D3", "D11", "D5"],
+                _ => ["D3", "D5", "E3", "B11", "C11", "D11", "E11", "F11"],
             };
             string file = Path.Combine(blueprints, titolo + ".txt");
             if (!File.Exists(file)) File.WriteAllText(file, titolo);
@@ -45,20 +52,22 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             return Task.FromResult(new ModelloAperto(file, contenuto, ContenutoLetto.CalcolaImpronta(contenuto), pagina, new Size(1, 1),
             [
                 .. campi.Select(c => new CampoDocumento(c, c, TipoCampo.Testo, new Rect(0, 0, 1, 1)) { DalProfilo = c is "D13" or "D5" ? p => p.Manutentore : null, Iniziale = c == "B49" ? "del modello" : "" }),
-            ]));
+            ]) { ProblemaTimbro = ProblemaTimbro });
         }
 
-        public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, CancellationToken annullamento)
+        public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, TimbroIscot timbro, CancellationToken annullamento)
         {
             Generazioni++;
             if (Errore is not null) throw Errore;
-            return Task.FromResult(new DocumentoGenerato(Encoding.UTF8.GetBytes($"{titolo}\n" + string.Join("\n", valori.Where(v => v.Value.Length > 0).Select(v => $"{v.Key}={v.Value}"))), null));
+            string iscot = timbro.Assente ? string.Empty : $"\nISCOT={timbro.Cid}{(timbro.Firma is null ? string.Empty : " [firma]")}";
+            return Task.FromResult(new DocumentoGenerato(Encoding.UTF8.GetBytes($"{titolo}\n" + string.Join("\n", valori.Where(v => v.Value.Length > 0).Select(v => $"{v.Key}={v.Value}")) + iscot), null) { Timbro = timbro });
         }
 
         public double? Corpo(CampoDocumento campo, string testo) => 10;
         public string? Riscrivi(CampoDocumento campo, string testo) => testo;
         public string? Avviso(CampoDocumento campo, string valore) => null;
         public string NomeProposto(IReadOnlyDictionary<string, string> valori) => titolo;
+        public ComponentiDocumento? Componenti => titolo switch { "report" => FoglioLavoro.Apparati, "nc" => NcManuale.Apparati, _ => null };
     }
 
     /// <summary>Tutto ciò che serve a un intervento, in una cartella temporanea: work e archivio veri; server, posta, orologio e documenti finti.</summary>
@@ -80,7 +89,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Catena = new CatenaIntervento(Work, Archivio, Profilo, new Dictionary<string, IDocumento>
             {
                 [ImcFiorenzaSiteModule.ChiaveFoglio] = Report, [ImcFiorenzaSiteModule.ChiaveDdc] = Ddc, [ImcFiorenzaSiteModule.ChiaveNc] = Nc,
-            }, Rete, Destinatari, Posta, () => Adesso, Anomalia);
+            }, famiglia => Cataloghi(famiglia), Rete, Destinatari, Posta, () => Adesso, Anomalia);
         }
 
         public string Sito => Directory.CreateDirectory(Path.Combine(_radice.FullName, "sito")).FullName;
@@ -97,6 +106,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public ServerInMemoria Server { get; } = new();
         public FonteDestinatari Destinatari { get; }
         public PostaFinta Posta { get; } = new();
+
+        /// <summary>I cataloghi degli apparati; un test può toglierli o cambiarli.</summary>
+        public Func<FamigliaTreni, CatalogoComponenti?> Cataloghi { get; set; } = CataloghiDiProva.Di;
         public CatenaIntervento Catena { get; }
         public DocumentoDiTesto Report { get; } = new("report");
         public DocumentoDiTesto Ddc { get; } = new("ddc");

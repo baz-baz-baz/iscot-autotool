@@ -8,7 +8,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
@@ -174,7 +177,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             var modello = new ModelloAperto("nc.xlsx", [], "", null!, new Size(842, 595), [Campo("A3"), Campo("A5"), Campo("D3")]);
 
             var errore = await Assert.ThrowsAsync<DocumentoException>(() =>
-                _nc.GeneraAsync(modello, new Dictionary<string, string> { ["A3"] = "1:30", ["A5"] = "31/02/2026" }, CancellationToken.None));
+                _nc.GeneraAsync(modello, new Dictionary<string, string> { ["A3"] = "1:30", ["A5"] = "31/02/2026" }, TimbroIscot.Vuoto, CancellationToken.None));
 
             Assert.Equal(["A5"], errore.Campi);
             Assert.Contains("23/12/2026", errore.Message);
@@ -186,6 +189,29 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.Equal("NC manuale ETR421CAB1FNM 015 23-12-2026", _nc.NomeProposto(new Dictionary<string, string>
                 { ["E3"] = "ETR421CAB1FNM", ["F3"] = "015", ["A5"] = "mercoledì 23 dicembre 2026" }));
             Assert.Equal("NC manuale", _nc.NomeProposto(new Dictionary<string, string>()));
+        }
+
+        /// <summary>
+        /// Un apparato scelto dal catalogo arriva nelle sue celle del file Excel, lettera per lettera; del modello non cambia nient'altro: né le altre
+        /// celle, né gli stili, il logo, i menu e le macro.
+        /// </summary>
+        [Fact]
+        public void Apparato_NelleCelleEsatte_ENientAltro()
+        {
+            byte[] modello = ModelloFinto();
+            var i = InterventoDiProva.Crea("1");
+            i = i with { Lavori = [i.Lavori[0] with { Sostituzioni = [new("QUADRO  ÈLITE & <24V>", "2/563062", "111", "222", "03")] }] };
+            var (nc, dove) = (Precompilazione.Nc(i, i.Lavori[0], 0), NcManuale.Apparati.Righe.Single());
+            var scritte = dove.Tutti.ToDictionary(c => c, c => nc[c]);
+            Assert.Equal(["QUADRO  ÈLITE & <24V>", "2/563062", "111", "222", "03"], scritte.Values);
+
+            byte[] file = new CartellaExcel(modello).Compila(NcManuale.Schema.Foglio, scritte, new Dictionary<CartellaExcel.Menu, int>());
+
+            var (prima, dopo) = (new CartellaExcel(modello).Celle(NcManuale.Schema.Foglio), new CartellaExcel(file).Celle(NcManuale.Schema.Foglio));
+            Assert.Equal(prima.Keys, dopo.Keys);
+            Assert.All(dopo, c => Assert.Equal(scritte.GetValueOrDefault(c.Key, prima[c.Key]), c.Value));
+            var (parti, nuove) = (ModelliFinti.Estrai(modello), ModelliFinti.Estrai(file));
+            Assert.Equal(["xl/worksheets/sheet1.xml"], parti.Keys.Where(p => !parti[p].SequenceEqual(nuove[p])));
         }
 
         /// <summary>I modelli veri, se su questo PC ci sono, solo letti: il programma deve riconoscerli.</summary>

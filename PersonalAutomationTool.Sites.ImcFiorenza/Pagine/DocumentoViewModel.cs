@@ -11,9 +11,11 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
@@ -67,7 +69,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// <param name="Salva">Scrive il PDF e ricorda le correzioni. Tocca il disco: fuori dal thread UI.</param>
     /// <param name="Torna">Riapre l'intervento.</param>
     public sealed record CollegamentoDocumento(string Nome, IReadOnlyDictionary<string, string> Dati, IReadOnlyDictionary<string, string> Correzioni, string File,
-                                               Func<bool> Firmato, Action<byte[], IReadOnlyDictionary<string, string>> Salva, Action Torna);
+                                               Func<bool> Firmato, Action<DocumentoGenerato, IReadOnlyDictionary<string, string>> Salva, Action Torna)
+    {
+        /// <summary>L'intervento è di chi usa il programma. Quello di un altro non prende mai il suo CID né la sua firma.</summary>
+        public Func<bool> Proprio { get; init; } = () => true;
+
+        /// <summary>I dati dell'intervento dopo un salvataggio, che può averli cambiati: un apparato scelto qui vale anche per la mail. Null se restano quelli.</summary>
+        public Func<IReadOnlyDictionary<string, string>?>? DatiDiAdesso { get; init; }
+    }
 
     /// <summary>
     /// La pagina in cui si compila un documento (<see cref="IDocumento"/>): mostra la pagina vera del modello con i campi sopra, e ne
@@ -100,14 +109,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         /// <param name="profilo">Il tecnico che compila: riempie i campi <see cref="CampoDocumento.DalProfilo"/>. Seguito fino a <see cref="FermaAsync"/>.</param>
         /// <param name="iniziaOperazione">Segna una generazione in corso: finché dura, il cantiere non si può lasciare.</param>
+        /// <param name="cataloghi">Gli apparati di una famiglia di treni; null se non c'è ancora.</param>
         public DocumentoViewModel(IDocumento documento, CartellaWork work, ProfiloFiorenza profilo, Func<string, IDisposable> iniziaOperazione,
-                                  Action<string, Exception?> anomalia)
-            : this(documento, work, profilo, iniziaOperazione, anomalia, DialoghiDocumento.DiWindows())
+                                  Action<string, Exception?> anomalia, Func<FamigliaTreni, CatalogoComponenti?> cataloghi)
+            : this(documento, work, profilo, iniziaOperazione, anomalia, DialoghiDocumento.DiWindows(), cataloghi)
         {
         }
 
         internal DocumentoViewModel(IDocumento documento, CartellaWork work, ProfiloFiorenza profilo, Func<string, IDisposable> iniziaOperazione,
-                                    Action<string, Exception?> anomalia, DialoghiDocumento dialoghi)
+                                    Action<string, Exception?> anomalia, DialoghiDocumento dialoghi, Func<FamigliaTreni, CatalogoComponenti?> cataloghi)
         {
             _documento = documento ?? throw new ArgumentNullException(nameof(documento));
             _work = work ?? throw new ArgumentNullException(nameof(work));
@@ -115,6 +125,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             _iniziaOperazione = iniziaOperazione ?? throw new ArgumentNullException(nameof(iniziaOperazione));
             _anomalia = anomalia ?? throw new ArgumentNullException(nameof(anomalia));
             _dialoghi = dialoghi ?? throw new ArgumentNullException(nameof(dialoghi));
+            ArgumentNullException.ThrowIfNull(cataloghi);
+            if (documento.Componenti is { } dove)
+                Apparati = new ApparatiDocumentoViewModel(dove, cataloghi, id => Campi.FirstOrDefault(c => c.Campo.Id == id), domanda => _dialoghi.Conferma(Titolo, domanda));
 
             RicaricaCommand = new RelayCommand(_ => _ = RicaricaAsync(), _ => !InCorso);
             GeneraPdfCommand = new RelayCommand(_ => _ = GeneraAsync(".pdf"), _ => Pronto && !InCorso);
@@ -143,6 +156,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         public bool HaExcel => _documento.EstensioneExcel is not null;
 
         public IReadOnlyList<CampoViewModel> Campi { get; private set; } = [];
+
+        /// <summary>«Sostituzione componenti»; null se il documento non parla di apparati.</summary>
+        public ApparatiDocumentoViewModel? Apparati { get; }
+
+        /// <summary>Il riquadro si vede solo sopra una pagina aperta.</summary>
+        public bool HaApparati => Apparati is not null && Pronto;
 
         public BitmapSource? Pagina => _modello?.Pagina;
         public double LarghezzaPagina => _modello?.Formato.Width ?? 0;
@@ -180,9 +199,32 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Il modello manca o è cambiato: accanto al messaggio compare «Riprova».</summary>
         public bool DaRicaricare { get => _daRicaricare; private set => SetProperty(ref _daRicaricare, value); }
 
-        /// <summary>Le voci scelte che nel PDF si leggeranno solo in parte; vuoto se nessuna.</summary>
-        public string Avvisi => string.Join(" ", Campi.Select(c => _documento.Avviso(c.Campo, c.Valore)).Where(a => a is not null));
+        /// <summary>Le voci scelte che nel PDF si leggeranno solo in parte, e ciò che manca nel riquadro «Timbro e Firma»; vuoto se nulla.</summary>
+        public string Avvisi => string.Join(" ", Campi.Select(c => _documento.Avviso(c.Campo, c.Valore)).Append(AvvisoTimbro).Where(a => a is not null));
         public bool HaAvvisi => Avvisi.Length > 0;
+
+        /// <summary>CID e firma che entreranno nel documento.</summary>
+        private TimbroIscot Timbro => _documento.ConTimbro && _collegamento?.Proprio() != false ? _profilo.Timbro : TimbroIscot.Vuoto;
+
+        private string? _problemaTimbro;
+
+        private string? AvvisoTimbro => !Pronto || !_documento.ConTimbro ? null
+            : _collegamento?.Proprio() == false ? (_profilo.Timbro.Assente ? null : "L'intervento è di un altro tecnico: il tuo CID e la tua firma non vengono inseriti.")
+            : _problemaTimbro ?? _profilo.Timbro.Avviso;
+
+        /// <summary>CID e firma com'usciranno, da mostrare sulla pagina; null se non ce ne sono.</summary>
+        public PosaTimbro? AnteprimaTimbro { get; private set; }
+
+        private void AllineaTimbro()
+        {
+            (AnteprimaTimbro, _problemaTimbro) = (null, null);
+            if (_modello is { } modello && Timbro is { Assente: false } timbro)
+            {
+                try { AnteprimaTimbro = FirmaIscot.Disponi(modello, timbro); }
+                catch (DocumentoException ex) { _problemaTimbro = ex.Message; }
+            }
+            foreach (string proprieta in new[] { nameof(AnteprimaTimbro), nameof(Avvisi), nameof(HaAvvisi) }) OnPropertyChanged(proprieta);
+        }
 
         /// <summary>Ciò che andrebbe perso lasciando il sito, o null.</summary>
         public string? ModificheNonSalvate => _daSalvare ? $"dati non salvati nel documento «{Titolo}»" : null;
@@ -200,13 +242,29 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             var modello = await _documento.ApriAsync(_work.Blueprints, _arresto.Token);
             var scritti = Campi.Where(c => c.Modificato).ToDictionary(c => c.Campo.Id, c => c.Valore);
             _modello = modello;
-            Campi = [.. modello.Campi.Select(c => new CampoViewModel(_documento, c, _profilo, OnCampoModificato))];
+            Campi = [.. modello.Campi.Select(c => new CampoViewModel(_documento, c, _profilo, OnCampoModificato) { DalCatalogo = Apparati?.DalCatalogo(c.Id) == true })];
             foreach (var campo in Campi)
                 if (scritti.TryGetValue(campo.Campo.Id, out var valore) && (campo.Campo.Tipo != TipoCampo.Scelta || campo.Campo.Scelte.Contains(valore))) campo.Valore = valore;
-            foreach (string proprieta in new[] { nameof(Campi), nameof(Pagina), nameof(LarghezzaPagina), nameof(AltezzaPagina), nameof(Pronto), nameof(Sottotitolo), nameof(Avvisi), nameof(HaAvvisi) })
+            foreach (string proprieta in new[] { nameof(Campi), nameof(Pagina), nameof(LarghezzaPagina), nameof(AltezzaPagina), nameof(Pronto), nameof(HaApparati), nameof(Sottotitolo), nameof(Avvisi), nameof(HaAvvisi) })
                 OnPropertyChanged(proprieta);
+            AllineaTimbro();
             if (_collegamento is not null && _collegati is null) RiempiDaIntervento();
+            else Apparati?.Allinea();
         }, ricaricaSeErrore: true);
+
+        /// <summary>Chi compila è passato da un campo a un altro.</summary>
+        public void Lasciato(CampoViewModel campo)
+        {
+            ArgumentNullException.ThrowIfNull(campo);
+            campo.Lasciato();
+            if (Apparati?.Treno(campo.Campo.Id) == true) Apparati.TrenoScritto();
+        }
+
+        /// <summary>Un catalogo è cambiato: i campi di ricerca usano quello nuovo.</summary>
+        internal void RileggiCataloghi()
+        {
+            if (Pronto) Apparati?.RileggiCataloghi();
+        }
 
         /// <summary>
         /// Riempie la pagina con i dati di un intervento. Ciò che c'era e non è stato salvato si perde solo con il permesso di chi lo ha scritto.
@@ -229,6 +287,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (_daSalvare && !_dialoghi.Conferma(Titolo, "Le correzioni non salvate andranno perse. Continuare con un modulo pulito?")) return;
             Cambia(null);
             foreach (var campo in Campi) campo.Valore = campo.Partenza;
+            Apparati?.Allinea();
             _daSalvare = false;
         }
 
@@ -240,6 +299,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             FileApribile = false;
             Mostra(string.Empty, errore: false);
             foreach (string proprieta in new[] { nameof(Collegamento), nameof(Collegato), nameof(TestoGeneraPdf) }) OnPropertyChanged(proprieta);
+            AllineaTimbro();
         }
 
         private void RiempiDaIntervento()
@@ -251,6 +311,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     ? corretto : DallIntervento(campo);
             }
             _collegati = Campi.ToDictionary(c => c.Campo.Id, c => c.Valore);
+            Apparati?.Allinea();
             _daSalvare = false;
         }
 
@@ -274,12 +335,28 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         internal async Task GeneraAsync(string estensione)
         {
             if (_modello is not { } modello || InCorso || _arresto.IsCancellationRequested) return;
+            Apparati?.TrenoScritto(); // con la tastiera si può arrivare qui senza lasciare il campo
             var valori = Campi.ToDictionary(c => c.Campo.Id, c => c.Valore);
+            if (Apparati?.Problema(valori) is { } problema)
+            {
+                foreach (var campo in Campi) campo.DaCorreggere = problema.Campi.Contains(campo.Campo.Id);
+                FileApribile = false;
+                Mostra($"Documento non generato. {problema.Motivo}.", errore: true);
+                return;
+            }
+
+            // Il riquadro di ISCOT non si riconosce: nessuna firma nel posto sbagliato. Il documento può uscire senza, se lo decide il tecnico.
+            var timbro = Timbro;
+            if (!timbro.Assente && modello.ProblemaTimbro is { } nonRiconosciuto)
+            {
+                if (!_dialoghi.Conferma(Titolo, $"{nonRiconosciuto} Generare il documento senza CID e firma?")) return;
+                timbro = TimbroIscot.Vuoto;
+            }
 
             var collegamento = estensione == ".pdf" ? _collegamento : null;
             var correzioni = collegamento is null ? [] : Campi.Where(c => !Uguali(c, c.Valore, DallIntervento(c))).ToDictionary(c => c.Campo.Id, c => c.Valore);
             if (collegamento is not null && await Task.Run(collegamento.Firmato)
-                && !_dialoghi.Conferma(Titolo, $"«{Path.GetFileName(collegamento.File)}» è stato modificato dopo averlo generato: di solito è la firma. Sostituirlo con uno nuovo, da firmare di nuovo?")) return;
+                && !_dialoghi.Conferma(Titolo, $"«{Path.GetFileName(collegamento.File)}» è stato modificato dopo averlo generato: di solito è la firma. Sostituirlo con uno nuovo{(timbro.Firma is null ? ", da firmare di nuovo" : ", con la firma delle Impostazioni")}?")) return;
             if (InCorso) return;
 
             if ((collegamento?.File ?? _dialoghi.ScegliFile(_documento.NomeProposto(valori), estensione, _work.Percorso)) is not { } file) return;
@@ -298,19 +375,23 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     throw new DocumentoException("Il modello in Blueprints è cambiato o non c'è più: premi «Riprova» per usare quello nuovo. Ciò che hai scritto resta.");
                 }
 
-                var generato = await _documento.GeneraAsync(modello, valori, _arresto.Token);
+                var generato = await _documento.GeneraAsync(modello, valori, timbro, _arresto.Token);
                 await Task.Run(() =>
                 {
-                    if (collegamento is not null) collegamento.Salva(generato.Pdf, correzioni);
+                    if (collegamento is not null) collegamento.Salva(generato, correzioni);
                     else ScritturaAtomica.Scrivi(file, estensione == ".pdf" ? generato.Pdf : generato.Excel!);
                 });
-                if (collegamento is not null) _collegati = valori;
+                if (collegamento is not null)
+                {
+                    _collegati = valori;
+                    if (collegamento.DatiDiAdesso?.Invoke() is { } dati && ReferenceEquals(_collegamento, collegamento)) _collegamento = collegamento with { Dati = dati };
+                }
 
                 _ultimoFile = file;
                 _daSalvare = false;
                 FileApribile = true;
                 int vuoti = Campi.Count(c => c.Campo.Scritto && string.IsNullOrWhiteSpace(c.Valore));
-                Mostra($"Salvato in {file}. Fuori dai campi compilati è identico al modello." +
+                Mostra($"Salvato in {file}{(generato.Timbro.Firma is null ? string.Empty : ", con CID e firma nel riquadro di ISCOT")}. Fuori dai campi compilati è identico al modello." +
                        (vuoti == 0 ? string.Empty : vuoti == 1 ? " Un campo è vuoto." : $" Campi lasciati vuoti: {vuoti}."), errore: false);
             }, ricaricaSeErrore: false);
             await _lavoro;
@@ -323,6 +404,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 if (!_dialoghi.Conferma(Titolo, "Togliere le correzioni fatte a mano e tornare ai dati dell'intervento?")) return;
                 foreach (var campo in Campi) campo.Valore = DallIntervento(campo);
+                Apparati?.Allinea();
                 return;
             }
             if (Campi.Any(c => c.Modificato) && !_dialoghi.Conferma(Titolo, "Cancellare ciò che hai scritto e ricominciare da un modulo pulito?")) return;
@@ -331,6 +413,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 campo.Valore = campo.Partenza;
                 campo.DaCorreggere = false;
             }
+            Apparati?.Allinea();
             _daSalvare = false;
             Mostra(string.Empty, errore: false);
             FileApribile = false;
@@ -343,6 +426,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         private void OnProfiloCambiato(object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(ProfiloFiorenza.Timbro)) AllineaTimbro();
             if (e.PropertyName != nameof(ProfiloFiorenza.Manutentore)) return;
             foreach (var campo in Campi) campo.SeguiProfilo(_profilo);
         }

@@ -1,0 +1,51 @@
+<UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Componenti.CataloghiView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:componenti="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Componenti"
+             Focusable="False">
+    <!-- I due cataloghi degli apparati, uno per famiglia di treni. Il contesto è CataloghiViewModel. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+    </UserControl.Resources>
+    <Border Style="{StaticResource TemaCard}">
+        <StackPanel>
+            <DockPanel>
+                <Button x:Name="BtnRileggi" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0" Style="{StaticResource TemaPulsante}" Command="{Binding RileggiCommand}"
+                        Content="Rileggi i file" ToolTip="Cerca di nuovo i due file e li rilegge anche se sembrano uguali"/>
+                <StackPanel>
+                    <TextBlock Text="Cataloghi dei componenti" Style="{StaticResource TemaTitoloCard}"/>
+                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
+                               Text="Nome e part number degli apparati che si possono sostituire, dai file Excel del cantiere. Ogni famiglia di treni ha il suo: un apparato dell'altra non si può scegliere. I file si leggono soltanto."/>
+                </StackPanel>
+            </DockPanel>
+            <ItemsControl x:Name="ElencoCataloghi" ItemsSource="{Binding Famiglie}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type componenti:CatalogoFamigliaViewModel}">
+                        <DockPanel Margin="0,16,0,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                                <Button Style="{StaticResource TemaPulsante}" Command="{Binding CercaDaSeCommand}" Content="Cerca da sé" Margin="0,0,8,0"
+                                        ToolTip="Torna a cercare il file nella cartella SharePoint e in Download" Visibility="{Binding Scelto, Converter={StaticResource VisibileSeVero}}"/>
+                                <Button Style="{StaticResource TemaPulsante}" Command="{Binding ScegliCommand}" Content="Scegli il file…"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource BrushTesto}">
+                                    <Run Text="{Binding Titolo, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" · "/><Run Text="{Binding Contenuto, Mode=OneWay}"/>
+                                </TextBlock>
+                                <TextBlock Text="{Binding Provenienza, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto2}" Margin="0,3,0,0"/>
+                                <TextBlock Text="{Binding Problema, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushPericolo}" Margin="0,3,0,0"
+                                           Visibility="{Binding HaProblema, Converter={StaticResource VisibileSeVero}}"/>
+                                <ItemsControl ItemsSource="{Binding Avvisi}" Focusable="False" Visibility="{Binding HaAvvisi, Converter={StaticResource VisibileSeVero}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,3,0,0"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

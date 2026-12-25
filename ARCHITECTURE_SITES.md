@@ -115,7 +115,7 @@ dell'icona si chiede solo se c'è qualcosa da perdere. La chiusura attende il si
 ├─ archivio_pre_siti\<data>\    originali della vecchia struttura, mai cancellati in automatico
 └─ sites\
    ├─ imc_av_milano\            database\, condivisi\, configurazioni, logs\anomalie.log, temp\
-   └─ imc_fiorenza\             database\imc_fiorenza.db, condivisi\, interventi.json, profilo_utente.json, work_path.json,
+   └─ imc_fiorenza\             database\imc_fiorenza.db, condivisi\, interventi.json, profilo_utente.json, signature\, work_path.json,
                               network_config.dat, network_upload.log, logs\anomalie.log
 ```
 

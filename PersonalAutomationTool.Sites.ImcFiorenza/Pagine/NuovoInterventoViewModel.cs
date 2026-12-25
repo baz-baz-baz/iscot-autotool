@@ -99,7 +99,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             SvuotaCommand = new RelayCommand(_ => Svuota(), _ => !InCorso);
             SecondoTicketCommand = new RelayCommand(_ => ConSecondo = !ConSecondo);
             ApriCartellaCommand = new RelayCommand(_ => ApriCartella(), _ => _daAprire is not null);
-            ScegliOrdiniCommand = new RelayCommand(_ => CompilaDaOrdini(ScegliOrdini()), _ => !InCorso);
             Ricalcola();
         }
 
@@ -108,22 +107,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         public ICommand SecondoTicketCommand { get; }
         public ICommand ApriCartellaCommand { get; }
 
-        /// <summary>«Compila da OdL…»: sceglie i PDF degli ordini di lavoro.</summary>
-        public ICommand ScegliOrdiniCommand { get; }
-
         /// <summary>Le cartelle ci sono e l'intervento comincia: riceve i suoi dati e il messaggio con ciò che si è creato. Null: resta tutto nella pagina.</summary>
         public Action<Intervento, string>? Creato { get; init; }
 
         /// <summary>Subito dopo <see cref="Creato"/>: le scansioni di ordini di lavoro da mettere nell'intervento.</summary>
         internal Action<IReadOnlyList<string>>? ConScansioni { get; init; }
-
-        /// <summary>Chiede i PDF degli ordini di lavoro; vuoto se l'utente annulla.</summary>
-        internal Func<IReadOnlyList<string>> ScegliOrdini { get; init; } = () =>
-        {
-            var dialogo = new Microsoft.Win32.OpenFileDialog { Title = "Scegli gli ordini di lavoro (OdL)", Filter = "Ordini di lavoro (*.pdf)|*.pdf", Multiselect = true };
-            bool? scelta = Application.Current?.MainWindow is { } finestra ? dialogo.ShowDialog(finestra) : dialogo.ShowDialog();
-            return scelta == true ? dialogo.FileNames : [];
-        };
 
         // ------------------------------------------------------------------
         // Campi

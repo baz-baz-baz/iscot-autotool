@@ -1,0 +1,102 @@
+<UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma.TimbroFirmaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <!-- CID e firma per il riquadro «Timbro e Firma» di ISCOT nei documenti. Il contesto è TimbroFirmaViewModel. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+        <!-- Una scacchiera chiara: si capisce che cosa è trasparente. I colori sono fissi, perché la firma va su carta bianca anche con il tema scuro. -->
+        <DrawingBrush x:Key="Scacchiera" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="White" Geometry="M0,0 H16 V16 H0 Z"/>
+                    <GeometryDrawing Brush="#EEF1F5" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z"/>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+    </UserControl.Resources>
+    <Border Style="{StaticResource TemaCard}">
+        <StackPanel>
+            <DockPanel>
+                <Border x:Name="BadgeFirma" DockPanel.Dock="Right" CornerRadius="9" VerticalAlignment="Top" Margin="12,0,0,0">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource TemaBadge}">
+                            <Setter Property="Background" Value="{DynamicResource BrushAttenzioneTenue}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource BrushAttenzioneBordo}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HaFirma}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource BrushSuccessoTenue}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BrushSuccessoBordo}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock x:Name="TxtStatoFirma" Text="{Binding Stato, Mode=OneWay}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource TemaTestoBadge}">
+                                <Setter Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HaFirma}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource BrushSuccesso}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+                <StackPanel>
+                    <TextBlock Text="Timbro e Firma (ISCOT)" Style="{StaticResource TemaTitoloCard}"/>
+                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0" TextWrapping="Wrap"
+                               Text="CID e firma vanno da soli nel riquadro di ISCOT del foglio di lavoro (Report) e della DDC, mai in quelli di HR-STS, di Hitachi o del cliente. Solo negli interventi a tuo nome. Restano su questo PC."/>
+                </StackPanel>
+            </DockPanel>
+
+            <Grid Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="CID" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <TextBox x:Name="TxtCid" Style="{StaticResource TemaCampo}" Text="{Binding Cid, UpdateSourceTrigger=LostFocus}" CharacterCasing="Upper" MaxLength="20"
+                             KeyDown="TxtCid_KeyDown" ToolTip="Sempre in stampatello maiuscolo. È lo stesso CID del profilo utente" AutomationProperties.Name="CID"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Firma" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <WrapPanel>
+                        <Border x:Name="RiquadroAnteprima" Width="260" Height="84" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource BrushBordoForte}"
+                                Background="{StaticResource Scacchiera}" Padding="10,8" Margin="0,0,14,8" Visibility="{Binding HaFirma, Converter={StaticResource VisibileSeVero}}">
+                            <Image x:Name="ImgFirma" Source="{Binding Anteprima, Mode=OneWay}" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality"
+                                   AutomationProperties.Name="Anteprima della firma"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <Button x:Name="BtnCaricaFirma" Style="{StaticResource TemaPulsante}" Command="{Binding CaricaCommand}" HorizontalAlignment="Left" Content="Carica firma PNG…"
+                                    ToolTip="Copia la firma su questo PC: poi il file originale si può spostare o eliminare"/>
+                            <Button x:Name="BtnRimuoviFirma" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding RimuoviCommand}" HorizontalAlignment="Left" Content="Rimuovi firma" Margin="0,8,0,0"
+                                    Visibility="{Binding Rimuovibile, Converter={StaticResource VisibileSeVero}}"/>
+                        </StackPanel>
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+
+            <TextBlock x:Name="TxtProblemaFirma" Text="{Binding Problema, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushPericolo}" Margin="0,8,0,0"
+                       Visibility="{Binding HaProblema, Converter={StaticResource VisibileSeVero}}"/>
+            <TextBlock x:Name="TxtManca" Text="{Binding Manca, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,8,0,0"
+                       Visibility="{Binding HaManca, Converter={StaticResource VisibileSeVero}}"/>
+            <TextBlock x:Name="TxtEsito" Text="{Binding Messaggio, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"
+                       Visibility="{Binding HaMessaggio, Converter={StaticResource VisibileSeVero}}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Errore}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+    </Border>
+</UserControl>

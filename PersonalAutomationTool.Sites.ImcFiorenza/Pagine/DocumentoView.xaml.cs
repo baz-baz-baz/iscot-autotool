@@ -16,7 +16,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Passando a un altro campo o a un pulsante; non quando è la finestra a perdere il fuoco, perché si sta ancora scrivendo.</summary>
         private void OnCampoLasciato(object sender, KeyboardFocusChangedEventArgs e)
         {
-            if (e.NewFocus is not null && sender is TextBox { DataContext: CampoViewModel campo }) campo.Lasciato();
+            if (e.NewFocus is not null && sender is TextBox { DataContext: CampoViewModel campo }) (DataContext as DocumentoViewModel)?.Lasciato(campo);
         }
 
         /// <summary>

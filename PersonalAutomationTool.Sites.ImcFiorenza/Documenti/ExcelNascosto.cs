@@ -102,7 +102,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 dynamic aperta = excel.Workbooks.Open(file, UpdateLinks: 0, ReadOnly: true, AddToMru: false);
                 try
                 {
-                    return lavoro(aperta, cartella);
+                    return lavoro((object)aperta, cartella); // come dynamic la chiamata si risolverebbe a run time, e con un tipo privato nel risultato fallirebbe
                 }
                 finally
                 {

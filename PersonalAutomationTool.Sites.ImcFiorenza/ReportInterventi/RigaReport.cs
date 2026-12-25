@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi
@@ -67,6 +68,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi
 
         private static RigaReport Crea(Intervento i, LavoroCabina l, string chiave, string ticket, Sostituzione? s)
         {
+            // «NULLA RISCONTRATO» e «CABLAGGIO» hanno una NC, ma non un pezzo sostituito.
+            string voce = s?.PartNumber.Trim() == VoceComponente.SenzaCodice ? s!.Apparato.Trim() : string.Empty;
+            if (voce.Length > 0) s = null;
             string giorno = i.Giorno.ToString(Giorno, CultureInfo.InvariantCulture), avaria = i.Avaria.Trim();
             string lru = s is null ? string.Empty : $"{s.PartNumber.Trim()} {s.Apparato.Trim()}".Trim();
             return new RigaReport(chiave, new Dictionary<string, string>
@@ -81,9 +85,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi
                 [Colonne.Fine] = i.OraFine.Trim(),
                 [Colonne.Flotta] = i.Tipo,
                 [Colonne.Treno] = $"Treno {l.Treno.PadLeft(2, '0')} Cab {l.Cabina}",
-                [Colonne.Tipologia] = Tipologia(i, s is not null),
+                [Colonne.Tipologia] = NonRiscontrata().IsMatch(voce) ? Colonne.NullaRiscontrato : Tipologia(i, s is not null),
                 [Colonne.Avaria] = l.Avviso.Length > 0 && avaria.Length > 0 ? $"Avviso N°={l.Avviso} {avaria}" : avaria,
-                [Colonne.Categoria] = Categoria($"{avaria} {s?.Apparato}"),
+                [Colonne.Categoria] = Categoria($"{avaria} {s?.Apparato}{voce}"),
                 [Colonne.ScaricoDati] = i.Scaricati ? Colonne.Si : Colonne.No,
                 [Colonne.Materiale] = s is null ? string.Empty : "HR STS",
                 [Colonne.Descrizione] = i.Descrizione.Trim(),

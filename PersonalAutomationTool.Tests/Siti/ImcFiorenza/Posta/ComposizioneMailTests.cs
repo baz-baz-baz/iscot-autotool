@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi;
 using Xunit;
 
@@ -117,22 +118,22 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         public void Avaria_PortaTipoEDescrizione(string avaria, string tipo, string descrizione, int nc)
         {
             var vuoto = InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "" };
-            var i = TestiRicorrenti.Applica(vuoto, avaria);
+            var i = TestiRicorrenti.Applica(vuoto, avaria, CataloghiDiProva.Etr421522);
             Assert.Equal((avaria, tipo, descrizione, nc), (i.Avaria, i.TipoIntervento, i.Descrizione, i.Lavori[0].Sostituzioni.Count));
 
-            var tornato = TestiRicorrenti.Applica(i, "");
+            var tornato = TestiRicorrenti.Applica(i, "", CataloghiDiProva.Etr421522);
             Assert.Equal(("Correttiva", "", 0), (tornato.TipoIntervento, tornato.Descrizione, tornato.Lavori[0].Sostituzioni.Count));
         }
 
         [Fact]
         public void Avaria_NonToccaCioCheHaScrittoIlTecnico()
         {
-            var i = TestiRicorrenti.Applica(InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "scritta a mano" }, "Scadenza 6 mesi");
+            var i = TestiRicorrenti.Applica(InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "scritta a mano" }, "Scadenza 6 mesi", CataloghiDiProva.Etr421522);
             Assert.Equal(("scritta a mano", "Programmata"), (i.Descrizione, i.TipoIntervento));
 
-            i = TestiRicorrenti.Applica(i with { Avaria = "", Descrizione = "" }, "Piastra pneumatica in scadenza");
+            i = TestiRicorrenti.Applica(i with { Avaria = "", Descrizione = "" }, "Piastra pneumatica in scadenza", CataloghiDiProva.Etr421522);
             i = i.Con(i.Lavori[0], l => l with { Sostituzioni = [l.Sostituzioni[0] with { SerialRimosso = "111" }] });
-            Assert.Equal("111", TestiRicorrenti.Applica(i, "SCMT guasto a bordo").Lavori[0].Sostituzioni.Single().SerialRimosso);
+            Assert.Equal("111", TestiRicorrenti.Applica(i, "SCMT guasto a bordo", CataloghiDiProva.Etr421522).Lavori[0].Sostituzioni.Single().SerialRimosso);
         }
 
         /// <summary>Due ticket sulla stessa cabina: due piastre, ognuna con il suo; e a mano dopo una piastra viene l'altra.</summary>
@@ -142,12 +143,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
             var i = InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "" };
             i = i with { Lavori = [i.Lavori[0] with { AltriTicket = ["1250099"] }] };
 
-            var piastre = TestiRicorrenti.Applica(i, "Piastra pneumatica in scadenza di revisione").Lavori[0];
+            var piastre = TestiRicorrenti.Applica(i, "Piastra pneumatica in scadenza di revisione", CataloghiDiProva.Etr421522).Lavori[0];
             Assert.Equal([("PIASTRA PNEUMATICA N", ""), ("PIASTRA PNEUMATICA R", "1250099")], piastre.Sostituzioni.Select(s => (s.Apparato, s.Ticket)));
-            Assert.Equal(("", ""), (TestiRicorrenti.Prossimo(piastre).Apparato, TestiRicorrenti.Prossimo(piastre).Ticket));
+            Assert.Equal(("", ""), (TestiRicorrenti.Prossimo(piastre, CataloghiDiProva.Etr421522).Apparato, TestiRicorrenti.Prossimo(piastre, CataloghiDiProva.Etr421522).Ticket));
 
             var una = piastre with { Sostituzioni = [piastre.Sostituzioni[0]] };
-            Assert.Equal(piastre.Sostituzioni[1], TestiRicorrenti.Prossimo(una));
+            Assert.Equal(piastre.Sostituzioni[1], TestiRicorrenti.Prossimo(una, CataloghiDiProva.Etr421522));
         }
     }
 }

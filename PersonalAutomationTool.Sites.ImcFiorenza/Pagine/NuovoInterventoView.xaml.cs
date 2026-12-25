@@ -18,9 +18,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private void Pagina_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             bool dueColonne = e.NewSize.Width >= LarghezzaDueColonne;
-            ColonnaSpazio.Width = new GridLength(dueColonne ? 16 : 0);
-            ColonnaAnteprima.Width = new GridLength(dueColonne ? 390 : 0);
-            RigaSpazio.Height = new GridLength(dueColonne ? 0 : 16);
+            ColonnaSpazio.Width = new GridLength(dueColonne ? 20 : 0);
+            ColonnaAnteprima.Width = new GridLength(dueColonne ? Math.Clamp(Math.Round(e.NewSize.Width * 0.31), 390, 480) : 0);
+            RigaSpazio.Height = new GridLength(dueColonne ? 0 : 20);
             Grid.SetRow(CardAnteprima, dueColonne ? 0 : 2);
             Grid.SetColumn(CardAnteprima, dueColonne ? 2 : 0);
         }

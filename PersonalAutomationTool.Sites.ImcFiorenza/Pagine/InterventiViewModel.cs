@@ -12,6 +12,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
@@ -82,6 +83,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private readonly ArchivioInterventi _archivio;
         private readonly CatenaIntervento _catena;
         private readonly Func<IReadOnlyList<Strumento>> _strumenti;
+        private readonly Func<FamigliaTreni, CatalogoComponenti?> _cataloghi;
         private readonly CartellaWork _work;
         private readonly ProfiloFiorenza _profilo;
         private readonly Func<string, IDisposable> _iniziaOperazione;
@@ -95,11 +97,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         /// <param name="iniziaOperazione">Segna un lavoro in corso: finché dura, il cantiere non si può lasciare.</param>
         /// <param name="strumenti">Gli strumenti del cantiere, dal database.</param>
-        internal InterventiViewModel(ArchivioInterventi archivio, CatenaIntervento catena, GestioneReport report, Func<IReadOnlyList<Strumento>> strumenti, CartellaWork work, ProfiloFiorenza profilo, EventBus bus,
-                                     Func<string, IDisposable> iniziaOperazione, Action<string, Exception?> anomalia, DialoghiInterventi dialoghi)
+        /// <param name="cataloghi">Gli apparati di una famiglia di treni; null se non c'è ancora.</param>
+        internal InterventiViewModel(ArchivioInterventi archivio, CatenaIntervento catena, GestioneReport report, Func<IReadOnlyList<Strumento>> strumenti, Func<FamigliaTreni, CatalogoComponenti?> cataloghi,
+                                     CartellaWork work, ProfiloFiorenza profilo, EventBus bus, Func<string, IDisposable> iniziaOperazione, Action<string, Exception?> anomalia, DialoghiInterventi dialoghi)
         {
             (_archivio, _catena, _work, _profilo, _iniziaOperazione, _anomalia, _dialoghi) = (archivio, catena, work, profilo, iniziaOperazione, anomalia, dialoghi);
-            _strumenti = strumenti;
+            (_strumenti, _cataloghi) = (strumenti, cataloghi);
             Report = new ReportInterventiViewModel(report, dialoghi, () => NomiFiorenza.Tecnico(profilo.Cognome, profilo.Nome), iniziaOperazione, anomalia, ScrittoNelReport);
             Visibili = CollectionViewSource.GetDefaultView(Elenco);
             Visibili.Filter = v => ((VoceIntervento)v).Corrisponde(Ricerca);
@@ -122,6 +125,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
             Allinea();
             _sottoscrizioni.Add(bus.Sottoscrivi<InterventiCambiati>(OnCambiati));
+            _sottoscrizioni.Add(bus.Sottoscrivi<CatalogoCambiato>(_ => { if (!_fermato) Dettaglio?.RileggiCataloghi(); }));
         }
 
         public ICommand CompletaCommand { get; }
@@ -204,7 +208,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 if (!SetProperty(ref _scelto, value)) return;
                 if (!InCorso) Esiti = [];
                 Dettaglio = value is not null && _archivio.Trova(value.Id) is { } intervento
-                    ? new DettaglioInterventoViewModel(_archivio, intervento, l => _ = ScegliOrdineAsync(l), TogliAllegato, new SceltaStrumentiViewModel(_strumenti, _anomalia)) : null;
+                    ? new DettaglioInterventoViewModel(_archivio, intervento, l => _ = ScegliOrdineAsync(l), TogliAllegato, new SceltaStrumentiViewModel(_strumenti, _anomalia), _cataloghi, _profilo) : null;
                 Scheda = _scheda;
                 _ = AggiornaStatoAsync();
             }

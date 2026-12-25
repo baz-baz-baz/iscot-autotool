@@ -47,6 +47,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             return diversi;
         }
 
+        /// <summary>Dentro <paramref name="riquadro"/> (in punti) il documento ha qualcosa che nel modello non c'è.</summary>
+        public static bool Disegnato(BitmapSource modello, BitmapSource documento, Size formato, Rect riquadro)
+        {
+            double sx = modello.PixelWidth / formato.Width, sy = modello.PixelHeight / formato.Height;
+            var zona = new Int32Rect((int)(riquadro.X * sx), (int)(riquadro.Y * sy), Math.Max(1, (int)(riquadro.Width * sx)), Math.Max(1, (int)(riquadro.Height * sy)));
+            uint[] Punti(BitmapSource pagina)
+            {
+                var punti = new uint[zona.Width * zona.Height];
+                pagina.CopyPixels(zona, punti, zona.Width * 4, 0);
+                return punti;
+            }
+            return !Punti(modello).AsSpan().SequenceEqual(Punti(documento));
+        }
+
         /// <summary>Legge le lettere della prima pagina di un PDF.</summary>
         public static IReadOnlyList<Lettera> Lettere(byte[] pdf)
         {

@@ -128,6 +128,17 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         [InlineData("OdL N°=100001234567 ETR 421-000 CAB1.pdf")]
         public void OrdineDiLavoro_AltriNomi_Null(string nome) => Assert.Null(OrdineDiLavoro.Leggi(nome));
 
+        /// <summary>Un nome troppo largo per la casella del foglio perde le ultime parole, mai la N o la R in fondo.</summary>
+        [Theory]
+        [InlineData("PIASTRA PNEUMATICA N", "Piastra Pneumatica N")]
+        [InlineData("QUADRO  DISTRIB. 24V", "Quadro DISTRIB. 24V")]
+        [InlineData("MODULO RADIO-N ASSEMBLY BOARD", "Modulo RADIO-N")]
+        [InlineData("PIASTRA PNEUMATICA SECONDARIA N", "Piastra Pneumatica N")]
+        [InlineData("PIASTRA PNEUMATICA SECONDARIA R", "Piastra Pneumatica R")]
+        [InlineData("RACK (Unità Logica Principale)", "RACK")]
+        [InlineData("CONVERTITORE110/24VDOPPIOISOLATO", "CONVERTITORE110/24VDOPPIOISOLATO")] // una parola sola: non si taglia a metà
+        public void ApparatoNelFoglio_StaNellaCasella(string nome, string atteso) => Assert.Equal(atteso, NomiFiorenza.ApparatoNelFoglio(nome));
+
         /// <summary>Due cabine dello stesso treno hanno un documento solo, con due nomi; due treni ne hanno uno per uno.</summary>
         [Fact]
         public void PerTreno_RaggruppaLeCabine()

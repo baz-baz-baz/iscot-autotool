@@ -14,8 +14,15 @@
     <UserControl.Resources>
         <converters:ColoreFlottaConverter x:Key="ColoreFlotta"/>
 
+        <!-- Qui campi e pillole sono più grandi che nelle altre pagine, e alti uguale. -->
+        <Style x:Key="Campo" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="10,6"/>
+        </Style>
+
         <!-- "Software treno": grigio quando è in sola lettura (valore dal database), bianco quando si scrive a mano. -->
-        <Style x:Key="CampoSoftware" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+        <Style x:Key="CampoSoftware" TargetType="TextBox" BasedOn="{StaticResource Campo}">
             <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
             <Style.Triggers>
                 <Trigger Property="IsReadOnly" Value="True">
@@ -26,14 +33,14 @@
         </Style>
 
         <!-- Campo del ticket: "SR" fisso a sinistra, dentro il campo. -->
-        <Style x:Key="CampoTicket" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+        <Style x:Key="CampoTicket" TargetType="TextBox" BasedOn="{StaticResource Campo}">
             <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
-            <Setter Property="Padding" Value="36,6,10,6"/>
+            <Setter Property="Padding" Value="38,6,10,6"/>
         </Style>
         <Style x:Key="PrefissoTicket" TargetType="TextBlock">
             <Setter Property="Text" Value="SR"/>
             <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
             <Setter Property="Margin" Value="12,0,0,0"/>
@@ -49,7 +56,7 @@
             <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
         <Style x:Key="Sezione" TargetType="Border">
-            <Setter Property="Padding" Value="22,18,22,20"/>
+            <Setter Property="Padding" Value="24,20"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BrushBordo}"/>
             <Setter Property="BorderThickness" Value="0,1,0,0"/>
         </Style>
@@ -57,16 +64,17 @@
         <!-- Scelta del treno: pillole, una per tipo del database flotte, col colore della flotta. -->
         <Style x:Key="PillolaTreno" TargetType="ListBoxItem">
             <Setter Property="Margin" Value="0,0,8,8"/>
-            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Padding" Value="16,6"/>
+            <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Fondo" CornerRadius="99" Padding="{TemplateBinding Padding}" BorderThickness="1"
+                        <Border x:Name="Fondo" CornerRadius="20" Padding="{TemplateBinding Padding}" BorderThickness="1"
                                 Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordoForte}">
                             <StackPanel Orientation="Horizontal">
                                 <Border Width="9" Height="9" CornerRadius="3" Margin="0,0,7,0" VerticalAlignment="Center"
@@ -177,7 +185,7 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid x:Name="Pagina" Margin="28,24,28,28" MaxWidth="1280" HorizontalAlignment="Stretch" SizeChanged="Pagina_SizeChanged">
+        <Grid x:Name="Pagina" Margin="28,24,28,28" MaxWidth="1560" HorizontalAlignment="Stretch" SizeChanged="Pagina_SizeChanged">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -192,7 +200,7 @@
             <Grid Grid.Row="1" x:Name="Disposizione">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition x:Name="ColonnaSpazio" Width="16"/>
+                    <ColumnDefinition x:Name="ColonnaSpazio" Width="20"/>
                     <ColumnDefinition x:Name="ColonnaAnteprima" Width="390"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -204,12 +212,13 @@
                 <!-- ===================== Modulo ===================== -->
                 <Border Grid.Row="0" Grid.Column="0" x:Name="CardModulo" Style="{StaticResource TemaCard}" Padding="0" VerticalAlignment="Top">
                     <StackPanel>
-                        <!-- 1 · Treno -->
-                        <Border Style="{StaticResource Sezione}" BorderThickness="0">
+                        <!-- 1 · Treno. Gli 8 px sotto le pillole restano dentro la sezione: con un margine negativo l'ultima riga ne toccava
+                             il fondo, e con lo schermo al 125% l'arrotondamento la tagliava di un pixel. -->
+                        <Border Style="{StaticResource Sezione}" BorderThickness="0" Padding="24,20,24,12">
                             <StackPanel>
                                 <TextBlock Text="1 · TRENO" Style="{StaticResource TitoloSezione}"/>
                                 <ListBox x:Name="LstTipo" SelectionChanged="LstTipo_SelectionChanged" BorderThickness="0" Background="Transparent"
-                                         Padding="0" Margin="0,0,0,-8" ItemContainerStyle="{StaticResource PillolaTreno}"
+                                         Padding="0" ItemContainerStyle="{StaticResource PillolaTreno}"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                          KeyboardNavigation.DirectionalNavigation="Cycle">
                                     <ListBox.Template>
@@ -233,7 +242,7 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="20"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -250,20 +259,20 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Loco 1" Style="{StaticResource TemaEtichettaCampo}"/>
-                                        <TextBox x:Name="TxtLoco1" Style="{StaticResource TemaCampo}" TextChanged="TxtLoco1_TextChanged"/>
+                                        <TextBox x:Name="TxtLoco1" Style="{StaticResource Campo}" TextChanged="TxtLoco1_TextChanged"/>
                                     </StackPanel>
 
                                     <!-- Seconda locomotiva (doppia motrice, secondo ticket): nascosta finché non serve. -->
-                                    <StackPanel Grid.Row="1" Grid.Column="0" x:Name="CampoTicket2" Visibility="Collapsed" Margin="0,14,0,0">
+                                    <StackPanel Grid.Row="1" Grid.Column="0" x:Name="CampoTicket2" Visibility="Collapsed" Margin="0,16,0,0">
                                         <TextBlock Text="Ticket 2" Style="{StaticResource TemaEtichettaCampo}"/>
                                         <Grid>
                                             <TextBox x:Name="TxtTicket2" Style="{StaticResource CampoTicket}" TextChanged="Input_Changed"/>
                                             <TextBlock Style="{StaticResource PrefissoTicket}"/>
                                         </Grid>
                                     </StackPanel>
-                                    <StackPanel Grid.Row="1" Grid.Column="2" x:Name="CampoLoco2" Visibility="Collapsed" Margin="0,14,0,0">
+                                    <StackPanel Grid.Row="1" Grid.Column="2" x:Name="CampoLoco2" Visibility="Collapsed" Margin="0,16,0,0">
                                         <TextBlock Text="Loco 2" Style="{StaticResource TemaEtichettaCampo}"/>
-                                        <TextBox x:Name="TxtLoco2" Style="{StaticResource TemaCampo}" TextChanged="Input_Changed"
+                                        <TextBox x:Name="TxtLoco2" Style="{StaticResource Campo}" TextChanged="Input_Changed"
                                                  ToolTip="Vuota: le cartelle del Ticket 2 usano la Loco 1"/>
                                     </StackPanel>
                                 </Grid>
@@ -285,12 +294,12 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="20"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="14"/>
+                                        <RowDefinition Height="16"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -299,20 +308,20 @@
                                         <TextBox x:Name="TxtSoftware" Style="{StaticResource CampoSoftware}" IsReadOnly="True" TextChanged="Input_Changed"/>
                                     </StackPanel>
                                     <CheckBox Grid.Row="0" Grid.Column="2" x:Name="ChkModificaSoftware" Style="{StaticResource TemaInterruttore}" IsChecked="True"
-                                              Content="Automatico dal database" VerticalAlignment="Bottom" Margin="0,0,0,8"
+                                              Content="Automatico dal database" VerticalAlignment="Bottom" Margin="0,0,0,10"
                                               ToolTip="Acceso: il software arriva dal database flotte, dalla Loco 1. Spento: lo scrivi tu."
                                               Checked="ChkModificaSoftware_Changed" Unchecked="ChkModificaSoftware_Changed"/>
 
                                     <StackPanel Grid.Row="2" Grid.Column="0">
                                         <TextBlock Text="Scadenza Francia" Style="{StaticResource TemaEtichettaCampo}"/>
-                                        <TextBox x:Name="TxtScadenzaFrancia" Style="{StaticResource TemaCampo}" TextChanged="Input_Changed"
+                                        <TextBox x:Name="TxtScadenzaFrancia" Style="{StaticResource Campo}" TextChanged="Input_Changed"
                                                  ToolTip="Facoltativa: crea anche un file .txt vuoto con questo nome nella cartella madre"/>
                                     </StackPanel>
                                     <StackPanel Grid.Row="2" Grid.Column="2">
                                         <TextBlock Text="Cartelle da creare" Style="{StaticResource TemaEtichettaCampo}"/>
                                         <!-- Almeno una delle due resta sempre accesa (ChkLog_Unchecked / ChkDump_Unchecked), e dopo
                                              ogni creazione tornano accese entrambe. -->
-                                        <StackPanel Orientation="Horizontal" MinHeight="36">
+                                        <StackPanel Orientation="Horizontal" MinHeight="40">
                                             <CheckBox x:Name="ChkLog" Style="{StaticResource TemaInterruttore}" Content="LOG" IsChecked="True"
                                                       VerticalAlignment="Center" Margin="0,0,24,0" Checked="ChkGenere_Changed" Unchecked="ChkLog_Unchecked"/>
                                             <CheckBox x:Name="ChkDump" Style="{StaticResource TemaInterruttore}" Content="DUMP" IsChecked="True"
@@ -335,7 +344,7 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="20"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
@@ -343,7 +352,7 @@
                                             <Run Text="Cognome"/>
                                             <Run Text="· è l'«Utente» del nome" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
                                         </TextBlock>
-                                        <TextBox x:Name="TxtUtente" Style="{StaticResource TemaCampo}" TextChanged="Input_Changed"
+                                        <TextBox x:Name="TxtUtente" Style="{StaticResource Campo}" TextChanged="Input_Changed"
                                                  ToolTip="Precompilato dal tuo profilo; cambialo se crei le cartelle per un collega"/>
                                     </StackPanel>
                                 </Grid>
@@ -361,7 +370,7 @@
                                         <TextBlock Text="Svuota modulo"/>
                                     </StackPanel>
                                 </Button>
-                                <Button DockPanel.Dock="Right" x:Name="BtnCrea" Style="{StaticResource TemaPulsantePrimario}" MinHeight="38" Padding="18,0"
+                                <Button DockPanel.Dock="Right" x:Name="BtnCrea" Style="{StaticResource TemaPulsantePrimario}" MinHeight="42" Padding="22,0"
                                         HorizontalAlignment="Right" Click="BtnCrea_Click">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE8F4;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 {
@@ -120,8 +121,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <param name="scelte">La posizione della voce, da 0, per ogni menu.</param>
         /// <param name="numeri">Le celle con un numero vero, date e ore comprese: a mostrarlo pensa il formato della cella.</param>
         /// <param name="stili">Le celle che prendono lo stile di un'altra, indicata accanto.</param>
+        /// <param name="immagine">Un'immagine PNG da aggiungere al foglio, sopra le celle, e dove; null per nessuna.</param>
         public byte[] Compila(string foglio, IReadOnlyDictionary<string, string> celle, IReadOnlyDictionary<Menu, int> scelte, IReadOnlyDictionary<string, double>? numeri = null,
-                              IReadOnlyDictionary<string, string>? stili = null)
+                              IReadOnlyDictionary<string, string>? stili = null, (byte[] Png, PostoSulFoglio Posto)? immagine = null)
         {
             string parteFoglio = _fogli[foglio];
             var nuove = new Dictionary<string, string>();
@@ -148,6 +150,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 nuove[disegno] = vml[..da] + UnaVolta(SceltaNelDisegno(), vml[da..a], $"<x:Sel>{posizione}</x:Sel>") + vml[a..];
             }
 
+            string? parteImmagine = immagine is { } nuova ? Aggiungi(nuova.Posto, parteFoglio, nuove) : null;
+
             var uscita = new MemoryStream();
             uscita.Write(_contenuto);
             using (var zip = new ZipArchive(uscita, ZipArchiveMode.Update, leaveOpen: true))
@@ -158,9 +162,48 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                     flusso.SetLength(0);
                     flusso.Write(new UTF8Encoding(false).GetBytes(testo));
                 }
+                if (parteImmagine is not null)
+                {
+                    using var flusso = zip.CreateEntry(parteImmagine).Open();
+                    flusso.Write(immagine!.Value.Png);
+                }
             }
             return uscita.ToArray();
         }
+
+        /// <summary>
+        /// Aggiunge un'immagine ai disegni del foglio, dove c'è già il logo: sta nella sua cella e la segue. Le proporzioni sono bloccate.
+        /// </summary>
+        /// <returns>La parte del file in cui mettere il PNG.</returns>
+        private string Aggiungi(PostoSulFoglio posto, string parteFoglio, Dictionary<string, string> nuove)
+        {
+            const string Tipi = "[Content_Types].xml";
+            string disegno = LeggiRelazioni(parteFoglio).Values.FirstOrDefault(p => p.StartsWith("xl/drawings/", StringComparison.Ordinal) && p.EndsWith(".xml", StringComparison.Ordinal))
+                             ?? throw new InvalidDataException("Il modello non ha disegni a cui aggiungere la firma.");
+            string relazioni = disegno.Insert(disegno.LastIndexOf('/'), "/_rels") + ".rels";
+            string xml = _parti[disegno], collegamenti = _parti.GetValueOrDefault(relazioni) ?? throw new InvalidDataException("Il modello non ha immagini a cui affiancare la firma.");
+
+            const string Parte = "xl/media/firma_iscot.png", Id = "rIdFirmaIscot";
+            if (collegamenti.Contains(Id, StringComparison.Ordinal)) throw new InvalidDataException("Il modello ha già una firma.");
+            long numero = XDocument.Parse(xml).Descendants(Ancore + "cNvPr").Select(c => (long?)c.Attribute("id") ?? 0).DefaultIfEmpty().Max() + 1;
+            static string Emu(double punti) => ((long)Math.Round(punti * 12700)).ToString(CultureInfo.InvariantCulture);
+
+            nuove[disegno] = PrimaDellaFine(xml,
+                $"<f:oneCellAnchor xmlns:f=\"{Ancore}\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">" +
+                $"<f:from><f:col>{posto.Colonna}</f:col><f:colOff>{Emu(posto.DaSinistra)}</f:colOff><f:row>{posto.Riga}</f:row><f:rowOff>{Emu(posto.DallAlto)}</f:rowOff></f:from>" +
+                $"<f:ext cx=\"{Emu(posto.Larghezza)}\" cy=\"{Emu(posto.Altezza)}\"/>" +
+                $"<f:pic><f:nvPicPr><f:cNvPr id=\"{numero}\" name=\"Firma ISCOT\"/><f:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></f:cNvPicPr></f:nvPicPr>" +
+                $"<f:blipFill><a:blip xmlns:r=\"{Relazioni}\" r:embed=\"{Id}\"/><a:stretch><a:fillRect/></a:stretch></f:blipFill>" +
+                $"<f:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{Emu(posto.Larghezza)}\" cy=\"{Emu(posto.Altezza)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></f:spPr>" +
+                "</f:pic><f:clientData/></f:oneCellAnchor>");
+            nuove[relazioni] = PrimaDellaFine(collegamenti, $"<Relationship Id=\"{Id}\" Type=\"{Relazioni}/image\" Target=\"../media/firma_iscot.png\"/>");
+            if (!TipoPng().IsMatch(_parti[Tipi])) nuove[Tipi] = PrimaDellaFine(_parti[Tipi], "<Default Extension=\"png\" ContentType=\"image/png\"/>");
+            return Parte;
+        }
+
+        /// <summary>Un elemento in più, l'ultimo dentro la radice.</summary>
+        private static string PrimaDellaFine(string xml, string elemento) =>
+            xml.LastIndexOf("</", StringComparison.Ordinal) is >= 0 and var fine ? xml.Insert(fine, elemento) : throw new InvalidDataException("Una parte del modello non ha la forma attesa.");
 
         /// <summary>Cambia il contenuto di una cella e non il suo stile; senza contenuto la svuota.</summary>
         private static string Sostituisci(string xml, string cella, string tipo = "", string contenuto = "")
@@ -230,6 +273,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 
         [GeneratedRegex(@"\bsel=""\d+""")]
         private static partial Regex SceltaNelControllo();
+
+        [GeneratedRegex(@"<Default\b[^>]*\bExtension=""png""", RegexOptions.IgnoreCase)]
+        private static partial Regex TipoPng();
 
         [GeneratedRegex(@"<x:Sel>\d+</x:Sel>")]
         private static partial Regex SceltaNelDisegno();

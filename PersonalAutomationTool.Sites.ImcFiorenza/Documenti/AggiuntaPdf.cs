@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 {
@@ -62,6 +63,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             Stream(dati, file, $"/Length1 {file.Length}");
             Stream(unicode, Encoding.ASCII.GetBytes(arial.TabellaUnicode()));
             return tipo0;
+        }
+
+        /// <summary>Incorpora un'immagine con la sua trasparenza e restituisce il numero dell'oggetto da nominare nella pagina.</summary>
+        public int Immagine(ImmagineFirma immagine)
+        {
+            int disegno = Riserva(), trasparenza = Riserva();
+            string misure = $"/Type/XObject/Subtype/Image/Width {immagine.Larghezza}/Height {immagine.Altezza}/BitsPerComponent 8";
+            Stream(disegno, immagine.Colori(), $"{misure}/ColorSpace/DeviceRGB/SMask {trasparenza} 0 R");
+            Stream(trasparenza, immagine.Copertura(), $"{misure}/ColorSpace/DeviceGray");
+            return disegno;
         }
 
         /// <summary>Chiude il file con l'indice degli oggetti nuovi, che rimanda a quello dell'originale.</summary>

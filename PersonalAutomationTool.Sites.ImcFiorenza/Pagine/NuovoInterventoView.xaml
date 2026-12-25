@@ -14,8 +14,21 @@
         <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
         <pagine:ColoreFlottaConverter x:Key="ColoreFlotta"/>
 
+        <!-- Qui campi e pillole sono più grandi che nelle altre pagine, e alti uguale: il numero del treno sta accanto alla sua cabina. -->
+        <Style x:Key="Campo" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="10,6"/>
+        </Style>
+        <Style x:Key="PillolaGrande" TargetType="ListBoxItem" BasedOn="{StaticResource Pillola}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="16,6"/>
+            <Setter Property="Border.CornerRadius" Value="20"/>
+        </Style>
+
         <!-- Il software: grigio e in sola lettura quando arriva dal database, bianco quando si scrive a mano. -->
-        <Style x:Key="CampoSoftware" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+        <Style x:Key="CampoSoftware" TargetType="TextBox" BasedOn="{StaticResource Campo}">
             <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
             <Setter Property="IsReadOnly" Value="{Binding SoftwareAutomatico}"/>
             <Style.Triggers>
@@ -27,14 +40,14 @@
         </Style>
 
         <!-- Il ticket: «SR» fisso a sinistra, dentro il campo. -->
-        <Style x:Key="CampoTicket" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+        <Style x:Key="CampoTicket" TargetType="TextBox" BasedOn="{StaticResource Campo}">
             <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
-            <Setter Property="Padding" Value="36,6,10,6"/>
+            <Setter Property="Padding" Value="38,6,10,6"/>
         </Style>
         <Style x:Key="PrefissoTicket" TargetType="TextBlock">
             <Setter Property="Text" Value="SR"/>
             <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
             <Setter Property="Margin" Value="12,0,0,0"/>
@@ -43,7 +56,7 @@
         </Style>
 
         <Style x:Key="Sezione" TargetType="Border">
-            <Setter Property="Padding" Value="22,18,22,20"/>
+            <Setter Property="Padding" Value="24,20"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BrushBordo}"/>
             <Setter Property="BorderThickness" Value="0,1,0,0"/>
         </Style>
@@ -63,7 +76,7 @@
             <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle"/>
             <Setter Property="ItemContainerStyle">
                 <Setter.Value>
-                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource Pillola}">
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource PillolaGrande}">
                         <Setter Property="Margin" Value="0,0,6,0"/>
                         <Setter Property="AutomationProperties.Name" Value="{Binding StringFormat='CAB {0}'}"/>
                     </Style>
@@ -154,7 +167,7 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AllowDrop="True" Background="Transparent"
                   PreviewDragOver="Pagina_DragOver" PreviewDrop="Pagina_Drop">
-        <Grid x:Name="Pagina" Margin="28,24,28,28" MaxWidth="1280" HorizontalAlignment="Stretch" SizeChanged="Pagina_SizeChanged">
+        <Grid x:Name="Pagina" Margin="28,24,28,28" MaxWidth="1560" HorizontalAlignment="Stretch" SizeChanged="Pagina_SizeChanged">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -164,29 +177,12 @@
                 <TextBlock Text="Nuovo intervento" Style="{StaticResource TemaTitoloPagina}"/>
                 <TextBlock Style="{StaticResource TemaSottotitoloPagina}"
                            Text="Crea le cartelle LOG e DUMP con il nome standard e comincia l'intervento. L'anteprima mostra esattamente cosa verrà creato in work."/>
-                <!-- Dall'ordine di lavoro del cliente: il nome del PDF dice già quasi tutto. -->
-                <Border Style="{StaticResource TemaRiquadro}" Margin="0,14,0,0">
-                    <DockPanel>
-                        <Button x:Name="BtnOrdini" DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteTenue}" Command="{Binding ScegliOrdiniCommand}" Margin="14,0,0,0">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xEA90;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
-                                <TextBlock Text="Compila da OdL…"/>
-                            </StackPanel>
-                        </Button>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto}"
-                                       Text="Trascina qui l'ordine di lavoro (OdL): treno, cabina e avviso si compilano da soli. Restano da scrivere i ticket. Una scansione con un altro nome prende quello giusto creando le cartelle."/>
-                            <TextBlock x:Name="TxtOrdini" Text="{Binding OrdiniUsati}" FontSize="12" FontFamily="{StaticResource CarattereMono}" Foreground="{DynamicResource BrushSuccesso}"
-                                       TextTrimming="CharacterEllipsis" Margin="0,4,0,0" Visibility="{Binding HaOrdini, Converter={StaticResource VisibileSeVero}}"/>
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
             </StackPanel>
 
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition x:Name="ColonnaSpazio" Width="16"/>
+                    <ColumnDefinition x:Name="ColonnaSpazio" Width="20"/>
                     <ColumnDefinition x:Name="ColonnaAnteprima" Width="390"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -198,12 +194,13 @@
                 <!-- ===================== Modulo ===================== -->
                 <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource TemaCard}" Padding="0" VerticalAlignment="Top">
                     <StackPanel>
-                        <!-- 1 · Tipo di treno -->
-                        <Border Style="{StaticResource Sezione}" BorderThickness="0">
+                        <!-- 1 · Tipo di treno. Gli 8 px sotto le pillole restano dentro la sezione: con un margine negativo l'ultima riga ne toccava
+                             il fondo, e con lo schermo al 125% l'arrotondamento la tagliava di un pixel. -->
+                        <Border Style="{StaticResource Sezione}" BorderThickness="0" Padding="24,20,24,12">
                             <StackPanel>
                                 <TextBlock Text="1 · TIPO DI TRENO" Style="{StaticResource TitoloSezione}"/>
                                 <ListBox x:Name="LstTipo" ItemsSource="{Binding Tipi}" SelectedItem="{Binding Tipo}" BorderThickness="0" Background="Transparent"
-                                         Padding="0" Margin="0,0,0,-8" ItemContainerStyle="{StaticResource Pillola}" ItemTemplate="{StaticResource TipoTreno}" AutomationProperties.Name="Tipo di treno"
+                                         Padding="0" ItemContainerStyle="{StaticResource PillolaGrande}" ItemTemplate="{StaticResource TipoTreno}" AutomationProperties.Name="Tipo di treno"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                          KeyboardNavigation.DirectionalNavigation="Cycle">
                                     <ListBox.Template>
@@ -219,8 +216,8 @@
                                 </ListBox>
                                 <TextBlock Text="{Binding ProblemaTreni}" FontSize="12.5" Foreground="{DynamicResource BrushPericolo}" TextWrapping="Wrap"
                                            Visibility="{Binding HaProblemaTreni, Converter={StaticResource VisibileSeVero}}"/>
-                                <TextBlock Text="IMPIANTO" Style="{StaticResource TitoloSezione}" Margin="0,18,0,12"/>
-                                <ListBox x:Name="LstImpianto" ItemsSource="{Binding Impianti}" SelectedItem="{Binding Impianto}" Style="{StaticResource SceltaPillole}"
+                                <TextBlock Text="IMPIANTO" Style="{StaticResource TitoloSezione}" Margin="0,12,0,12"/>
+                                <ListBox x:Name="LstImpianto" ItemsSource="{Binding Impianti}" SelectedItem="{Binding Impianto}" Style="{StaticResource SceltaPillole}" ItemContainerStyle="{StaticResource PillolaGrande}" Margin="0"
                                          ToolTip="Cambia oggetto e testo della mail, documenti e nomi dei file" AutomationProperties.Name="Impianto"/>
                             </StackPanel>
                         </Border>
@@ -232,7 +229,7 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="20"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -241,20 +238,20 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,14,0,0">
+                                    <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,16,0,0">
                                         <TextBlock Style="{StaticResource TemaEtichettaCampo}" TextTrimming="CharacterEllipsis">
                                             <Run Text="Avviso 1"/>
                                             <Run Text="· per mail e documenti, anche dopo" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
                                         </TextBlock>
-                                        <TextBox x:Name="TxtAvviso1" Style="{StaticResource TemaCampo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso1, UpdateSourceTrigger=PropertyChanged}"
+                                        <TextBox x:Name="TxtAvviso1" Style="{StaticResource Campo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso1, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Avviso 1" ToolTip="Il numero dell'avviso del cliente, quello dell'OdL"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,14,0,0" Visibility="{Binding ConSecondo, Converter={StaticResource VisibileSeVero}}">
+                                    <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,16,0,0" Visibility="{Binding ConSecondo, Converter={StaticResource VisibileSeVero}}">
                                         <TextBlock Style="{StaticResource TemaEtichettaCampo}" TextTrimming="CharacterEllipsis">
                                             <Run Text="Avviso 2"/>
                                             <Run Text="· vuoto se è lo stesso" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
                                         </TextBlock>
-                                        <TextBox x:Name="TxtAvviso2" Style="{StaticResource TemaCampo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso2, UpdateSourceTrigger=PropertyChanged}"
+                                        <TextBox x:Name="TxtAvviso2" Style="{StaticResource Campo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso2, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Avviso 2"/>
                                     </StackPanel>
 
@@ -273,7 +270,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
                                             <TextBlock Text="Treno 1" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <TextBox x:Name="TxtTreno1" Style="{StaticResource TemaCampo}" Text="{Binding Treno1, UpdateSourceTrigger=PropertyChanged}"
+                                            <TextBox x:Name="TxtTreno1" Style="{StaticResource Campo}" Text="{Binding Treno1, UpdateSourceTrigger=PropertyChanged}"
                                                      AutomationProperties.Name="Treno 1" ToolTip="Il numero del treno, es. 18"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="12,0,0,0">
@@ -284,7 +281,7 @@
                                     </Grid>
 
                                     <!-- Il secondo ticket: nascosto finché non serve. -->
-                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,14,0,0" Visibility="{Binding ConSecondo, Converter={StaticResource VisibileSeVero}}">
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,16,0,0" Visibility="{Binding ConSecondo, Converter={StaticResource VisibileSeVero}}">
                                         <TextBlock Text="Ticket 2" Style="{StaticResource TemaEtichettaCampo}"/>
                                         <Grid>
                                             <TextBox x:Name="TxtTicket2" Style="{StaticResource CampoTicket}" Text="{Binding Ticket2, UpdateSourceTrigger=PropertyChanged}"
@@ -292,7 +289,7 @@
                                             <TextBlock Style="{StaticResource PrefissoTicket}"/>
                                         </Grid>
                                     </StackPanel>
-                                    <Grid Grid.Row="1" Grid.Column="2" Margin="0,14,0,0" Visibility="{Binding ConSecondo, Converter={StaticResource VisibileSeVero}}">
+                                    <Grid Grid.Row="1" Grid.Column="2" Margin="0,16,0,0" Visibility="{Binding ConSecondo, Converter={StaticResource VisibileSeVero}}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
@@ -302,7 +299,7 @@
                                                 <Run Text="Treno 2"/>
                                                 <Run Text="· vuoto se è lo stesso" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
                                             </TextBlock>
-                                            <TextBox x:Name="TxtTreno2" Style="{StaticResource TemaCampo}" Text="{Binding Treno2, UpdateSourceTrigger=PropertyChanged}"
+                                            <TextBox x:Name="TxtTreno2" Style="{StaticResource Campo}" Text="{Binding Treno2, UpdateSourceTrigger=PropertyChanged}"
                                                      AutomationProperties.Name="Treno 2" ToolTip="Vuoto: le cartelle del Ticket 2 usano il Treno 1"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="12,0,0,0">
@@ -312,6 +309,14 @@
                                         </StackPanel>
                                     </Grid>
                                 </Grid>
+
+                                <!-- Gli ordini di lavoro lasciati sulla pagina: entrano nell'intervento, quindi si devono vedere. -->
+                                <DockPanel Margin="0,12,0,0" Visibility="{Binding HaOrdini, Converter={StaticResource VisibileSeVero}}">
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xEA90;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,1,8,0" VerticalAlignment="Top"
+                                               Foreground="{DynamicResource BrushSuccesso}"/>
+                                    <TextBlock x:Name="TxtOrdini" Text="{Binding OrdiniUsati}" FontSize="12" FontFamily="{StaticResource CarattereMono}"
+                                               Foreground="{DynamicResource BrushSuccesso}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
 
                                 <Button x:Name="BtnSecondoTicket" HorizontalAlignment="Left" Margin="-10,10,0,0" Command="{Binding SecondoTicketCommand}"
                                         Style="{StaticResource TemaPulsanteFantasma}" Click="SecondoTicket_Click">
@@ -352,12 +357,12 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="20"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="14"/>
+                                        <RowDefinition Height="16"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -396,12 +401,12 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="20"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="Cognome" Style="{StaticResource TemaEtichettaCampo}"/>
-                                        <TextBox x:Name="TxtUtente" Style="{StaticResource TemaCampo}" Text="{Binding Utente, UpdateSourceTrigger=PropertyChanged}"
+                                        <TextBox x:Name="TxtUtente" Style="{StaticResource Campo}" Text="{Binding Utente, UpdateSourceTrigger=PropertyChanged}"
                                                  AutomationProperties.Name="Cognome"
                                                  ToolTip="Precompilato dal tuo profilo; cambialo se crei le cartelle per un collega"/>
                                     </StackPanel>
@@ -448,7 +453,7 @@
                                         <TextBlock Text="Svuota modulo"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnCrea" Style="{StaticResource TemaPulsantePrimario}" MinHeight="38" Padding="18,0"
+                                <Button x:Name="BtnCrea" Style="{StaticResource TemaPulsantePrimario}" MinHeight="42" Padding="22,0"
                                         HorizontalAlignment="Right" Command="{Binding CreaCommand}">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE8F4;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>

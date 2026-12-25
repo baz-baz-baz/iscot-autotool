@@ -9,11 +9,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.ReportInterventi;
 using Xunit;
 
@@ -47,7 +49,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         }
 
         private InterventiViewModel Pagina(Action<Intervento, DocumentoPrevisto>? correggi = null) =>
-            new(_c.Archivio, _c.Catena, _c.Gestione, () => _strumenti, _c.Work, _c.Profilo, _c.Bus, Inizia, _c.Anomalia,
+            new(_c.Archivio, _c.Catena, _c.Gestione, () => _strumenti, famiglia => _c.Cataloghi(famiglia), _c.Work, _c.Profilo, _c.Bus, Inizia, _c.Anomalia,
                 new DialoghiInterventi(d => { _domande.Add(d); return _conferma; }, _ => _scelti, file => { _aperti.Add(file); return null; }, (testo, tono) => _avvisi.Add($"{tono}: {testo}")))
             {
                 Correggi = correggi,
@@ -324,6 +326,72 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.FermaAsync();
         });
 
+        private static void Scegli(SceltaComponenteViewModel scelta, string testo)
+        {
+            scelta.Nome = testo;
+            Assert.True(scelta.Conferma());
+        }
+
+        /// <summary>Scegliendo un componente l'archivio e l'anteprima della mail si aggiornano subito; quello di un altro treno non si trova.</summary>
+        [Fact]
+        public void Componenti_SceltiDalCatalogo_NellAnteprimaDellaMail() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1", "2");
+            await vm.AggiornaStatoAsync();
+            var cabina = vm.Dettaglio!.Lavori[0];
+            Assert.Equal(("Catalogo attivo: ETR 421/522", true), (cabina.Catalogo, cabina.HaCatalogo));
+            int avvisate = 0;
+            vm.Dettaglio.PropertyChanged += (_, e) => avvisate += e.PropertyName is null or "" or nameof(DettaglioInterventoViewModel.Anteprime) ? 1 : 0;
+            string Descrizione(int mail = 0) => vm.Dettaglio.Anteprime[mail].Tabella[3].Testo;
+
+            cabina.ConSostituzione = true;
+            var riga = cabina.Sostituzioni.Single();
+            riga.Scelta.Nome = "beta"; // è del 521
+            Assert.Equal((true, "Nessun componente trovato per 421/522"), (riga.Scelta.SenzaRisultati, riga.Scelta.TestoSenzaRisultati));
+            Scegli(riga.Scelta, "alfa");
+            Assert.Same(riga, cabina.Sostituzioni.Single());
+            riga.SerialInstallato = "222";
+            Assert.Equal("Eseguita ADR SCMT con esito positivo.\nComponente sostituito: SCHEDA ALFA - P/N AL.100 - S/N installato 222", Descrizione());
+            Assert.Equal("Eseguita ADR SCMT con esito positivo.", Descrizione(1)); // l'altra cabina ha la sua mail
+            Assert.True(avvisate >= 3);
+
+            // Due volte lo stesso apparato nella stessa cabina no; «NULLA RISCONTRATO» porta i suoi «###» e li toglie andandosene.
+            cabina.AltroApparatoCommand.Execute(null);
+            var seconda = cabina.Sostituzioni[1];
+            seconda.Scelta.Nome = "alfa";
+            seconda.Scelta.Conferma();
+            Assert.Equal(("", "«SCHEDA ALFA» è già fra i componenti di Cab1"), (seconda.Apparato, seconda.Scelta.Errore));
+            Scegli(seconda.Scelta, "nulla");
+            Assert.Equal(("###", "###", "###"), (seconda.PartNumber, seconda.SerialRimosso, seconda.Revisione));
+            Scegli(seconda.Scelta, "pneumatica n");
+            Assert.Equal(("2/563062", "", ""), (seconda.PartNumber, seconda.SerialRimosso, seconda.Revisione));
+
+            // La NC prevista dice le stesse cose.
+            var nc = DocumentiIntervento.Previsti(_c.Archivio.Trova(i.Id)!, _c.Profilo).First(d => d.Pagina == ImcFiorenzaSiteModule.ChiaveNc);
+            Assert.Equal(("SCHEDA ALFA", "AL.100", "222"), (nc.Dati["B11"], nc.Dati["C11"], nc.Dati["E11"]));
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Un apparato scritto prima che ci fosse il catalogo, o cambiato dal catalogo nuovo: si vede nella scheda e nel prossimo passo.</summary>
+        [Fact]
+        public void Componenti_FuoriDalCatalogo_SiSegnalano() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1");
+            _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[0], l => l with { Sostituzioni = [new("MODULO BETA", "BE.200", "1", "2", "3")] }));
+            await vm.AggiornaStatoAsync();
+            var riga = vm.Dettaglio!.Lavori[0].Sostituzioni.Single();
+            Assert.Contains("non è nel catalogo ETR 421/522", riga.Scelta.Errore);
+            Assert.StartsWith("In Cab1 «MODULO BETA» (P/N BE.200) non è nel catalogo ETR 421/522", vm.Dettaglio.ProssimoPasso);
+
+            _c.Cataloghi = famiglia => famiglia == FamigliaTreni.Etr421522 ? CataloghiDiProva.Crea(famiglia, ("MODULO BETA", "BE.200")) : null;
+            _c.Bus.Pubblica(new CatalogoCambiato(new StatoCatalogo(FamigliaTreni.Etr421522, null, ProvenienzaCatalogo.SharePoint)));
+            Assert.False(riga.Scelta.HaErrore);
+            Assert.DoesNotContain("catalogo", vm.Dettaglio.ProssimoPasso);
+            await vm.FermaAsync();
+        });
+
         /// <summary>La pagina vera, con un intervento vero: i campi mostrano e scrivono l'archivio.</summary>
         [Fact]
         public void Vista_SiCarica_EScriveNellArchivio() => SulThreadWpf(async () =>
@@ -348,7 +416,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             var scritto = _c.Archivio.Trova(i.Id)!;
             Assert.Equal(("scritta nella pagina", Impianti.Camnago, "23:00"), (scritto.Descrizione, scritto.Impianto, scritto.OraFine));
             Assert.Equal("0 H - 30 M", vm.Dettaglio!.Durata);
-            Assert.True(Discendenti(vista).OfType<TextBox>().Any(t => t.Text == "PIASTRA" && t.ActualWidth > 60));
+            var selettore = Discendenti(vista.PannelloDati).OfType<ComponentSearchPicker>().Single();
+            Assert.Equal(("PIASTRA", "1"), (selettore.TxtNome.Text, selettore.TxtPn.Text));
+            Assert.True(selettore.TxtNome.ActualWidth > 200 && selettore.TxtPn.ActualWidth > 120, $"{selettore.TxtNome.ActualWidth} {selettore.TxtPn.ActualWidth}");
+            Assert.Contains(Discendenti(vista.PannelloDati).OfType<BadgeCatalogo>(), b => b.TxtCatalogo.Text == "Catalogo attivo: ETR 421/522");
+            vm.Scheda = SchedaIntervento.Email;
+            Disponi(vista);
+            Assert.Equal(2, vista.ElencoAnteprime.Items.Count);
+            Assert.Contains(Discendenti(vista.ElencoAnteprime).OfType<TextBlock>(), t => t.Text == "scritta nella pagina\nComponente sostituito: PIASTRA - P/N 1 - S/N rimosso 2 - S/N installato 3 - Rev. 4" && t.ActualHeight > 30);
             await vm.FermaAsync();
         });
 

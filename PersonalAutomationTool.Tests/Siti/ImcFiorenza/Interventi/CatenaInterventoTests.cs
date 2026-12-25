@@ -58,7 +58,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal((1, 1, 0), (_c.Report.Generazioni, _c.Ddc.Generazioni, _c.Nc.Generazioni));
             Assert.Equal(
             [
-                "Fatto: Report Cab1 e Cab2: compilato", "Fatto: DDC Cab1 e Cab2: compilato", "Fatto: Creati 2 archivi ZIP", "Fatto: In rete: inviati 2 archivi",
+                "Fatto: Report Cab1 e Cab2: compilato", "Fatto: DDC Cab1 e Cab2: compilato",
+                "Avviso: Firma PNG non configurata: nel riquadro «Timbro e Firma» va solo il CID. Si carica in Impostazioni, «Timbro e Firma (ISCOT)».",
+                "Fatto: Creati 2 archivi ZIP", "Fatto: In rete: inviati 2 archivi",
                 "Avviso: Firma la DDC e salvala con lo stesso nome, poi premi di nuovo «Completa intervento»: si apriranno le mail.",
             ], Testi(esiti));
             Assert.Equal([Path.Combine(_c.Treno(i), "DDC ETR522-017 Cab1 IMC Fiorenza 211226 Verdi M.pdf")], daFirmare);
@@ -181,7 +183,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public async Task Sostituzione_UnaNcPerCabina_ConISuoiDati()
         {
             var i = _c.Comincia("1", "2");
-            _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[1], l => l with { Sostituzioni = [new("PIASTRA", "2/563062", "", "222", "")] }));
+            _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[1], l => l with { Sostituzioni = [new("PIASTRA", "1", "", "222", "")] }));
             Assert.Equal("Mancano i dati dell'apparato sostituito in Cab2.", CatenaIntervento.Manca(_c.Archivio.Trova(i.Id)!));
 
             _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[1], l => l with { Sostituzioni = [l.Sostituzioni[0] with { SerialRimosso = "111" }] }));
@@ -228,7 +230,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         {
             var i = _c.Comincia("1", "2");
             var previsto = DocumentiIntervento.Previsti(i, _c.Profilo)[0];
-            _c.Catena.Salva(i.Id, previsto, [1, 2, 3], improntaDati: null, new Dictionary<string, string> { ["B49"] = "nota a mano" });
+            _c.Catena.Salva(i.Id, previsto, new DocumentoGenerato([1, 2, 3], Excel: null), improntaDati: null, new Dictionary<string, string> { ["B49"] = "nota a mano" });
 
             var salvato = _c.Archivio.Trova(i.Id)!;
             Assert.Equal(StatoDocumento.Pronto, DocumentiIntervento.Stato(salvato, previsto, _c.Work.Percorso, DocumentiIntervento.ImprontaDati(salvato, previsto, _c.Profilo)));
@@ -240,7 +242,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Contains("B49=nota a mano", report);
             Assert.Contains("B28=altra", report);
 
-            _c.Catena.Salva(i.Id, previsto, [1], improntaDati: null, new Dictionary<string, string>());
+            _c.Catena.Salva(i.Id, previsto, new DocumentoGenerato([1], Excel: null), improntaDati: null, new Dictionary<string, string>());
             Assert.Empty(_c.Archivio.Trova(i.Id)!.Correzioni);
         }
 

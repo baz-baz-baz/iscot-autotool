@@ -499,7 +499,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             Assert.Null(profilo.Salva("Anna", "Bianchi", "12345"));
 
             Assert.Contains(nameof(ProfiloFiorenza.Cid), cambiate);
-            Assert.Equal(("Anna", "Bianchi", "12345"), ProfiloFiorenza.Leggi(file));
+            Assert.Equal(("Anna", "Bianchi", "12345", false), ProfiloFiorenza.Leggi(file));
             Assert.Equal("Bianchi Anna - 12345", profilo.Manutentore);
             Assert.Equal("12345 - Bianchi Anna", profilo.Tecnico); // la NC manuale vuole prima il CID
             profilo.Salva("", "", "12345");
@@ -729,6 +729,85 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                         Disattiva(modulo);
                     }
                     Assert.Null(modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi));
+                }
+            });
+        }
+
+        /// <summary>
+        /// Il giro intero dei componenti: i due file sono su SharePoint, le Impostazioni li mostrano, l'intervento sceglie solo dal suo catalogo, la pagina
+        /// della NC apre lo stesso apparato e, corretto lì, cambia anche nell'intervento e nella mail. Al prossimo avvio basta la copia locale.
+        /// </summary>
+        [Fact]
+        public void Cataloghi_DaSharePoint_FinoAllaNcEAllaMail()
+        {
+            string report = Directory.CreateDirectory(Path.Combine(Condivisa, "Report")).FullName;
+            void Metti(string nome, string treno, string apparato, string pn) => File.WriteAllBytes(Path.Combine(report, nome),
+                Componenti.ScrittoreXls.Scrivi(Componenti.ScrittoreXls.Export(treno, [(apparato, pn), ("PIASTRA PNEUMATICA N", "2/563062")]), cifrato: true));
+            Metti("421 - 522.xls", "ETR521CAB1FNM_001", "SCHEDA ALFA", "AL.100");
+            Metti("521.xls", "ETR521CAB1TN_001", "MODULO BETA", "BE.200");
+            var file = Directory.GetFiles(report).ToDictionary(f => f, File.ReadAllBytes);
+
+            AmbienteWpfTest.Esegui(() =>
+            {
+                (string, IDocumento)[] documenti = [(ImcFiorenzaSiteModule.ChiaveNc, new Interventi.DocumentoDiTesto("nc"))];
+                ImcFiorenzaSiteModule Avvia()
+                {
+                    var modulo = new ImcFiorenzaSiteModule(() => Condivisa, () => Desktop, () => documenti, () => new Posta.PostaFinta());
+                    Assert.True(modulo.AttivaAsync(new HostCheNaviga(_cartellaSito.FullName, []), CancellationToken.None).IsCompletedSuccessfully);
+                    return modulo;
+                }
+
+                var modulo = Avvia();
+                try
+                {
+                    var cataloghi = ((ImpostazioniFiorenzaViewModel)modulo.CreaSezioneImpostazioni()!.DataContext).Cataloghi!;
+                    AttendiFinoA(() => cataloghi.Famiglie.All(f => f.HaCatalogo));
+                    Assert.All(cataloghi.Famiglie, f => Assert.Equal(("2 apparati", false), (f.Contenuto, f.HaProblema)));
+
+                    var vm = (InterventiViewModel)((InterventiView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi)!.Contenuto).DataContext;
+                    vm.Comincia(Interventi.InterventoDiProva.Crea("1"), "creato");
+                    var cabina = vm.Dettaglio!.Lavori[0];
+                    cabina.ConSostituzione = true;
+                    var scelta = cabina.Sostituzioni[0].Scelta;
+                    scelta.Pn = "be.2";
+                    Assert.True(scelta.SenzaRisultati);
+                    scelta.Pn = "al.1";
+                    Assert.True(scelta.Conferma());
+
+                    AttendiFinoA(() => vm.Dettaglio.Passi.Any(p => p.Titolo.StartsWith("NC", StringComparison.Ordinal)));
+                    vm.Dettaglio.Passi.Single(p => p.Titolo.StartsWith("NC", StringComparison.Ordinal)).Correggi!.Execute(null);
+                    var nc = (DocumentoViewModel)((DocumentoView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveNc)!.Contenuto).DataContext;
+                    AttendiFinoA(() => nc.Collegato && nc.Pronto && !nc.InCorso);
+                    var nellaNc = nc.Apparati!.Righe.Single();
+                    Assert.Equal(("SCHEDA ALFA", "AL.100", "Catalogo attivo: ETR 421/522"), (nellaNc.Nome, nellaNc.Pn, nc.Apparati.Catalogo));
+                    Assert.Null(nc.ModificheNonSalvate);
+
+                    nellaNc.Nome = "piastra";
+                    Assert.True(nellaNc.Conferma());
+                    Attendi(nc.GeneraAsync(".pdf"));
+                    Assert.False(nc.Errore, nc.Messaggio);
+                    Assert.Equal(("PIASTRA PNEUMATICA N", "2/563062"), (cabina.Sostituzioni[0].Apparato, cabina.Sostituzioni[0].Scelta.Pn));
+                    Assert.Contains("Componente sostituito: PIASTRA PNEUMATICA N - P/N 2/563062", vm.Dettaglio.Anteprime[0].Tabella[3].Testo);
+                    Assert.Empty(vm.Dettaglio.Intervento.Correzioni);
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+
+                Assert.All(file, f => Assert.Equal(f.Value, File.ReadAllBytes(f.Key)));
+                Directory.Delete(report, recursive: true);
+                modulo = Avvia();
+                try
+                {
+                    var cataloghi = ((ImpostazioniFiorenzaViewModel)modulo.CreaSezioneImpostazioni()!.DataContext).Cataloghi!;
+                    Assert.All(cataloghi.Famiglie, f => Assert.True(f.HaCatalogo)); // subito, prima ancora di cercare i file
+                    var vm = (InterventiViewModel)((InterventiView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi)!.Contenuto).DataContext;
+                    Assert.False(vm.Dettaglio!.Lavori[0].Sostituzioni[0].Scelta.HaErrore);
+                }
+                finally
+                {
+                    Disattiva(modulo);
                 }
             });
         }

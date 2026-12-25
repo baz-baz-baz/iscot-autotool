@@ -134,6 +134,14 @@ SR[0-9]*.zip
 interventi.json
 interventi.*.json
 destinatari_fiorenza*.json
+# I cataloghi degli apparati ricavati dagli Excel del cantiere: solo nella cartella dati, mai qui
+catalogo_etr_*.json
+cataloghi_config*.json
+# CID e firma del tecnico (IMC Fiorenza, «Timbro e Firma»): solo nella cartella dati, mai qui
+operator_profile*.json
+signature/
+user_signature*
+firma*.png
 *.dat
 network_upload*.log
 *.log

@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Input;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
@@ -57,6 +59,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         /// <summary>La cartella di lavoro del cantiere; null se la sezione non la mostra.</summary>
         public CartellaWorkViewModel? Work { get; init; }
+
+        /// <summary>CID e firma per i documenti; null se la sezione non li mostra.</summary>
+        public TimbroFirmaViewModel? TimbroFirma { get; init; }
+
+        /// <summary>I cataloghi dei componenti, uno per famiglia di treni; null se la sezione non li mostra.</summary>
+        public CataloghiViewModel? Cataloghi { get; init; }
 
         private StatoDatabaseFiorenza? _stato;
         /// <summary>L'ultimo stato letto; null se il database non è disponibile.</summary>

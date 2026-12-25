@@ -20,10 +20,11 @@
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Border.CornerRadius" Value="15"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Fondo" CornerRadius="15" Padding="{TemplateBinding Padding}" BorderThickness="1"
+                    <Border x:Name="Fondo" CornerRadius="{TemplateBinding Border.CornerRadius}" Padding="{TemplateBinding Padding}" BorderThickness="1"
                             Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordoForte}">
                         <ContentPresenter VerticalAlignment="Center"/>
                     </Border>

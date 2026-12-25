@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Graphics.Operations.PathConstruction;
 
@@ -40,31 +41,38 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 
         public abstract string NomeProposto(IReadOnlyDictionary<string, string> valori);
 
+        public abstract ComponentiDocumento? Componenti { get; }
+
+        public bool ConTimbro => _schema.ConTimbro;
+
         public async Task<ModelloAperto> ApriAsync(string blueprints, CancellationToken annullamento)
         {
             var (modello, excel) = await Task.Run(() => Trova(blueprints, annullamento), annullamento).ConfigureAwait(false);
 
             // Il modulo senza valori: i campi a video si scrivono sopra questa pagina.
             var menu = excel.MenuATendina(_schema.Foglio);
+            var celleTimbro = ConTimbro ? _schema.CelleTimbro(excel) : null;
             byte[] vuoto = excel.Compila(_schema.Foglio, _schema.Celle.ToDictionary(c => c.Id, _ => string.Empty), menu.ToDictionary(m => m, VoceVuota), stili: _schema.Stili);
-            var (pdf, misure) = await ExcelNascosto.EseguiAsync(vuoto, _schema.Estensione, (cartella, temporanea) =>
+            (byte[] pdf, Misure misure) = await ExcelNascosto.EseguiAsync(vuoto, _schema.Estensione, (cartella, temporanea) =>
             {
                 byte[] esportato = Esporta(cartella, temporanea);
-                return (esportato, Misura(cartella));
+                return (esportato, (Misure)Misura(cartella, celleTimbro));
             }, annullamento).ConfigureAwait(false);
 
             return await Task.Run(() =>
             {
                 var (immagine, formato, pagine) = ImmaginePdf.Disegna(pdf, ConfrontoPagine.Larghezza);
                 if (pagine != 1) throw new DocumentoException($"Il {_schema.Nome} in Blueprints non sta su una pagina sola: controlla l'area di stampa del modello.");
-                var campi = Campi(excel, menu, misure, AreaStampata(pdf, formato), pdf);
-                return new ModelloAperto(modello.File, modello.Contenuto, Convert.ToHexString(SHA256.HashData(modello.Contenuto)), immagine, formato, campi);
+                var (campi, sullaPagina, scala) = Campi(excel, menu, misure, AreaStampata(pdf, formato), pdf);
+                var (spazio, problema) = ConTimbro ? Timbro(misure, sullaPagina, scala, pdf) : (null, null);
+                return new ModelloAperto(modello.File, modello.Contenuto, Convert.ToHexString(SHA256.HashData(modello.Contenuto)), immagine, formato, campi) { SpazioTimbro = spazio, ProblemaTimbro = problema };
             }, annullamento).ConfigureAwait(false);
         }
 
-        public async Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, CancellationToken annullamento)
+        public async Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, TimbroIscot timbro, CancellationToken annullamento)
         {
             var testi = Testi(modello, valori);
+            var posa = ConTimbro && !timbro.Assente ? FirmaIscot.Disponi(modello, timbro) : null;
             var numeri = modello.Campi.Where(c => c.Tipo is TipoCampo.Data or TipoCampo.Ora && testi[c.Id].Length > 0)
                 .ToDictionary(c => c.Id, c => (Campo: c, Numero: DataOra.Numero(c.Tipo, testi[c.Id])!.Value));
 
@@ -75,7 +83,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 // Solo le celle cambiate: un valore lasciato com'era resta scritto nel file esattamente come nel modello.
                 var scritti = excel.Celle(_schema.Foglio);
                 var cambiate = testi.Where(t => !numeri.ContainsKey(t.Key) && t.Value != Ripulisci(scritti.GetValueOrDefault(t.Key))).ToDictionary();
-                return excel.Compila(_schema.Foglio, cambiate, scelte, numeri.ToDictionary(n => n.Key, n => n.Value.Numero), _schema.Stili);
+                (byte[], PostoSulFoglio)? firma = null;
+                if (posa is not null)
+                {
+                    // Di nuovo dalle parole del modello, un attimo prima di scrivere: il CID va in coda all'etichetta, nella stessa cella e con il suo stile.
+                    string cella = (_schema.CelleTimbro(excel) ?? throw FirmaIscot.Rifiuto(SenzaRiquadro)).Riquadro.Split(':')[0];
+                    if (timbro.Cid.Length > 0) cambiate[cella] = $"{scritti[cella].TrimEnd()} {timbro.Cid}";
+                    if (timbro.Firma is { } immagine) firma = (immagine.Png, posa.Spazio.SulFoglio!(posa.Firma));
+                }
+                return excel.Compila(_schema.Foglio, cambiate, scelte, numeri.ToDictionary(n => n.Key, n => n.Value.Numero), _schema.Stili, firma);
             }, annullamento).ConfigureAwait(false);
 
             var (pdf, mostrati) = await ExcelNascosto.EseguiAsync(compilato, _schema.Estensione, (cartella, temporanea) =>
@@ -95,9 +111,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                     if (DataOra.Numero(campo.Tipo, testi[id]) is { } riletto && Math.Abs(riletto - numero) > MezzoMinuto)
                         throw new DocumentoException($"«{campo.Etichetta}»: Excel scriverebbe «{testi[id]}», un valore diverso da quello indicato. Il documento non è stato salvato.", [id]);
                 }
-                Controlla(modello, testi, pdf);
+                Controlla(modello, testi, posa, pdf);
             }, annullamento).ConfigureAwait(false);
-            return new DocumentoGenerato(pdf, compilato);
+            return new DocumentoGenerato(pdf, compilato) { Timbro = posa?.Timbro ?? TimbroIscot.Vuoto };
         }
 
         /// <summary>Mezzo minuto in giorni: sotto, due ore scritte con i minuti sono la stessa.</summary>
@@ -205,7 +221,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         private sealed record MisuraCampo(Rect Riquadro, string Carattere, double Corpo, bool Grassetto, bool ACapo, int Orizzontale, int Verticale);
 
         private sealed record Misure(Rect Area, IReadOnlyDictionary<string, MisuraCampo> Campi, IReadOnlyDictionary<string, Rect> Menu,
-                                     IReadOnlyDictionary<string, (Rect Riquadro, double Corpo)> Etichette);
+                                     IReadOnlyDictionary<string, (Rect Riquadro, double Corpo)> Etichette, MisuraTimbro? Timbro);
+
+        /// <summary>Le due celle del timbro sul foglio.</summary>
+        /// <param name="Colonna">La colonna in cui comincia il riquadro, da zero, e la sua riga.</param>
+        /// <param name="Colonne">Dove comincia ogni colonna del riquadro.</param>
+        private sealed record MisuraTimbro(Rect Etichetta, Rect Riquadro, int Colonna, int Riga, IReadOnlyList<double> Colonne, string Carattere, double Corpo, bool Grassetto);
 
         private byte[] Esporta(dynamic cartella, string temporanea)
         {
@@ -216,7 +237,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         }
 
         /// <summary>Dove sta ogni campo sul foglio e con quale carattere si scrive, chiesto a Excel.</summary>
-        private Misure Misura(dynamic cartella)
+        private Misure Misura(dynamic cartella, (string Etichetta, string Riquadro)? timbro)
         {
             dynamic foglio = cartella.Worksheets.Item(_schema.Foglio);
             var campi = new Dictionary<string, MisuraCampo>();
@@ -235,7 +256,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 menu[((string)forma.TopLeftCell.Address).Replace("$", string.Empty)] = new Rect((double)forma.Left, (double)forma.Top, (double)forma.Width, (double)forma.Height);
             }
             var etichette = _schema.Etichette.Keys.ToDictionary(e => e, e => ((Rect)Riquadro(foglio, (string)foglio.Range[e].MergeArea.Address), (double)foglio.Range[e].Font.Size));
-            return new Misure(Riquadro(foglio, _schema.AreaDiStampa), campi, menu, etichette);
+            return new Misure(Riquadro(foglio, _schema.AreaDiStampa), campi, menu, etichette, timbro is { } celle ? MisuraDelTimbro(foglio, celle.Etichetta, celle.Riquadro) : null);
+        }
+
+        private static MisuraTimbro MisuraDelTimbro(dynamic foglio, string etichetta, string riquadro)
+        {
+            dynamic celle = foglio.Range[riquadro], carattere = foglio.Range[riquadro.Split(':')[0]].Font;
+            var colonne = new List<double>();
+            for (int c = 1; c <= (int)celle.Columns.Count; c++) colonne.Add((double)celle.Columns.Item(c).Left);
+            return new MisuraTimbro(Riquadro(foglio, etichetta), Riquadro(foglio, riquadro), (int)celle.Column - 1, (int)celle.Row - 1, colonne, (string)carattere.Name, (double)carattere.Size, (bool)carattere.Bold);
         }
 
         private static Rect Riquadro(dynamic foglio, string intervallo)
@@ -260,10 +289,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             return new Rect((double)primo.LowerLeftX, formato.Height - (double)primo.LowerLeftY - (double)primo.Height, (double)primo.Width, (double)primo.Height);
         }
 
-        private List<CampoDocumento> Campi(CartellaExcel excel, IReadOnlyList<CartellaExcel.Menu> menu, Misure misure, Rect pagina, byte[] pdf)
+        /// <summary>Fra il foglio e la pagina: dove comincia l'area di stampa e quanto si rimpicciolisce.</summary>
+        private sealed record Proiezione(Rect Area, Rect Pagina)
         {
-            double sx = pagina.Width / misure.Area.Width, sy = pagina.Height / misure.Area.Height;
-            Rect SullaPagina(Rect r) => new(pagina.X + (r.X - misure.Area.X) * sx, pagina.Y + (r.Y - misure.Area.Y) * sy, r.Width * sx, r.Height * sy);
+            public double X => Pagina.Width / Area.Width;
+            public double Y => Pagina.Height / Area.Height;
+            public Rect SullaPagina(Rect r) => new(Pagina.X + (r.X - Area.X) * X, Pagina.Y + (r.Y - Area.Y) * Y, r.Width * X, r.Height * Y);
+            public Rect SulFoglio(Rect r) => new(Area.X + (r.X - Pagina.X) / X, Area.Y + (r.Y - Pagina.Y) / Y, r.Width / X, r.Height / Y);
+        }
+
+        private (List<CampoDocumento> Campi, Proiezione Proiezione, double Scala) Campi(CartellaExcel excel, IReadOnlyList<CartellaExcel.Menu> menu, Misure misure, Rect pagina, byte[] pdf)
+        {
+            var proiezione = new Proiezione(misure.Area, pagina);
+            double sy = proiezione.Y;
+            Rect SullaPagina(Rect r) => proiezione.SullaPagina(r);
 
             // La prova che i campi cadono al posto giusto: ogni etichetta del modulo si legge nel riquadro calcolato per la sua cella.
             var lettere = ConfrontoPagine.Lettere(pdf);
@@ -304,14 +343,47 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 Iniziale = m.Scelta >= 0 && m.Scelta < m.Voci.Count ? m.Voci[m.Scelta].Trim() : string.Empty,
                 Scelte = [.. m.Voci.Select(v => v.Trim()).Distinct()],
             }));
-            return [.. campi.OrderBy(c => c.Riquadro.Top).ThenBy(c => c.Riquadro.Left)];
+            return ([.. campi.OrderBy(c => c.Riquadro.Top).ThenBy(c => c.Riquadro.Left)], proiezione, scala);
+        }
+
+        private const string SenzaRiquadro = "accanto a «ISCOT» non c'è il riquadro «Timbro e Firma»";
+
+        /// <summary>Quanto CID e firma stanno lontani dai bordi del riquadro, che sono spessi, in punti sulla pagina.</summary>
+        private const double MargineTimbro = 2.5;
+
+        /// <summary>
+        /// Il posto per CID e firma: a destra dell'etichetta «Timbro e Firma», che si trova sulla pagina come l'ha disegnata Excel. Se il riquadro
+        /// non è quello di ISCOT il modulo si compila lo stesso, ma non si può firmare.
+        /// </summary>
+        private static (SpazioTimbro? Spazio, string? Problema) Timbro(Misure misure, Proiezione proiezione, double scala, byte[] pdf)
+        {
+            if (misure.Timbro is not { } m) return (null, FirmaIscot.Rifiuto(SenzaRiquadro).Message);
+            var lettere = ConfrontoPagine.Lettere(pdf);
+            var riquadro = proiezione.SullaPagina(m.Riquadro);
+            try { FirmaIscot.Verifica(lettere, proiezione.SullaPagina(m.Etichetta), riquadro); }
+            catch (DocumentoException ex) { return (null, ex.Message); }
+
+            var ultima = ConfrontoPagine.Dentro(lettere, riquadro).MaxBy(l => l.Destra)!;
+            var spazio = new SpazioTimbro(Rect.Empty, ultima.Base, m.Carattere, m.Corpo * scala, m.Grassetto);
+            double inizio = ultima.Destra + FirmaIscot.Larghezza(spazio, " ");
+            return (spazio with
+            {
+                Libero = new Rect(new Point(inizio, riquadro.Top + MargineTimbro), new Point(riquadro.Right - MargineTimbro, riquadro.Bottom - MargineTimbro)),
+                SulFoglio = r =>
+                {
+                    var sulFoglio = proiezione.SulFoglio(r);
+                    int colonna = m.Colonne.Count - 1;
+                    while (colonna > 0 && m.Colonne[colonna] > sulFoglio.X) colonna--;
+                    return new PostoSulFoglio(m.Colonna + colonna, sulFoglio.X - m.Colonne[colonna], m.Riga, sulFoglio.Y - m.Riquadro.Y, sulFoglio.Width, sulFoglio.Height);
+                },
+            }, null);
         }
 
         // ------------------------------------------------------------------
         // Il controllo finale
         // ------------------------------------------------------------------
 
-        private static void Controlla(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, byte[] pdf)
+        private static void Controlla(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, PosaTimbro? posa, byte[] pdf)
         {
             var lettere = ConfrontoPagine.Lettere(pdf);
             var tagliati = modello.Campi.Where(c => c.Scritto && testi[c.Id].Length > 0 && !ConfrontoPagine.Contiene(lettere, c.Riquadro, testi[c.Id])).ToList();
@@ -323,9 +395,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 
             var (immagine, _, pagine) = ImmaginePdf.Disegna(pdf, ConfrontoPagine.Larghezza);
             var scritti = modello.Campi.Where(c => !c.Scritto || testi[c.Id].Length > 0).Select(c => c.Riquadro);
-            int diversi = ConfrontoPagine.PixelDiversi(modello.Pagina, immagine, modello.Formato, scritti);
+            int diversi = ConfrontoPagine.PixelDiversi(modello.Pagina, immagine, modello.Formato, scritti.Concat(posa?.Toccati ?? []));
             if (diversi > 0 || pagine != 1)
                 throw new DocumentoException($"Il PDF non è identico al modello fuori dai campi compilati ({diversi} punti diversi): non è stato salvato.");
+            if (posa is not null) FirmaIscot.Controlla(modello, posa, pdf, immagine);
         }
 
         private static string Ripulisci(string? testo) => (testo ?? string.Empty).ReplaceLineEndings("\n").Trim().Normalize();

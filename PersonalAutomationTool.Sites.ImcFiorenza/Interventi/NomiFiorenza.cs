@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Windows;
+using System.Windows.Media;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
@@ -82,9 +84,35 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>
         /// Un apparato come lo scrive il foglio di lavoro, che per il maiuscolo della NC non ha spazio: «Piastra Pneumatica N». Le sigle (BTM, STPS)
         /// restano com'erano.
+        ///
+        /// <para>Un nome che non entra nemmeno così perde le ultime parole, mai la lettera finale che distingue N da R: «MODULO RADIO-N Assembly Board»
+        /// diventa «Modulo RADIO-N». La casella è quella del modello e non si allarga; il P/N, che dice esattamente quale pezzo è, le sta accanto intero.</para>
         /// </summary>
-        public static string ApparatoNelFoglio(string apparato) => string.Join(' ', apparato.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => p.Length > 4 && p.All(char.IsUpper) ? p[0] + p[1..].ToLowerInvariant() : p));
+        public static string ApparatoNelFoglio(string apparato)
+        {
+            string[] parole = [.. apparato.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Length > 4 && p.All(char.IsUpper) ? p[0] + p[1..].ToLowerInvariant() : p)];
+            string intero = string.Join(' ', parole);
+            if (EntraNelFoglio(intero)) return intero;
+
+            string[] lato = parole.Length > 2 && parole[^1].Length == 1 ? [parole[^1]] : [];
+            for (int quante = parole.Length - lato.Length - 1; quante > 0; quante--)
+            {
+                string inizio = string.Join(' ', parole.Take(quante));
+                int aperta = inizio.LastIndexOf('(');
+                if (aperta > 0 && inizio.IndexOf(')', aperta) < 0) inizio = inizio[..aperta].TrimEnd(); // «Modulo (prima» si legge peggio di «Modulo»
+                string breve = string.Join(' ', lato.Prepend(inizio));
+                if (EntraNelFoglio(breve)) return breve;
+            }
+            return intero; // una parola sola: chi compila vedrà che non entra
+        }
+
+        /// <summary>Quanto è larga la casella della descrizione nel foglio di lavoro, tolti i margini, rispetto all'altezza del suo carattere.</summary>
+        private const double LarghezzaNelFoglio = 12.1;
+
+        /// <summary>Il carattere di quella casella è Tahoma grassetto.</summary>
+        private static bool EntraNelFoglio(string testo) =>
+            new FormattedText(testo, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Tahoma"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+                              100, Brushes.Black, pixelsPerDip: 1).WidthIncludingTrailingWhitespace <= LarghezzaNelFoglio * 100;
 
         private static string Giorno(Intervento i) => i.Giorno.ToString("ddMMyy", CultureInfo.InvariantCulture);
     }
