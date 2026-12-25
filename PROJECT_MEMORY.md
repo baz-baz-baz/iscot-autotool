@@ -8631,6 +8631,18 @@ conteneva un tipo privato, falliva con «inaccessible due to its protection leve
 solo firma, niente): **0 punti diversi** fuori da CID e firma, proporzioni uguali al file, modelli con lo stesso SHA-256, firma ancora valida dopo aver eliminato il PNG di partenza. Con «HITACHI» o
 «HR-STS» al posto di «ISCOT» il foglio non si firma. ⚠️ **Non verificati**: una firma vera, la stampa su carta, il programma avviato e usato a mano, la mail dentro Outlook.
 
+### 6.1-nonagies-septies Release 2.0.19: componenti dai cataloghi, CID e firma, «Nuovo intervento» più ampio (25/12/2026) ⭐⭐
+
+Contenuto: §6.1-nonagies-quater, -quinquies e -sexies (commit `5d9db46`). A Milano cambia solo «Nuovo intervento». Procedura di §6.1-nonagies-semel. Commit `d3e8d15` (`Update 2.0.19`).
+
+**Pacchetto.** `PersonalAutomationTool.exe`, **101 278 104 byte**, sha256 `d13451632266cf72456aa0aaa490747bb1e3e340e3060dfb828edf1266a6c76c`, 279 file. Nessun indirizzo, cognome, seriale, CID o percorso personale.
+
+**Prova.** Suite 2470/2470. Finestra in 3,7 s; a Fiorenza Panoramica, «Nuovo intervento» e Impostazioni con la scheda «Timbro e Firma (ISCOT)» e i due cataloghi letti; dati da SharePoint, nessun errore nei log. La 2.0.18
+scaricata da GitHub si è riaperta come 2.0.19 dopo 11 s. Provata solo a Fiorenza: con Outlook aperto, Milano avrebbe letto la posta vera.
+
+⚠️ **I due file dei cataloghi vanno messi su SharePoint.** Su un PC che non li trova non si può scegliere un apparato, e un intervento con una sostituzione si ferma prima di documenti e mail finché non si sceglie il file in
+Impostazioni. ⚠️ **Non verificati**: Milano nel pacchetto definitivo, e ciò che è elencato nelle tre sezioni.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
