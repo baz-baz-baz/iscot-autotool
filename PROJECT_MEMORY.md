@@ -8659,7 +8659,17 @@ database e lo si mette nella cartella condivisa con lo stesso nome. Il programma
 
 Tolti: `ArchivioCataloghi` (copie JSON), la scelta a mano di un `.xls`, la ricerca in SharePoint e in Download per nome di file. I JSON che la 2.0.19 può aver lasciato in `cataloghi\` non si leggono più.
 
-⚠️ **La 2.0.19 non conosce il database**: continua a cercare i `.xls`. Serve la versione successiva.
+⚠️ **La 2.0.19 non conosce il database**: continua a cercare i `.xls`. Serve la 2.0.20 (§6.1-nonagies-novies).
+
+### 6.1-nonagies-novies Release 2.0.20: i cataloghi dei componenti da SharePoint (25/12/2026) ⭐⭐
+
+Contenuto: §6.1-nonagies-octies (commit `8beaf93`). A Milano non cambia nulla. Procedura di §6.1-nonagies-semel. Commit `d059e13` (`Update 2.0.20`).
+
+**Pacchetto.** `PersonalAutomationTool.exe`, **101 275 945 byte**, sha256 `d08602bd06bda0807d09b7e8d7356aefc3c7c4678973703990dfa87d276b0b22`, 279 file. Nessun indirizzo, CID, seriale o percorso personale; i part number
+presenti sono quelli dell'elenco LRU di Milano, già pubblici.
+
+**Prova.** Suite 2466/2466. Finestra in 3,6 s; a Fiorenza Impostazioni mostra i due cataloghi (43 e 49 apparati) letti da `componenti_fiorenza.db` su SharePoint, nessun errore nei log, cartella condivisa invariata. La 2.0.19
+scaricata da GitHub si è riaperta come 2.0.20 dopo 7 s. ⚠️ **Non verificati**: Milano nel pacchetto definitivo (Outlook aperto, avrebbe letto la posta vera) e la prima lettura su un PC dove il database è ancora «solo online».
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
