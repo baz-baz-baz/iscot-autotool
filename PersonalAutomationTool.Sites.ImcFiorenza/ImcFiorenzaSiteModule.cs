@@ -41,8 +41,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
     /// </para>
     ///
     /// <para>
-    /// Gli apparati sostituiti si scelgono solo dai <see cref="CataloghiComponenti"/>, uno per famiglia di treni, ricavati dai file Excel del cantiere:
-    /// si riguardano all'avvio, tornando sulla finestra e aprendo le pagine che li usano.
+    /// Gli apparati sostituiti si scelgono solo dai <see cref="CataloghiComponenti"/>, uno per famiglia di treni, dal database che il cantiere tiene su SharePoint:
+    /// si riguarda all'avvio, tornando sulla finestra e aprendo le pagine che li usano.
     /// </para>
     ///
     /// <para>
@@ -123,7 +123,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         private CataloghiComponenti? _cataloghi;
         private CataloghiViewModel? _statoCataloghi;
         private TimbroFirmaViewModel? _timbroFirma;
-        private readonly Func<string>? _cartellaDownload;
         private NuovoInterventoViewModel? _nuovoIntervento;
         private NuovoInterventoView? _vistaNuovoIntervento;
 
@@ -134,7 +133,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         private DatabaseFiorenza? _database;
         private bool _disattivato;
 
-        public ImcFiorenzaSiteModule() : this(cartellaCondivisa: null, CartellaWork.Desktop, cartellaDownload: CataloghiComponenti.CartellaDownload)
+        public ImcFiorenzaSiteModule() : this(cartellaCondivisa: null, CartellaWork.Desktop)
         {
         }
 
@@ -143,12 +142,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         /// <param name="documenti">I documenti da compilare, per chiave della pagina; null per quelli veri.</param>
         /// <param name="posta">La posta; null per Outlook. I test non aprono mai quello vero.</param>
         /// <param name="cartellaReport">La cartella SharePoint del Report Interventi; null per cercarla su questo PC, o dentro <paramref name="cartellaCondivisa"/> se è indicata:
-        /// chi prova il programma non sposta mai il report vero. Vi si cercano anche i file dei cataloghi.</param>
-        /// <param name="cartellaDownload">Dove si cercano i file dei cataloghi se non sono su SharePoint; null per non cercarli lì.</param>
+        /// chi prova il programma non sposta mai il report vero.</param>
         internal ImcFiorenzaSiteModule(Func<string>? cartellaCondivisa, Func<string> desktop, Func<IReadOnlyList<(string Chiave, IDocumento Documento)>>? documenti = null,
-                                       Func<IPosta>? posta = null, Func<string>? cartellaReport = null, Func<string>? cartellaDownload = null)
+                                       Func<IPosta>? posta = null, Func<string>? cartellaReport = null)
         {
-            _cartellaDownload = cartellaDownload;
             _cartellaReport = cartellaReport ?? (cartellaCondivisa is null ? null : () => Path.Combine(cartellaCondivisa(), "Report"));
             _creaPosta = posta ?? (() => new Outlook());
             _creaDocumenti = documenti ?? (() => [(ChiaveFoglio, new FoglioLavoro()), (ChiaveDdc, new DichiarazioneConformita()), (ChiaveNc, new NcManuale())]);
@@ -299,14 +296,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         }
 
         /// <summary>
-        /// I cataloghi degli apparati: subito quelli dell'ultima volta, e in background i file Excel, se sono cambiati. Non dipendono dal database.
+        /// I cataloghi degli apparati: subito quelli dell'ultima volta, e in background il database su SharePoint, se è cambiato. Non dipendono da quello del cantiere.
         /// </summary>
         private CataloghiComponenti PreparaCataloghi(ISiteHost host, EventBus bus, Action<string, Exception?> anomalia)
         {
-            var cataloghi = _cataloghi = new CataloghiComponenti(host.CartellaSito, _cartellaReport ?? new CartellaCondivisa(host.CartellaSito, anomalia).RisolviReport, _cartellaDownload, bus, anomalia);
+            var cataloghi = _cataloghi = new CataloghiComponenti(host.CartellaSito, _cartellaCondivisa ?? new CartellaCondivisa(host.CartellaSito, anomalia).Risolvi, bus, anomalia);
             cataloghi.Carica();
-            _statoCataloghi = new CataloghiViewModel(cataloghi, CataloghiViewModel.ScegliFileDiWindows);
-            bus.Sottoscrivi<CatalogoCambiato>(evento =>
+            _statoCataloghi = new CataloghiViewModel(cataloghi, DialoghiCataloghi.DiWindows());
+            bus.Sottoscrivi<CataloghiCambiati>(evento =>
             {
                 _statoCataloghi?.Applica(evento.Stato);
                 foreach (var (modello, _) in _documenti.Values) modello.RileggiCataloghi();

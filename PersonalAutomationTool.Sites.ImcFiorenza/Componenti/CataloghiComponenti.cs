@@ -1,286 +1,186 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
 {
-    /// <summary>Da dove viene il catalogo in uso.</summary>
-    public enum ProvenienzaCatalogo
+    /// <summary>Da dove vengono i cataloghi in uso.</summary>
+    public enum ProvenienzaCataloghi
     {
-        /// <summary>Il catalogo non c'è: nessun file letto, né adesso né prima.</summary>
+        /// <summary>Non ci sono: il database non si è mai letto su questo PC.</summary>
         Nessuna,
 
-        /// <summary>Quella salvata dall'ultima lettura: il file Excel adesso non si trova, o non si può usare.</summary>
+        /// <summary>L'ultima versione ricevuta: adesso SharePoint non si legge, o il database non c'è o non è valido.</summary>
         CopiaLocale,
-        SceltoAMano,
         SharePoint,
-        Download,
     }
 
-    /// <summary>Il catalogo di una famiglia di treni in un certo istante. Immutabile.</summary>
-    /// <param name="Catalogo">Null finché nessun file è stato letto.</param>
-    /// <param name="Scelto">Il file Excel scelto a mano; null se si cerca da sé.</param>
-    /// <param name="Problema">Perché un file non si è potuto usare; null se va tutto bene.</param>
-    public sealed record StatoCatalogo(FamigliaTreni Famiglia, CatalogoComponenti? Catalogo, ProvenienzaCatalogo Provenienza, string? Scelto = null, string? Problema = null);
+    /// <summary>I cataloghi in un certo istante. Immutabile.</summary>
+    /// <param name="Cataloghi">Uno per famiglia di treni; vuoto se non si sono mai letti.</param>
+    /// <param name="ModificatoUtc">La data del database; null se non c'è.</param>
+    /// <param name="Problema">Perché non si usa quello su SharePoint; null se lo si usa.</param>
+    public sealed record StatoCataloghi(IReadOnlyDictionary<FamigliaTreni, CatalogoComponenti> Cataloghi, ProvenienzaCataloghi Provenienza, DateTime? ModificatoUtc = null, string? Problema = null)
+    {
+        public static StatoCataloghi Vuoto { get; } = new(new Dictionary<FamigliaTreni, CatalogoComponenti>(), ProvenienzaCataloghi.Nessuna);
+    }
 
-    /// <summary>Il catalogo di una famiglia, o da dove viene, è cambiato. Sul bus di Fiorenza.</summary>
-    public sealed record CatalogoCambiato(StatoCatalogo Stato);
+    /// <summary>I cataloghi, o da dove vengono, sono cambiati. Sul bus di Fiorenza.</summary>
+    public sealed record CataloghiCambiati(StatoCataloghi Stato);
 
     /// <summary>
-    /// I cataloghi degli apparati, uno per famiglia di treni e mai insieme: chi cerca un apparato dice sempre di quale famiglia. Ognuno ha il suo file
-    /// Excel, la sua copia locale e il suo stato; un problema con uno non tocca l'altro.
+    /// I cataloghi degli apparati, uno per famiglia di treni e mai insieme: chi cerca un apparato dice sempre di quale famiglia. Vengono da
+    /// <c>componenti_fiorenza.db</c> nella cartella SharePoint del cantiere, che il programma legge soltanto.
     ///
     /// <para>
-    /// Il file si cerca, nell'ordine: quello scelto a mano nelle Impostazioni, la cartella SharePoint del cantiere, la cartella Download. Si legge da una
-    /// copia in memoria, senza bloccarlo e senza Excel, e solo se è cambiato (data e dimensione, poi SHA-256). Se nessuno si può usare resta la copia
-    /// locale. Nessuna sorveglianza continua: si riguarda all'avvio, tornando sulla finestra e aprendo le pagine che ne hanno bisogno.
+    /// Si legge da una copia in memoria, senza bloccarlo, e solo se è cambiato (data e dimensione, poi SHA-256). Se non si può usare resta l'ultima
+    /// versione buona, che è anche in <c>sites\imc_fiorenza\cataloghi\</c>. Nessuna sorveglianza continua: si riguarda all'avvio, tornando sulla finestra e
+    /// aprendo le pagine che ne hanno bisogno. Non dipende dal database del cantiere.
     /// </para>
     ///
-    /// <para>Thread-safe; ogni lettura del disco è fuori dal thread di chi chiama.</para>
+    /// <para>Thread-safe; ogni lettura da SharePoint è fuori dal thread di chi chiama.</para>
     /// </summary>
-    internal sealed class CataloghiComponenti
+    internal sealed class CataloghiComponenti(string cartellaSito, Func<string> cartellaCondivisa, EventBus bus, Action<string, Exception?> anomalia)
     {
-        private readonly ArchivioCataloghi _archivio;
-        private readonly IReadOnlyDictionary<FamigliaTreni, Fonte> _fonti;
+        private const string Nome = CartellaCondivisa.NomeComponenti;
+
+        private readonly string _cartella = Path.Combine(cartellaSito, "cataloghi");
+        private readonly SemaphoreSlim _uno = new(1, 1);
         private readonly CancellationTokenSource _arresto = new();
+        private readonly LettoreFileSincronizzato _lettore = new();
+        private volatile StatoCataloghi _stato = StatoCataloghi.Vuoto;
 
-        /// <param name="sharePoint">La cartella SharePoint in cui cercare i file.</param>
-        /// <param name="download">La cartella Download; null per non cercarci: i test non leggono mai quella vera.</param>
-        public CataloghiComponenti(string cartellaSito, Func<string> sharePoint, Func<string>? download, EventBus bus, Action<string, Exception?> anomalia)
-        {
-            _archivio = new ArchivioCataloghi(cartellaSito, anomalia);
-            _fonti = Famiglie.Tutte.ToDictionary(f => f, f => new Fonte(f, _archivio, sharePoint, download, stato => bus.Pubblica(new CatalogoCambiato(stato)), anomalia));
-        }
+        /// <summary>SHA-256 dei cataloghi in uso.</summary>
+        private string? _impronta;
 
-        /// <summary>La cartella Download dell'utente.</summary>
-        public static string CartellaDownload() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        /// <summary>L'ultimo file guardato, buono o no: finché è lo stesso non si riapre.</summary>
+        private (string Percorso, DateTime ModificatoUtc, long Lunghezza)? _guardato;
+
+        internal string CopiaLocale => Path.Combine(_cartella, Nome);
+
+        public StatoCataloghi Stato => _stato;
 
         /// <summary>Il catalogo di una famiglia; null se non c'è ancora. Non tocca il disco.</summary>
-        public CatalogoComponenti? Di(FamigliaTreni famiglia) => _fonti[famiglia].Stato.Catalogo;
+        public CatalogoComponenti? Di(FamigliaTreni famiglia) => _stato.Cataloghi.GetValueOrDefault(famiglia);
 
-        public StatoCatalogo Stato(FamigliaTreni famiglia) => _fonti[famiglia].Stato;
-
-        /// <summary>Le copie locali, subito: due piccoli file. Il resto arriva con <see cref="AggiornaAsync"/>.</summary>
+        /// <summary>La copia locale, subito: è un file piccolo. Il resto arriva con <see cref="AggiornaAsync"/>.</summary>
         public void Carica()
         {
-            foreach (var fonte in _fonti.Values) fonte.Carica();
+            try
+            {
+                if (!File.Exists(CopiaLocale)) return;
+                byte[] contenuto = File.ReadAllBytes(CopiaLocale);
+                _stato = new StatoCataloghi(DatabaseComponenti.Leggi(contenuto, _cartella), ProvenienzaCataloghi.CopiaLocale, File.GetLastWriteTimeUtc(CopiaLocale));
+                _impronta = ContenutoLetto.CalcolaImpronta(contenuto);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                anomalia("IMC Fiorenza: copia locale dei cataloghi dei componenti illeggibile, si riparte da SharePoint", ex);
+            }
         }
 
-        /// <summary>Riguarda i file Excel e rilegge quelli cambiati. Non lancia.</summary>
-        /// <param name="rileggi">Anche quelli che sembrano uguali: l'ha chiesto l'utente.</param>
-        public Task AggiornaAsync(bool rileggi = false) => Task.WhenAll(_fonti.Values.Select(f => f.AggiornaAsync(rileggi, _arresto.Token)));
+        /// <summary>Riguarda il database su SharePoint e lo rilegge se è cambiato. Non lancia.</summary>
+        /// <param name="rileggi">Anche se sembra uguale: l'ha chiesto l'utente.</param>
+        public async Task AggiornaAsync(bool rileggi = false)
+        {
+            try
+            {
+                await _uno.WaitAsync(_arresto.Token).ConfigureAwait(false);
+                try { await Task.Run(() => LeggiAsync(rileggi, _arresto.Token), _arresto.Token).ConfigureAwait(false); }
+                finally { _uno.Release(); }
+            }
+            catch (OperationCanceledException) when (_arresto.IsCancellationRequested)
+            {
+                // Il sito si sta chiudendo: resta ciò che c'era.
+            }
+            catch (Exception ex)
+            {
+                anomalia("IMC Fiorenza: cataloghi dei componenti non aggiornati", ex);
+                Ripiega(ex.Message);
+            }
+        }
 
-        /// <summary>Usa il file indicato, da adesso in poi. Se non è adatto a quella famiglia non cambia nulla.</summary>
-        /// <returns>Perché non si può usare; null se è andata bene.</returns>
-        public Task<string?> ScegliAsync(FamigliaTreni famiglia, string percorso) => _fonti[famiglia].ScegliAsync(percorso, _arresto.Token);
-
-        /// <summary>Torna a cercare il file da sé.</summary>
-        public Task TogliSceltaAsync(FamigliaTreni famiglia) => _fonti[famiglia].TogliSceltaAsync(_arresto.Token);
-
-        /// <summary>Lasciando il sito: le letture in corso si interrompono e si attendono.</summary>
-        public Task FermaAsync()
+        /// <summary>Lasciando il sito: la lettura in corso si interrompe e si attende.</summary>
+        public async Task FermaAsync()
         {
             _arresto.Cancel();
-            return Task.WhenAll(_fonti.Values.Select(f => f.FermaAsync()));
+            await _uno.WaitAsync().ConfigureAwait(false);
+            _uno.Release();
         }
 
-        /// <summary>I nomi che un file può avere: quello di sempre, anche scaricato una seconda volta («521 (1).xls»).</summary>
-        internal static Regex Nomi(FamigliaTreni famiglia) => new(
-            $@"^(?:ETR\s*)?{(famiglia == FamigliaTreni.Etr421522 ? @"421\s*[-_ ]\s*522" : "521")}(?:\s*\(\d+\))?\.xls$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-        /// <summary>Il catalogo di una sola famiglia.</summary>
-        private sealed class Fonte(FamigliaTreni famiglia, ArchivioCataloghi archivio, Func<string> sharePoint, Func<string>? download, Action<StatoCatalogo> cambiato, Action<string, Exception?> anomalia)
+        private async Task LeggiAsync(bool rileggi, CancellationToken arresto)
         {
-            private readonly SemaphoreSlim _uno = new(1, 1);
-            private readonly LettoreFileSincronizzato _lettore = new();
-            private readonly Regex _nomi = Nomi(famiglia);
-            private volatile StatoCatalogo _stato = new(famiglia, null, ProvenienzaCatalogo.Nessuna);
+            string percorso = Path.Combine(cartellaCondivisa(), Nome);
+            var file = Guarda(percorso);
+            if (!rileggi && file is not null && file == _guardato) return;
+            _guardato = null;
 
-            /// <summary>L'ultimo file usato e quelli rifiutati, per percorso: finché sono gli stessi non si riaprono.</summary>
-            private Firma? _usato;
-            private readonly Dictionary<string, (Firma Firma, string Motivo)> _rifiutati = new(StringComparer.OrdinalIgnoreCase);
-
-            private sealed record Firma(string Percorso, DateTime ModificatoUtc, long Lunghezza);
-
-            public StatoCatalogo Stato => _stato;
-
-            public void Carica()
+            var esito = await _lettore.LeggiAsync(percorso, arresto).ConfigureAwait(false);
+            arresto.ThrowIfCancellationRequested();
+            if (esito.Contenuto is not { } contenuto)
             {
-                var catalogo = archivio.Carica(famiglia);
-                _stato = new(famiglia, catalogo, catalogo is null ? ProvenienzaCatalogo.Nessuna : ProvenienzaCatalogo.CopiaLocale, archivio.Scelto(famiglia));
+                Ripiega(esito.Motivo == MotivoNonLetto.FileMancante ? $"«{Nome}» non è nella cartella SharePoint"
+                    : $"«{Nome}» non si legge da SharePoint: {EsitoLettura.Descrivi(esito.Motivo ?? MotivoNonLetto.ErroreDiLettura)}");
+                return;
             }
 
-            public Task AggiornaAsync(bool rileggi, CancellationToken arresto) => UnoAllaVoltaAsync(() => CercaAsync(rileggi, arresto), arresto);
-
-            public async Task<string?> ScegliAsync(string percorso, CancellationToken arresto)
+            try
             {
-                string? motivo = "la lettura non è riuscita";
-                await UnoAllaVoltaAsync(async () =>
-                {
-                    if (Guarda(percorso) is not { } firma)
-                    {
-                        motivo = "il file non c'è";
-                        return;
-                    }
-                    var (catalogo, perche) = await LeggiAsync(firma, arresto).ConfigureAwait(false);
-                    if (catalogo is null)
-                    {
-                        motivo = perche;
-                        return;
-                    }
-                    archivio.Scegli(famiglia, percorso);
-                    Usa(firma, catalogo, ProvenienzaCatalogo.SceltoAMano, problema: null);
-                    motivo = null;
-                }, arresto).ConfigureAwait(false);
-                return motivo;
+                var cataloghi = contenuto.Impronta == _impronta ? _stato.Cataloghi : DatabaseComponenti.Leggi(contenuto.Byte, _cartella);
+                bool daSalvare = contenuto.Impronta != _impronta || contenuto.ModificatoUtc != _stato.ModificatoUtc;
+                (_impronta, _guardato) = (contenuto.Impronta, file);
+                Mostra(new StatoCataloghi(cataloghi, ProvenienzaCataloghi.SharePoint, contenuto.ModificatoUtc));
+                if (daSalvare) Salva(contenuto);
             }
-
-            public Task TogliSceltaAsync(CancellationToken arresto) => UnoAllaVoltaAsync(() =>
+            catch (InvalidDataException ex)
             {
-                archivio.Scegli(famiglia, percorso: null);
-                return CercaAsync(rileggi: true, arresto);
-            }, arresto);
-
-            /// <summary>Attende ciò che è in corso.</summary>
-            public async Task FermaAsync()
-            {
-                await _uno.WaitAsync().ConfigureAwait(false);
-                _uno.Release();
+                _guardato = file; // rovinato finché non cambia; un errore del disco, invece, si riprova
+                string motivo = $"«{Nome}» su SharePoint non è valido: {ex.Message}";
+                if (_stato.Problema != motivo) anomalia($"IMC Fiorenza: {motivo}", ex);
+                Ripiega(motivo);
             }
+        }
 
-            private async Task UnoAllaVoltaAsync(Func<Task> lavoro, CancellationToken arresto)
+        private static (string, DateTime, long)? Guarda(string percorso)
+        {
+            try
             {
-                try
-                {
-                    await _uno.WaitAsync(arresto).ConfigureAwait(false);
-                    try { await Task.Run(lavoro, arresto).ConfigureAwait(false); }
-                    finally { _uno.Release(); }
-                }
-                catch (OperationCanceledException) when (arresto.IsCancellationRequested)
-                {
-                    // Il sito si sta chiudendo: resta ciò che c'era.
-                }
-                catch (Exception ex)
-                {
-                    anomalia($"IMC Fiorenza: catalogo {famiglia.Nome()} non aggiornato", ex);
-                    Mostra(_stato with { Problema = ex.Message });
-                }
+                var file = new FileInfo(percorso);
+                return file.Exists ? (file.FullName, file.LastWriteTimeUtc, file.Length) : null;
             }
-
-            private async Task CercaAsync(bool rileggi, CancellationToken arresto)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                string? scelto = archivio.Scelto(famiglia);
-                var problemi = new List<string>();
-                if (scelto is not null && Guarda(scelto) is null) problemi.Add($"il file scelto non si trova: {scelto}");
-                foreach (var (firma, provenienza) in Candidati(scelto))
-                {
-                    if (!rileggi && firma == _usato && _stato.Catalogo is not null)
-                    {
-                        Mostra(_stato with { Provenienza = provenienza, Scelto = scelto, Problema = Unisci(problemi) });
-                        return;
-                    }
-                    if (!rileggi && _rifiutati.TryGetValue(firma.Percorso, out var gia) && gia.Firma == firma)
-                    {
-                        problemi.Add(gia.Motivo);
-                        continue;
-                    }
-                    var (catalogo, motivo) = await LeggiAsync(firma, arresto).ConfigureAwait(false);
-                    if (catalogo is not null)
-                    {
-                        Usa(firma, catalogo, provenienza, Unisci(problemi));
-                        return;
-                    }
-                    problemi.Add(motivo!);
-                }
-                // Il file non c'è più: ciò che se ne era ricavato resta valido, ma va detto da dove viene.
-                _usato = null;
-                Mostra(_stato with { Provenienza = _stato.Catalogo is null ? ProvenienzaCatalogo.Nessuna : ProvenienzaCatalogo.CopiaLocale, Scelto = scelto, Problema = Unisci(problemi) });
+                return null; // il perché lo dirà la lettura
             }
+        }
 
-            private static string? Unisci(List<string> problemi) => problemi.Count == 0 ? null : string.Join("; ", problemi);
-
-            /// <summary>I file da provare, nell'ordine; nella stessa cartella prima il più recente.</summary>
-            private IEnumerable<(Firma, ProvenienzaCatalogo)> Candidati(string? scelto)
+        /// <summary>La copia locale ha la data del database da cui viene.</summary>
+        private void Salva(ContenutoLetto contenuto)
+        {
+            try
             {
-                if (scelto is not null && Guarda(scelto) is { } suo) yield return (suo, ProvenienzaCatalogo.SceltoAMano);
-                foreach (var firma in Dentro(sharePoint)) yield return (firma, ProvenienzaCatalogo.SharePoint);
-                if (download is null) yield break;
-                foreach (var firma in Dentro(download)) yield return (firma, ProvenienzaCatalogo.Download);
+                Directory.CreateDirectory(_cartella);
+                ScritturaAtomica.Scrivi(CopiaLocale, contenuto.Byte);
+                File.SetLastWriteTimeUtc(CopiaLocale, contenuto.ModificatoUtc);
             }
-
-            private Firma[] Dentro(Func<string> cartella)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                try
-                {
-                    var trovata = new DirectoryInfo(cartella());
-                    return trovata.Exists ? [.. trovata.EnumerateFiles("*.xls").Where(f => _nomi.IsMatch(f.Name)).OrderByDescending(f => f.LastWriteTimeUtc).Select(f => new Firma(f.FullName, f.LastWriteTimeUtc, f.Length))] : [];
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-                {
-                    return []; // la cartella non si raggiunge adesso: si prova la prossima
-                }
+                anomalia("IMC Fiorenza: copia locale dei cataloghi dei componenti non salvata", ex); // in memoria ci sono: si riprova al prossimo cambiamento
             }
+        }
 
-            private static Firma? Guarda(string percorso)
-            {
-                try
-                {
-                    var file = new FileInfo(percorso);
-                    return file.Exists ? new Firma(file.FullName, file.LastWriteTimeUtc, file.Length) : null;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                {
-                    return null;
-                }
-            }
+        /// <summary>Restano i cataloghi di prima, se ci sono.</summary>
+        private void Ripiega(string motivo) =>
+            Mostra(_stato with { Provenienza = _stato.Cataloghi.Count == 0 ? ProvenienzaCataloghi.Nessuna : ProvenienzaCataloghi.CopiaLocale, Problema = motivo });
 
-            /// <returns>Il catalogo, o perché non si può usare.</returns>
-            private async Task<(CatalogoComponenti? Catalogo, string? Motivo)> LeggiAsync(Firma firma, CancellationToken arresto)
-            {
-                string nome = Path.GetFileName(firma.Percorso);
-                var esito = await _lettore.LeggiAsync(firma.Percorso, arresto).ConfigureAwait(false);
-                arresto.ThrowIfCancellationRequested();
-                if (esito.Contenuto is not { } contenuto) return (null, $"«{nome}» non si legge: {EsitoLettura.Descrivi(esito.Motivo ?? MotivoNonLetto.ErroreDiLettura)}"); // passa da solo: si riprova la prossima volta
-                if (_stato.Catalogo is { } attuale && attuale.Origine.Impronta == contenuto.Impronta) return (attuale, null);
-                try
-                {
-                    var catalogo = EstrattoreCatalogo.Estrai(CartellaXls.Leggi(contenuto.Byte), famiglia, new OrigineCatalogo(nome, contenuto.Impronta, contenuto.ModificatoUtc, DateTime.Now));
-                    return (catalogo, null);
-                }
-                catch (InvalidDataException ex)
-                {
-                    string motivo = $"«{nome}» non è adatto al catalogo {famiglia.Nome()}: {ex.Message}";
-                    if (_rifiutati.GetValueOrDefault(firma.Percorso).Firma != firma) anomalia($"IMC Fiorenza: {motivo}", ex);
-                    _rifiutati[firma.Percorso] = (firma, motivo);
-                    return (null, motivo);
-                }
-            }
-
-            private void Usa(Firma firma, CatalogoComponenti catalogo, ProvenienzaCatalogo provenienza, string? problema)
-            {
-                bool nuovo = !ReferenceEquals(catalogo, _stato.Catalogo);
-                _usato = firma;
-                _rifiutati.Remove(firma.Percorso);
-                Mostra(new StatoCatalogo(famiglia, catalogo, provenienza, archivio.Scelto(famiglia), problema));
-                if (!nuovo) return;
-                try { archivio.Salva(catalogo); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    anomalia($"IMC Fiorenza: copia locale del catalogo {famiglia.Nome()} non salvata", ex); // il catalogo in memoria c'è: si riprova al prossimo file
-                }
-            }
-
-            private void Mostra(StatoCatalogo stato)
-            {
-                if (stato == _stato) return;
-                _stato = stato;
-                cambiato(stato);
-            }
+        private void Mostra(StatoCataloghi stato)
+        {
+            if (stato == _stato) return;
+            _stato = stato;
+            bus.Pubblica(new CataloghiCambiati(stato));
         }
     }
 }

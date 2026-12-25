@@ -8560,11 +8560,9 @@ stessa riga.
 
 **Cataloghi** (`Componenti/`).
 - `CartellaXls` + `ContenitoreXls` + `CifraturaXls` leggono il `.xls` da una copia in memoria (`FileShare.ReadWrite | Delete`), senza Excel e senza pacchetti nuovi.
-- `EstrattoreCatalogo` controlla anche **di quale treno è il file**: quello di un'altra famiglia si rifiuta, qualunque nome abbia.
+- `EstrattoreCatalogo` legge nel file **di quale treno è**: il nome del file non conta.
 - `CatalogoComponenti` è immutabile e di una famiglia sola: il costruttore rifiuta voci di due. `FamigliaTreni` decide: ETR521-S1, ETR522 e «…FNM» sono 421/522.
-- `CataloghiComponenti` cerca il file in quest'ordine: scelto a mano, SharePoint del cantiere, Download. Lo rilegge solo se cambia (data e dimensione, poi SHA-256);
-  se non si trova vale la copia in `sites\imc_fiorenza\cataloghi\`. Oggi i due file **sono solo in Download**: per averli su ogni PC vanno messi su SharePoint.
-- Impostazioni di Fiorenza, «Cataloghi dei componenti»: quanti apparati, da quale file, che cosa non va, «Scegli il file…».
+- Dal 25/12/2026 il programma non cerca più gli Excel, né in Download né altrove: i cataloghi arrivano da `componenti_fiorenza.db` su SharePoint (§6.1-nonagies-octies).
 
 **Campo di ricerca** (`ComponentSearchPicker` + `SceltaComponenteViewModel`), uno solo per tutte le pagine. Si cerca per parole, nel nome e nel PN; prima vengono le voci in
 cui ogni parola ne inizia una («piastra r» propone subito la R). Un testo fuori elenco non diventa mai una scelta: si scarta, torna quella di prima e un avviso lo dice.
@@ -8640,8 +8638,28 @@ Contenuto: §6.1-nonagies-quater, -quinquies e -sexies (commit `5d9db46`). A Mil
 **Prova.** Suite 2470/2470. Finestra in 3,7 s; a Fiorenza Panoramica, «Nuovo intervento» e Impostazioni con la scheda «Timbro e Firma (ISCOT)» e i due cataloghi letti; dati da SharePoint, nessun errore nei log. La 2.0.18
 scaricata da GitHub si è riaperta come 2.0.19 dopo 11 s. Provata solo a Fiorenza: con Outlook aperto, Milano avrebbe letto la posta vera.
 
-⚠️ **I due file dei cataloghi vanno messi su SharePoint.** Su un PC che non li trova non si può scegliere un apparato, e un intervento con una sostituzione si ferma prima di documenti e mail finché non si sceglie il file in
+⚠️ **La 2.0.19 cerca i due file dei cataloghi su SharePoint e in Download** (poi non più: §6.1-nonagies-octies). Su un PC che non li trova non si può scegliere un apparato, e un intervento con una sostituzione si ferma prima di documenti e mail finché non si sceglie il file in
 Impostazioni. ⚠️ **Non verificati**: Milano nel pacchetto definitivo, e ciò che è elencato nelle tre sezioni.
+
+### 6.1-nonagies-octies I cataloghi dei componenti in un database su SharePoint (25/12/2026) ⭐⭐⭐
+
+**Richiesta.** I cataloghi non devono dipendere dalla cartella Download: un database con tutto il necessario, nella cartella SharePoint. Sostituisce la ricerca dei `.xls` della 2.0.19.
+
+**`componenti_fiorenza.db`**, nella stessa cartella di `treni_fiorenza.db` e `strumenti_fiorenza.db` (`CartellaCondivisa.Risolvi`). Una tabella, `componenti`: `id` (l'ordine dell'elenco), `famiglia`
+(`ETR_421_522` / `ETR_521`), `nome`, `part_number` (`###` per «NULLA RISCONTRATO» e «CABLAGGIO»), unici `famiglia` + `nome`. Nessun seriale. Un file solo, ma i cataloghi restano due:
+chi cerca un apparato dice sempre di quale famiglia.
+- Caricato su SharePoint il 25/12/2026, su richiesta dell'utente: 43 apparati per i 421/522 e 49 per il 521, riletti uguali agli Excel. Non va mai nel repository (`*.db` è ignorato).
+- `DatabaseComponenti` lo legge e lo crea. Un file a cui manca una famiglia, o con una riga sbagliata, si rifiuta per intero e dice quale riga.
+- `CataloghiComponenti` lo legge soltanto, da una copia in memoria e se è cambiato (data e dimensione, poi SHA-256): all'avvio, tornando sulla finestra e aprendo le pagine che lo usano. Se manca o non è valido
+  resta l'ultima versione buona, anche in `sites\imc_fiorenza\cataloghi\componenti_fiorenza.db`.
+- `DatabaseCondiviso` è il lettore di database che `FonteTabella` (treni, rubrica) teneva per sé: ora lo usano anche i componenti, e per creare i file gli strumenti.
+
+**Quando un catalogo cambia.** Impostazioni di Fiorenza → «Cataloghi dei componenti» → «Crea da Excel…»: si scelgono uno o entrambi i rapporti (un treno di cui non si sceglie il file resta com'è), si salva il
+database e lo si mette nella cartella condivisa con lo stesso nome. Il programma non scrive mai su SharePoint da sé. «Rileggi da SharePoint» lo rilegge subito.
+
+Tolti: `ArchivioCataloghi` (copie JSON), la scelta a mano di un `.xls`, la ricerca in SharePoint e in Download per nome di file. I JSON che la 2.0.19 può aver lasciato in `cataloghi\` non si leggono più.
+
+⚠️ **La 2.0.19 non conosce il database**: continua a cercare i `.xls`. Serve la versione successiva.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

@@ -28,6 +28,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         /// <summary>Gli strumenti di misura: la tabella <c>strumenti</c>.</summary>
         public const string NomeStrumenti = "strumenti_fiorenza.db";
 
+        /// <summary>Gli apparati che si possono sostituire, con il loro PN: la tabella <c>componenti</c>, un catalogo per famiglia di treni.</summary>
+        public const string NomeComponenti = "componenti_fiorenza.db";
+
         /// <summary>I destinatari delle mail «DDC &amp; Report»: chi va in A e chi in CC.</summary>
         public const string NomeDestinatari = "destinatari_fiorenza.json";
 

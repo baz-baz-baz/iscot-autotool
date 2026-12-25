@@ -36,12 +36,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
         public override string ToString() => $"{Nome}, {Pn}"; // è il nome della riga per chi usa un lettore di schermo
     }
 
-    /// <summary>Da quale file viene un catalogo.</summary>
-    /// <param name="File">Solo il nome.</param>
-    /// <param name="Impronta">SHA-256 del contenuto: finché è la stessa, il file non si rilegge.</param>
-    /// <param name="Letto">Quando se ne sono ricavate le voci.</param>
-    public sealed record OrigineCatalogo(string File, string Impronta, DateTime ModificatoUtc, DateTime Letto);
-
     /// <summary>
     /// Gli apparati di una famiglia di treni, ognuno con un PN solo. Immutabile, tutto in memoria: cercare non tocca il disco. Un catalogo contiene
     /// solo voci della sua famiglia, e non c'è modo di averne uno con entrambe.
@@ -49,10 +43,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
     public sealed class CatalogoComponenti
     {
         /// <exception cref="ArgumentException">Una voce è di un'altra famiglia, o non ha nome o PN.</exception>
-        public CatalogoComponenti(FamigliaTreni famiglia, IEnumerable<VoceComponente> voci, OrigineCatalogo origine, IReadOnlyList<string>? avvisi = null)
+        public CatalogoComponenti(FamigliaTreni famiglia, IEnumerable<VoceComponente> voci, IReadOnlyList<string>? avvisi = null)
         {
             ArgumentNullException.ThrowIfNull(voci);
-            (Famiglia, Origine, Avvisi) = (famiglia, origine, avvisi ?? []);
+            (Famiglia, Avvisi) = (famiglia, avvisi ?? []);
             Voci = [.. voci.DistinctBy(v => VoceComponente.Normalizza(v.Nome))]; // come il menu: di un nome scritto due volte vale la prima riga
             if (Voci.FirstOrDefault(v => v.TrainGroup != famiglia) is { } altra) throw new ArgumentException($"«{altra.Nome}» è del catalogo {altra.TrainGroup.Nome()}, non {famiglia.Nome()}.", nameof(voci));
             if (Voci.Any(v => v.Nome.Trim().Length == 0 || v.Pn.Trim().Length == 0)) throw new ArgumentException("Un apparato non ha nome o PN.", nameof(voci));
@@ -60,12 +54,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
 
         public FamigliaTreni Famiglia { get; }
 
-        public OrigineCatalogo Origine { get; }
-
-        /// <summary>Nell'ordine del foglio.</summary>
+        /// <summary>Nell'ordine del foglio da cui vengono.</summary>
         public IReadOnlyList<VoceComponente> Voci { get; }
 
-        /// <summary>Ciò che nel file è strano, o che non si è potuto usare.</summary>
+        /// <summary>Ciò che nel file Excel è strano, o che non si è potuto usare; vuoto se il catalogo non viene da lì.</summary>
         public IReadOnlyList<string> Avvisi { get; }
 
         /// <summary>Quanti apparati, senza contare le voci che non sono pezzi.</summary>

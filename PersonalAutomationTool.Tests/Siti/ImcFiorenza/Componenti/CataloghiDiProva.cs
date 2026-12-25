@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 
@@ -18,6 +17,6 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti
         public static CatalogoComponenti? Di(FamigliaTreni famiglia) => famiglia == FamigliaTreni.Etr521 ? Etr521 : Etr421522;
 
         public static CatalogoComponenti Crea(FamigliaTreni famiglia, params (string Nome, string Pn)[] voci) =>
-            new(famiglia, voci.Select(v => new VoceComponente(v.Nome, v.Pn, famiglia)), new OrigineCatalogo(famiglia.NomeFile(), "impronta", DateTime.UnixEpoch, DateTime.UnixEpoch));
+            new(famiglia, voci.Select(v => new VoceComponente(v.Nome, v.Pn, famiglia)));
     }
 }

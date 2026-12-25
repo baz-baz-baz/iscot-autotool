@@ -36,7 +36,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti
 
             var senza = new SceltaComponenteViewModel(_ => null, _scelte.Add);
             senza.Mostra(FamigliaTreni.Etr521, "", "");
-            Assert.Equal((false, "Il catalogo ETR 521 non c'è ancora: in Impostazioni scegli il file «521.xls»"), (senza.Abilitato, senza.Guida));
+            Assert.Equal((false, "Il catalogo ETR 521 non c'è ancora: arriva da «componenti_fiorenza.db» nella cartella SharePoint"), (senza.Abilitato, senza.Guida));
         }
 
         /// <summary>Ogni treno vede solo il suo, scrivendo il nome o il PN.</summary>

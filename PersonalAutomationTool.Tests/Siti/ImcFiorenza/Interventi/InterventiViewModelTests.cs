@@ -386,7 +386,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.StartsWith("In Cab1 «MODULO BETA» (P/N BE.200) non è nel catalogo ETR 421/522", vm.Dettaglio.ProssimoPasso);
 
             _c.Cataloghi = famiglia => famiglia == FamigliaTreni.Etr421522 ? CataloghiDiProva.Crea(famiglia, ("MODULO BETA", "BE.200")) : null;
-            _c.Bus.Pubblica(new CatalogoCambiato(new StatoCatalogo(FamigliaTreni.Etr421522, null, ProvenienzaCatalogo.SharePoint)));
+            _c.Bus.Pubblica(new CataloghiCambiati(StatoCataloghi.Vuoto));
             Assert.False(riga.Scelta.HaErrore);
             Assert.DoesNotContain("catalogo", vm.Dettaglio.ProssimoPasso);
             await vm.FermaAsync();

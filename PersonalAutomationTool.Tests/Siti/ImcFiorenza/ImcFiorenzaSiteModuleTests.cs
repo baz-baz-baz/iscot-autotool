@@ -11,6 +11,7 @@ using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Notifiche;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza;
+using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
@@ -740,12 +741,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         [Fact]
         public void Cataloghi_DaSharePoint_FinoAllaNcEAllaMail()
         {
-            string report = Directory.CreateDirectory(Path.Combine(Condivisa, "Report")).FullName;
-            void Metti(string nome, string treno, string apparato, string pn) => File.WriteAllBytes(Path.Combine(report, nome),
-                Componenti.ScrittoreXls.Scrivi(Componenti.ScrittoreXls.Export(treno, [(apparato, pn), ("PIASTRA PNEUMATICA N", "2/563062")]), cifrato: true));
-            Metti("421 - 522.xls", "ETR521CAB1FNM_001", "SCHEDA ALFA", "AL.100");
-            Metti("521.xls", "ETR521CAB1TN_001", "MODULO BETA", "BE.200");
-            var file = Directory.GetFiles(report).ToDictionary(f => f, File.ReadAllBytes);
+            string condiviso = Path.Combine(Directory.CreateDirectory(Condivisa).FullName, "componenti_fiorenza.db");
+            byte[] file = DatabaseComponenti.Crea(
+            [
+                Componenti.CataloghiDiProva.Crea(FamigliaTreni.Etr421522, ("SCHEDA ALFA", "AL.100"), ("PIASTRA PNEUMATICA N", "2/563062")),
+                Componenti.CataloghiDiProva.Crea(FamigliaTreni.Etr521, ("MODULO BETA", "BE.200"), ("PIASTRA PNEUMATICA N", "2/563062")),
+            ]);
+            File.WriteAllBytes(condiviso, file);
 
             AmbienteWpfTest.Esegui(() =>
             {
@@ -761,8 +763,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 try
                 {
                     var cataloghi = ((ImpostazioniFiorenzaViewModel)modulo.CreaSezioneImpostazioni()!.DataContext).Cataloghi!;
-                    AttendiFinoA(() => cataloghi.Famiglie.All(f => f.HaCatalogo));
-                    Assert.All(cataloghi.Famiglie, f => Assert.Equal(("2 apparati", false), (f.Contenuto, f.HaProblema)));
+                    AttendiFinoA(() => cataloghi.Righe.All(r => r.HaCatalogo));
+                    Assert.All(cataloghi.Righe, r => Assert.Equal("2 apparati", r.Contenuto));
+                    Assert.False(cataloghi.HaProblema);
 
                     var vm = (InterventiViewModel)((InterventiView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi)!.Contenuto).DataContext;
                     vm.Comincia(Interventi.InterventoDiProva.Crea("1"), "creato");
@@ -795,13 +798,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     Disattiva(modulo);
                 }
 
-                Assert.All(file, f => Assert.Equal(f.Value, File.ReadAllBytes(f.Key)));
-                Directory.Delete(report, recursive: true);
+                Assert.Equal(file, File.ReadAllBytes(condiviso));
+                File.Delete(condiviso);
                 modulo = Avvia();
                 try
                 {
                     var cataloghi = ((ImpostazioniFiorenzaViewModel)modulo.CreaSezioneImpostazioni()!.DataContext).Cataloghi!;
-                    Assert.All(cataloghi.Famiglie, f => Assert.True(f.HaCatalogo)); // subito, prima ancora di cercare i file
+                    Assert.All(cataloghi.Righe, r => Assert.True(r.HaCatalogo)); // subito, prima ancora di guardare su SharePoint
                     var vm = (InterventiViewModel)((InterventiView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi)!.Contenuto).DataContext;
                     Assert.False(vm.Dettaglio!.Lavori[0].Sostituzioni[0].Scelta.HaErrore);
                 }

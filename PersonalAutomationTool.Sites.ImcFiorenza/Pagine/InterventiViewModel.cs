@@ -125,7 +125,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
             Allinea();
             _sottoscrizioni.Add(bus.Sottoscrivi<InterventiCambiati>(OnCambiati));
-            _sottoscrizioni.Add(bus.Sottoscrivi<CatalogoCambiato>(_ => { if (!_fermato) Dettaglio?.RileggiCataloghi(); }));
+            _sottoscrizioni.Add(bus.Sottoscrivi<CataloghiCambiati>(_ => { if (!_fermato) Dettaglio?.RileggiCataloghi(); }));
         }
 
         public ICommand CompletaCommand { get; }

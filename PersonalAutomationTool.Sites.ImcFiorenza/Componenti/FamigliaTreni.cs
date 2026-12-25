@@ -17,8 +17,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
     {
         public static IReadOnlyList<FamigliaTreni> Tutte { get; } = [FamigliaTreni.Etr421522, FamigliaTreni.Etr521];
 
-        /// <summary>Come si chiama nei file: «ETR_421_522».</summary>
+        /// <summary>Come si chiama nel database dei componenti: «ETR_421_522».</summary>
         public static string Codice(this FamigliaTreni famiglia) => famiglia == FamigliaTreni.Etr421522 ? "ETR_421_522" : "ETR_521";
+
+        /// <summary>L'inverso di <see cref="Codice"/>; null se non è un codice.</summary>
+        internal static FamigliaTreni? DaCodice(string codice)
+        {
+            foreach (var famiglia in Tutte)
+                if (famiglia.Codice().Equals(codice, StringComparison.OrdinalIgnoreCase)) return famiglia;
+            return null;
+        }
 
         /// <summary>Come la chiama chi ci lavora: «421/522».</summary>
         public static string Sigla(this FamigliaTreni famiglia) => famiglia == FamigliaTreni.Etr421522 ? "421/522" : "521";
@@ -26,7 +34,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
         /// <summary>«ETR 421/522».</summary>
         public static string Nome(this FamigliaTreni famiglia) => $"ETR {famiglia.Sigla()}";
 
-        /// <summary>Il file Excel da cui viene il suo catalogo.</summary>
+        /// <summary>Il file Excel del cantiere da cui si ricava il suo catalogo.</summary>
         public static string NomeFile(this FamigliaTreni famiglia) => famiglia == FamigliaTreni.Etr421522 ? "421 - 522.xls" : "521.xls";
 
         /// <summary>

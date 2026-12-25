@@ -17,9 +17,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
     /// </summary>
     internal static class EstrattoreCatalogo
     {
-        /// <summary>Cambia quando cambia ciò che si ricava da uno stesso file: la copia locale di una versione diversa si rifà.</summary>
-        public const int Versione = 2;
-
         private const string ColonnaNome = "Descrizione Prodotto", ColonnaPn = "Part Number Prodotto";
 
         /// <summary>I fogli dei nomi, con la prima riga di apparati: nel primo la riga 2 è il treno.</summary>
@@ -28,17 +25,27 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
         /// <summary>Le voci che il menu offre in cima e che non sono pezzi: il foglio ne scrive «###» in PN e seriali.</summary>
         private static readonly string[] SenzaPezzo = ["NULLA RISCONTRATO", "CABLAGGIO"];
 
-        /// <param name="attesa">La famiglia di cui si vuole il catalogo.</param>
-        /// <exception cref="InvalidDataException">Il file è di un'altra famiglia, o non è uno di questi; il messaggio si mostra così com'è.</exception>
-        public static CatalogoComponenti Estrai(CartellaXls file, FamigliaTreni attesa, OrigineCatalogo origine)
+        /// <summary>Come <see cref="Estrai"/>, da un file: si legge soltanto, anche se Excel lo tiene aperto.</summary>
+        /// <exception cref="InvalidDataException">Non è un file di questi; il messaggio dice quale e perché.</exception>
+        public static CatalogoComponenti Leggi(string percorso)
+        {
+            using var flusso = new FileStream(percorso, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            byte[] contenuto = new byte[flusso.Length];
+            flusso.ReadExactly(contenuto);
+            try { return Estrai(CartellaXls.Leggi(contenuto)); }
+            catch (InvalidDataException ex) { throw new InvalidDataException($"«{Path.GetFileName(percorso)}»: {ex.Message}", ex); }
+        }
+
+        /// <summary>Il catalogo della famiglia del treno che c'è scritto nel file, qualunque sia il nome del file.</summary>
+        /// <exception cref="InvalidDataException">Non è uno di questi file; il messaggio si mostra così com'è.</exception>
+        public static CatalogoComponenti Estrai(CartellaXls file)
         {
             ArgumentNullException.ThrowIfNull(file);
             var primo = file.Foglio(Elenchi[0].Foglio) ?? throw new InvalidDataException($"manca il foglio «{Elenchi[0].Foglio}»");
             string veicolo = Pulito(primo[2, Colonna(primo, Elenchi[0].Foglio, ColonnaNome)]);
-            if (Famiglie.Di(veicolo) is not { } trovata) throw new InvalidDataException("non si capisce di quale treno è il file");
-            if (trovata != attesa) throw new InvalidDataException($"il file è di un {trovata.Nome()} ({veicolo}), non di un {attesa.Nome()}");
+            if (Famiglie.Di(veicolo) is not { } famiglia) throw new InvalidDataException("non si capisce di quale treno è il file");
 
-            var voci = Speciali(file, attesa).ToList();
+            var voci = Speciali(file, famiglia).ToList();
             var avvisi = new List<string>();
             foreach (var (nome, primaRiga) in Elenchi)
             {
@@ -52,10 +59,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
                         avvisi.Add($"«{apparato}» non ha PN: non si può scegliere");
                         continue;
                     }
-                    voci.Add(new(apparato, pn, attesa));
+                    voci.Add(new(apparato, pn, famiglia));
                 }
             }
-            return voci.Any(v => !v.Speciale) ? new CatalogoComponenti(attesa, voci, origine, avvisi) : throw new InvalidDataException("nel file non c'è nessun apparato");
+            return voci.Any(v => !v.Speciale) ? new CatalogoComponenti(famiglia, voci, avvisi) : throw new InvalidDataException("nel file non c'è nessun apparato");
         }
 
         /// <summary>Solo se il file le ha davvero: l'elenco di partenza del menu è nel foglio stesso.</summary>

@@ -86,7 +86,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
 
         /// <summary>Perché non si può cercare; vuoto se si può.</summary>
         public string Guida => _famiglia is not { } famiglia ? SenzaTreno
-            : _catalogo is null ? $"Il catalogo {famiglia.Nome()} non c'è ancora: in Impostazioni scegli il file «{famiglia.NomeFile()}»" : string.Empty;
+            : _catalogo is null ? $"Il catalogo {famiglia.Nome()} non c'è ancora: arriva da «{Condivisi.CartellaCondivisa.NomeComponenti}» nella cartella SharePoint" : string.Empty;
         public bool HaGuida => Guida.Length > 0;
 
         /// <summary>Al posto dell'elenco, quando non c'è nulla.</summary>

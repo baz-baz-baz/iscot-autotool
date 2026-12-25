@@ -153,7 +153,7 @@ namespace PersonalAutomationTool.Tests.Architettura
             string[] milano = [CondivisiMilano.CartellaCondivisa.NomeTreni, CondivisiMilano.CartellaCondivisa.NomeRubrica, CondivisiMilano.CartellaCondivisa.NomeDestinatari,
                                CondivisiMilano.CartellaCondivisa.NomeStrumenti];
             string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica, CondivisiFiorenza.CartellaCondivisa.NomeDestinatari,
-                                 CondivisiFiorenza.CartellaCondivisa.NomeStrumenti];
+                                 CondivisiFiorenza.CartellaCondivisa.NomeStrumenti, CondivisiFiorenza.CartellaCondivisa.NomeComponenti];
 
             Assert.Empty(milano.Intersect(fiorenza, StringComparer.OrdinalIgnoreCase));
             Assert.All(fiorenza, nome => Assert.Contains("fiorenza", nome, StringComparison.Ordinal));

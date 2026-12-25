@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Strumenti
@@ -85,31 +86,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Strumenti
         /// </summary>
         public void Esporta(string percorso) => ScritturaAtomica.Scrivi(percorso, CreaFile(Leggi()));
 
-        internal static byte[] CreaFile(IReadOnlyList<Strumento> strumenti)
+        internal static byte[] CreaFile(IReadOnlyList<Strumento> strumenti) => DatabaseCondiviso.Crea(Ddl, (connessione, transazione) =>
         {
-            string lavoro = Path.Combine(Path.GetTempPath(), $"strumenti_{Guid.NewGuid():N}.tmp");
-            try
-            {
-                using (var connessione = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = lavoro, Pooling = false }.ToString()))
-                {
-                    connessione.Open();
-                    using var transazione = connessione.BeginTransaction();
-                    using (var comando = connessione.CreateCommand())
-                    {
-                        comando.Transaction = transazione;
-                        comando.CommandText = Ddl;
-                        comando.ExecuteNonQuery();
-                    }
-                    foreach (var s in strumenti) Scrivi(connessione, transazione, s with { Id = 0 });
-                    transazione.Commit();
-                }
-                return File.ReadAllBytes(lavoro);
-            }
-            finally
-            {
-                File.Delete(lavoro);
-            }
-        }
+            foreach (var s in strumenti) Scrivi(connessione, transazione, s with { Id = 0 });
+        });
 
         private static List<Strumento> Leggi(SqliteConnection connessione, SqliteTransaction? transazione)
         {

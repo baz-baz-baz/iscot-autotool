@@ -1,31 +1,91 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
 using PersonalAutomationTool.Shell.Infrastruttura;
+using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
 {
-    /// <summary>I due cataloghi degli apparati nelle Impostazioni: quanti ne hanno, da quale file vengono e che cosa non va. Dal thread UI.</summary>
+    /// <summary>Le finestre di Windows che la scheda apre; i test ne danno di finte.</summary>
+    /// <param name="ScegliExcel">I file Excel di uno o più treni; null se si annulla.</param>
+    /// <param name="DoveSalvare">Dove mettere il database nuovo, dato il suo nome; null se si annulla.</param>
+    internal sealed record DialoghiCataloghi(Func<IReadOnlyList<string>?> ScegliExcel, Func<string, string?> DoveSalvare)
+    {
+        public static DialoghiCataloghi DiWindows() => new(
+            () =>
+            {
+                var dialogo = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = $"I file Excel degli apparati: {string.Join(" e ", Famiglie.Tutte.Select(f => $"«{f.NomeFile()}»"))}, uno o entrambi", Filter = "Cartella di Excel 97-2003 (*.xls)|*.xls", Multiselect = true, CheckFileExists = true,
+                };
+                return Apri(dialogo) ? dialogo.FileNames : null;
+            },
+            nome =>
+            {
+                var dialogo = new Microsoft.Win32.SaveFileDialog { Title = "Il database dei componenti per SharePoint", FileName = nome, DefaultExt = ".db", Filter = "Database (*.db)|*.db", OverwritePrompt = true };
+                return Apri(dialogo) ? dialogo.FileName : null;
+            });
+
+        private static bool Apri(Microsoft.Win32.CommonDialog dialogo) =>
+            (Application.Current?.MainWindow is { } finestra ? dialogo.ShowDialog(finestra) : dialogo.ShowDialog()) == true;
+    }
+
+    /// <summary>Il catalogo di una famiglia di treni nelle Impostazioni.</summary>
+    /// <param name="Contenuto">Es. «43 apparati».</param>
+    public sealed record RigaCatalogo(string Titolo, string Contenuto, bool HaCatalogo);
+
+    /// <summary>
+    /// I cataloghi degli apparati nelle Impostazioni: quanti ne hanno, di quando sono e che cosa non va. «Crea da Excel» prepara il database nuovo da
+    /// mettere nella cartella condivisa: il programma non scrive mai su SharePoint. Dal thread UI.
+    /// </summary>
     public sealed class CataloghiViewModel : ViewModelBase
     {
         private readonly CataloghiComponenti _cataloghi;
+        private readonly DialoghiCataloghi _dialoghi;
+        private StatoCataloghi _stato;
 
-        /// <param name="scegliFile">Chiede un file Excel, dato il titolo della finestra; null se si annulla.</param>
-        internal CataloghiViewModel(CataloghiComponenti cataloghi, Func<string, string?> scegliFile)
+        internal CataloghiViewModel(CataloghiComponenti cataloghi, DialoghiCataloghi dialoghi)
         {
-            _cataloghi = cataloghi;
-            Famiglie = [.. Componenti.Famiglie.Tutte.Select(f => new CatalogoFamigliaViewModel(cataloghi, f, scegliFile))];
+            (_cataloghi, _dialoghi, _stato) = (cataloghi, dialoghi, cataloghi.Stato);
             RileggiCommand = new RelayCommand(_ => _ = RileggiAsync(), _ => !InCorso);
+            CreaCommand = new RelayCommand(_ => _ = CreaAsync(), _ => !InCorso);
         }
 
         /// <summary>Uno per famiglia di treni, mai insieme.</summary>
-        public IReadOnlyList<CatalogoFamigliaViewModel> Famiglie { get; }
+        public IReadOnlyList<RigaCatalogo> Righe =>
+            [.. Famiglie.Tutte.Select(f => _stato.Cataloghi.GetValueOrDefault(f) is { } c ? new RigaCatalogo($"Catalogo {f.Nome()}", Quanti(c), true) : new RigaCatalogo($"Catalogo {f.Nome()}", "non c'è ancora", false))];
 
-        /// <summary>«Rileggi i file»: anche quelli che sembrano uguali.</summary>
+        /// <summary>Da dove vengono, e di quando sono.</summary>
+        public string Provenienza => _stato.Provenienza switch
+        {
+            ProvenienzaCataloghi.SharePoint => $"Dalla cartella SharePoint: «{CartellaCondivisa.NomeComponenti}» del {Data}",
+            ProvenienzaCataloghi.CopiaLocale => $"Dalla copia su questo PC: «{CartellaCondivisa.NomeComponenti}» del {Data}",
+            _ => $"Arrivano da «{CartellaCondivisa.NomeComponenti}», nella cartella SharePoint del cantiere",
+        };
+
+        private string Data => (_stato.ModificatoUtc?.ToLocalTime() ?? default).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+
+        /// <summary>Perché non si usa il database su SharePoint; vuoto se va tutto bene.</summary>
+        public string Problema => _stato.Problema ?? string.Empty;
+        public bool HaProblema => Problema.Length > 0;
+
+        private string _messaggio = string.Empty;
+        /// <summary>Com'è andata l'ultima «Crea da Excel»; vuoto se non la si è usata.</summary>
+        public string Messaggio { get => _messaggio; private set { if (SetProperty(ref _messaggio, value)) OnPropertyChanged(nameof(HaMessaggio)); } }
+        public bool HaMessaggio => Messaggio.Length > 0;
+
+        private bool _errore;
+        public bool Errore { get => _errore; private set => SetProperty(ref _errore, value); }
+
+        /// <summary>«Rileggi da SharePoint»: anche se sembra uguale.</summary>
         public ICommand RileggiCommand { get; }
+
+        public ICommand CreaCommand { get; }
 
         private bool _inCorso;
         public bool InCorso
@@ -40,87 +100,54 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
             InCorso = true;
             try { await _cataloghi.AggiornaAsync(rileggi: true); }
             finally { InCorso = false; }
-            foreach (var famiglia in Famiglie) famiglia.Applica(_cataloghi.Stato(famiglia.Famiglia));
+            Applica(_cataloghi.Stato);
         }
 
-        /// <summary>Un catalogo è cambiato.</summary>
-        internal void Applica(StatoCatalogo stato) => Famiglie.First(f => f.Famiglia == stato.Famiglia).Applica(stato);
-
-        internal static string? ScegliFileDiWindows(string titolo)
+        /// <summary>
+        /// Dai file Excel al database nuovo. Un treno di cui non si sceglie il file resta com'è adesso: così se ne aggiorna anche uno solo.
+        /// </summary>
+        internal async Task CreaAsync()
         {
-            var dialogo = new Microsoft.Win32.OpenFileDialog { Title = titolo, Filter = "Cartella di Excel 97-2003 (*.xls)|*.xls", CheckFileExists = true };
-            return dialogo.ShowDialog() == true ? dialogo.FileName : null;
-        }
-    }
-
-    /// <summary>Il catalogo di una famiglia di treni nelle Impostazioni.</summary>
-    public sealed class CatalogoFamigliaViewModel : ViewModelBase
-    {
-        private readonly CataloghiComponenti _cataloghi;
-        private readonly Func<string, string?> _scegliFile;
-        private StatoCatalogo _stato;
-        private string? _rifiuto;
-
-        internal CatalogoFamigliaViewModel(CataloghiComponenti cataloghi, FamigliaTreni famiglia, Func<string, string?> scegliFile)
-        {
-            (_cataloghi, Famiglia, _scegliFile) = (cataloghi, famiglia, scegliFile);
-            _stato = cataloghi.Stato(famiglia);
-            ScegliCommand = new RelayCommand(_ => _ = ScegliAsync());
-            CercaDaSeCommand = new RelayCommand(_ => _ = CercaDaSeAsync());
-        }
-
-        internal FamigliaTreni Famiglia { get; }
-
-        public string Titolo => $"Catalogo {Famiglia.Nome()}";
-
-        /// <summary>Es. «43 apparati».</summary>
-        public string Contenuto => _stato.Catalogo is { } c ? $"{c.Apparati} apparati" : "Non c'è ancora";
-        public bool HaCatalogo => _stato.Catalogo is not null;
-
-        /// <summary>Da quale file viene, e di quando.</summary>
-        public string Provenienza => _stato.Catalogo is not { } c
-            ? $"Serve il file «{Famiglia.NomeFile()}»: mettilo nella cartella SharePoint del cantiere o in Download, oppure sceglilo qui."
-            : $"«{c.Origine.File}» del {c.Origine.ModificatoUtc.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}, " + _stato.Provenienza switch
+            if (InCorso || _dialoghi.ScegliExcel() is not { Count: > 0 } file) return;
+            InCorso = true;
+            Di("Leggo i file…", errore: false);
+            try
             {
-                ProvenienzaCatalogo.SceltoAMano => "scelto a mano",
-                ProvenienzaCatalogo.SharePoint => "dalla cartella SharePoint",
-                ProvenienzaCatalogo.Download => "dalla cartella Download",
-                _ => $"copia salvata su questo PC il {c.Origine.Letto.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}",
-            };
-
-        /// <summary>Perché un file non si è potuto usare; vuoto se va tutto bene.</summary>
-        public string Problema => _rifiuto ?? _stato.Problema ?? string.Empty;
-        public bool HaProblema => Problema.Length > 0;
-
-        /// <summary>Ciò che nel file è strano, da far correggere a chi lo mantiene.</summary>
-        public IReadOnlyList<string> Avvisi => _stato.Catalogo?.Avvisi ?? [];
-        public bool HaAvvisi => Avvisi.Count > 0;
-
-        /// <summary>Il file è stato scelto a mano: si può tornare a cercarlo da sé.</summary>
-        public bool Scelto => _stato.Scelto is not null;
-
-        public ICommand ScegliCommand { get; }
-        public ICommand CercaDaSeCommand { get; }
-
-        internal async Task ScegliAsync()
-        {
-            if (_scegliFile($"Il file degli apparati {Famiglia.Nome()} («{Famiglia.NomeFile()}»)") is not { } percorso) return;
-            string? motivo = await _cataloghi.ScegliAsync(Famiglia, percorso);
-            Applica(_cataloghi.Stato(Famiglia));
-            _rifiuto = motivo is null ? null : $"File non usato: {motivo}";
-            OnPropertyChanged(string.Empty);
+                var letti = await Task.Run(() => file.Select(EstrattoreCatalogo.Leggi).ToList());
+                if (letti.GroupBy(c => c.Famiglia).FirstOrDefault(g => g.Count() > 1) is { } doppi) throw new InvalidDataException($"più di un file è del catalogo {doppi.Key.Nome()}: scegline uno");
+                var cataloghi = Famiglie.Tutte.Select(f => letti.FirstOrDefault(c => c.Famiglia == f) ?? _cataloghi.Di(f)
+                    ?? throw new InvalidDataException($"manca il catalogo {f.Nome()}: scegli anche «{f.NomeFile()}»")).ToList();
+                if (_dialoghi.DoveSalvare(CartellaCondivisa.NomeComponenti) is not { } dove)
+                {
+                    Di(string.Empty, errore: false);
+                    return;
+                }
+                await Task.Run(() => ScritturaAtomica.Scrivi(dove, DatabaseComponenti.Crea(cataloghi)));
+                Di(string.Join(Environment.NewLine,
+                [
+                    $"Creato in {dove}: {string.Join(", ", cataloghi.Select(c => $"{c.Famiglia.Nome()} {Quanti(c)}"))}. Mettilo nella cartella condivisa con il nome «{CartellaCondivisa.NomeComponenti}»: arriverà da solo a tutti.",
+                    .. letti.SelectMany(c => c.Avvisi),
+                ]), errore: false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Di($"Database non creato: {ex.Message}", errore: true);
+            }
+            finally
+            {
+                InCorso = false;
+            }
         }
 
-        internal async Task CercaDaSeAsync()
+        /// <summary>I cataloghi sono cambiati.</summary>
+        internal void Applica(StatoCataloghi stato)
         {
-            await _cataloghi.TogliSceltaAsync(Famiglia);
-            Applica(_cataloghi.Stato(Famiglia));
+            _stato = stato;
+            foreach (string proprieta in new[] { nameof(Righe), nameof(Provenienza), nameof(Problema), nameof(HaProblema) }) OnPropertyChanged(proprieta);
         }
 
-        internal void Applica(StatoCatalogo stato)
-        {
-            (_stato, _rifiuto) = (stato, null);
-            OnPropertyChanged(string.Empty);
-        }
+        private void Di(string messaggio, bool errore) => (Errore, Messaggio) = (errore, messaggio);
+
+        private static string Quanti(CatalogoComponenti catalogo) => $"{catalogo.Apparati} apparati";
     }
 }

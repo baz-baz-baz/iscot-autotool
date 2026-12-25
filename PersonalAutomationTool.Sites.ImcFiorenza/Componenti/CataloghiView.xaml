@@ -9,43 +9,39 @@
     </UserControl.Resources>
     <Border Style="{StaticResource TemaCard}">
         <StackPanel>
-            <DockPanel>
-                <Button x:Name="BtnRileggi" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0" Style="{StaticResource TemaPulsante}" Command="{Binding RileggiCommand}"
-                        Content="Rileggi i file" ToolTip="Cerca di nuovo i due file e li rilegge anche se sembrano uguali"/>
-                <StackPanel>
-                    <TextBlock Text="Cataloghi dei componenti" Style="{StaticResource TemaTitoloCard}"/>
-                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
-                               Text="Nome e part number degli apparati che si possono sostituire, dai file Excel del cantiere. Ogni famiglia di treni ha il suo: un apparato dell'altra non si può scegliere. I file si leggono soltanto."/>
-                </StackPanel>
-            </DockPanel>
-            <ItemsControl x:Name="ElencoCataloghi" ItemsSource="{Binding Famiglie}" Focusable="False">
+            <TextBlock Text="Cataloghi dei componenti" Style="{StaticResource TemaTitoloCard}"/>
+            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0"
+                       Text="Nome e part number degli apparati che si possono sostituire. Ogni famiglia di treni ha il suo: un apparato dell'altra non si può scegliere."/>
+            <ItemsControl x:Name="ElencoCataloghi" ItemsSource="{Binding Righe}" Focusable="False" Margin="0,8,0,0">
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type componenti:CatalogoFamigliaViewModel}">
-                        <DockPanel Margin="0,16,0,0">
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
-                                <Button Style="{StaticResource TemaPulsante}" Command="{Binding CercaDaSeCommand}" Content="Cerca da sé" Margin="0,0,8,0"
-                                        ToolTip="Torna a cercare il file nella cartella SharePoint e in Download" Visibility="{Binding Scelto, Converter={StaticResource VisibileSeVero}}"/>
-                                <Button Style="{StaticResource TemaPulsante}" Command="{Binding ScegliCommand}" Content="Scegli il file…"/>
-                            </StackPanel>
-                            <StackPanel>
-                                <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource BrushTesto}">
-                                    <Run Text="{Binding Titolo, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" · "/><Run Text="{Binding Contenuto, Mode=OneWay}"/>
-                                </TextBlock>
-                                <TextBlock Text="{Binding Provenienza, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto2}" Margin="0,3,0,0"/>
-                                <TextBlock Text="{Binding Problema, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushPericolo}" Margin="0,3,0,0"
-                                           Visibility="{Binding HaProblema, Converter={StaticResource VisibileSeVero}}"/>
-                                <ItemsControl ItemsSource="{Binding Avvisi}" Focusable="False" Visibility="{Binding HaAvvisi, Converter={StaticResource VisibileSeVero}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,3,0,0"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </DockPanel>
+                    <DataTemplate DataType="{x:Type componenti:RigaCatalogo}">
+                        <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource BrushTesto}" Margin="0,4,0,0">
+                            <Run Text="{Binding Titolo, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" · "/><Run Text="{Binding Contenuto, Mode=OneWay}"/>
+                        </TextBlock>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock x:Name="TxtProvenienza" Text="{Binding Provenienza, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto2}" Margin="0,8,0,0"/>
+            <TextBlock Text="{Binding Problema, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,3,0,0"
+                       Visibility="{Binding HaProblema, Converter={StaticResource VisibileSeVero}}"/>
+            <WrapPanel Margin="0,14,0,0">
+                <Button x:Name="BtnRileggi" Style="{StaticResource TemaPulsante}" Command="{Binding RileggiCommand}" Content="Rileggi da SharePoint" Margin="0,0,8,0"/>
+                <Button x:Name="BtnCrea" Style="{StaticResource TemaPulsante}" Command="{Binding CreaCommand}" Content="Crea da Excel…"
+                        ToolTip="Quando i cataloghi cambiano: dai file «421 - 522.xls» e «521.xls» prepara il database da mettere su SharePoint"/>
+            </WrapPanel>
+            <TextBlock x:Name="TxtMessaggio" Text="{Binding Messaggio, Mode=OneWay}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Visibility="{Binding HaMessaggio, Converter={StaticResource VisibileSeVero}}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Errore}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
         </StackPanel>
     </Border>
 </UserControl>

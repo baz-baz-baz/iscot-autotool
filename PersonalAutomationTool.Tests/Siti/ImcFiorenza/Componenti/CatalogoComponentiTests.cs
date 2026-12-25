@@ -13,9 +13,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti
     {
         private const string Etr522 = "ETR521CAB2FNM_099", Etr521 = "ETR521CAB1TN_001";
 
-        private static readonly OrigineCatalogo Origine = new("prova.xls", "abc", DateTime.UnixEpoch, DateTime.UnixEpoch);
-
-        private static CatalogoComponenti Estrai(byte[] file, FamigliaTreni famiglia) => EstrattoreCatalogo.Estrai(CartellaXls.Leggi(file), famiglia, Origine);
+        private static CatalogoComponenti Estrai(byte[] file) => EstrattoreCatalogo.Estrai(CartellaXls.Leggi(file));
 
         private static List<(string Nome, string[][] Righe)> Export522() => ScrittoreXls.Export(Etr522,
             [("QUADRO  ÈLITE", " QE.100 "), ("PIASTRA N", "2/77"), ("SENZA CODICE", ""), ("ANTENNA €", "1234567")], [("PIASTRA R", "2/77")],
@@ -40,7 +38,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti
         [InlineData(true, false, 41)] // i testi continuano nel record successivo, anche a metà parola
         public void Estrae_UnPnPerApparato_QuelloDelMenu(bool cifrato, bool piccolo, int limite)
         {
-            var catalogo = Estrai(ScrittoreXls.Scrivi(Export522(), cifrato, piccolo: piccolo, limite: limite), FamigliaTreni.Etr421522);
+            var catalogo = Estrai(ScrittoreXls.Scrivi(Export522(), cifrato, piccolo: piccolo, limite: limite));
 
             Assert.Equal(
             [
@@ -53,18 +51,16 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti
         }
 
         [Fact]
-        public void FileDellAltraFamiglia_SiRifiuta()
+        public void Famiglia_LaDiceIlFile()
         {
-            byte[] file521 = ScrittoreXls.Scrivi(ScrittoreXls.Export(Etr521, [("MODULO", "M.1")]));
-            Assert.Single(Estrai(file521, FamigliaTreni.Etr521).Voci, v => !v.Speciale);
-            Assert.Contains("il file è di un ETR 521", Assert.Throws<InvalidDataException>(() => Estrai(file521, FamigliaTreni.Etr421522)).Message);
-            Assert.Contains("il file è di un ETR 421/522", Assert.Throws<InvalidDataException>(() => Estrai(ScrittoreXls.Scrivi(Export522()), FamigliaTreni.Etr521)).Message);
+            Assert.Equal(FamigliaTreni.Etr521, Estrai(ScrittoreXls.Scrivi(ScrittoreXls.Export(Etr521, [("MODULO", "M.1")]))).Famiglia);
+            Assert.Equal(FamigliaTreni.Etr421522, Estrai(ScrittoreXls.Scrivi(Export522())).Famiglia);
         }
 
         [Fact]
         public void FileNonAdatto_DiceChecosaManca()
         {
-            string Motivo(byte[] file) => Assert.Throws<InvalidDataException>(() => Estrai(file, FamigliaTreni.Etr421522)).Message;
+            string Motivo(byte[] file) => Assert.Throws<InvalidDataException>(() => Estrai(file)).Message;
 
             Assert.Equal("manca il foglio «Rapporto1_1»", Motivo(ScrittoreXls.Scrivi([("Foglio1", [["a"]])])));
             Assert.Equal("nel foglio «Rapporto1_1» manca la colonna «Descrizione Prodotto»", Motivo(ScrittoreXls.Scrivi([("Rapporto1_1", [["a"]])])));
@@ -86,7 +82,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti
                 byte[] rovinato = [.. intero];
                 if (n % 2 == 0) rovinato = rovinato[..caso.Next(rovinato.Length)];
                 else for (int b = 0; b < 12; b++) rovinato[caso.Next(rovinato.Length)] = (byte)caso.Next(256);
-                try { Estrai(rovinato, FamigliaTreni.Etr421522); }
+                try { Estrai(rovinato); }
                 catch (InvalidDataException) { }
             }
         }
@@ -155,8 +151,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti
         public void DueFamiglieInsieme_Impossibile()
         {
             var tutte = CataloghiDiProva.Etr421522.Voci.Concat(CataloghiDiProva.Etr521.Voci);
-            Assert.Throws<ArgumentException>(() => new CatalogoComponenti(FamigliaTreni.Etr521, tutte, Origine));
-            Assert.Throws<ArgumentException>(() => new CatalogoComponenti(FamigliaTreni.Etr521, [new("SENZA PN", " ", FamigliaTreni.Etr521)], Origine));
+            Assert.Throws<ArgumentException>(() => new CatalogoComponenti(FamigliaTreni.Etr521, tutte));
+            Assert.Throws<ArgumentException>(() => new CatalogoComponenti(FamigliaTreni.Etr521, [new("SENZA PN", " ", FamigliaTreni.Etr521)]));
         }
     }
 }

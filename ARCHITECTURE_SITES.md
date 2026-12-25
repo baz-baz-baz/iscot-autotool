@@ -207,7 +207,7 @@ ETR500 MILANO`. A tenerli separati sono i nomi, che non devono mai coincidere (l
 | Sito | Treni | Mail | Strumenti |
 |---|---|---|---|
 | Milano | `train_software.db` (`flotte`) | `emails.db` (rubrica), `destinatari_predefiniti.json` | `strumenti_milano.db` |
-| Fiorenza | `treni_fiorenza.db` (`flotte`) | `emails_fiorenza.db` (rubrica), `destinatari_fiorenza.json` | `strumenti_fiorenza.db` |
+| Fiorenza | `treni_fiorenza.db` (`flotte`) | `emails_fiorenza.db` (rubrica), `destinatari_fiorenza.json` | `strumenti_fiorenza.db`, `componenti_fiorenza.db` |
 
 **Dove si cerca la cartella.** Desktop, profilo dell'utente, OneDrive e la giunzione `C:\SP_Sync`. Su un PC che la tiene
 altrove si indica nella cartella del sito: `CartellaDatiCondivisi` in `paths_config.json` (Milano) o in
