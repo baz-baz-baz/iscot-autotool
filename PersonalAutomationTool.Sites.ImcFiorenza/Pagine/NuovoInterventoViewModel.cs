@@ -31,9 +31,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// aggiorna a ogni tasto e mostra ciò che si creerà.
     ///
     /// <para>
-    /// Impianto e avviso non finiscono nei nomi delle cartelle: servono dopo, a documenti e mail. Un ordine di lavoro del cliente li porta già nel
-    /// nome, con treno e cabina: lasciandolo sulla pagina si compila da sola (<see cref="CompilaDaOrdini"/>). Create le cartelle,
-    /// l'intervento passa a <see cref="Creato"/> e il modulo torna vuoto.
+    /// L'avviso del cliente qui non si chiede: per creare le cartelle non serve, si scrive poi nell'intervento. Un ordine di lavoro lo porta già nel
+    /// nome, con treno e cabina: lasciandolo sulla pagina si compila da sola (<see cref="CompilaDaOrdini"/>), e l'avviso entra con lui. Create le
+    /// cartelle, l'intervento passa a <see cref="Creato"/> e il modulo torna vuoto.
     /// </para>
     ///
     /// <para>Vive quanto l'attivazione del sito: cambiando pagina ciò che si è scritto resta. Dal thread UI; disco e database fuori.</para>
@@ -142,14 +142,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private string _impianto = Interventi.Impianti.Fiorenza;
         public string Impianto { get => _impianto; set { if (value is not null) Cambia(ref _impianto, Interventi.Impianti.Valido(value)); } }
 
-        private string _avviso1 = string.Empty;
-        /// <summary>Il numero dell'avviso del cliente; può mancare, si aggiunge anche dopo.</summary>
-        public string Avviso1 { get => _avviso1; set => Cambia(ref _avviso1, value ?? string.Empty); }
-
-        private string _avviso2 = string.Empty;
-        /// <summary>Vuoto: è lo stesso del primo.</summary>
-        public string Avviso2 { get => _avviso2; set => Cambia(ref _avviso2, value ?? string.Empty); }
-
         private string _ordiniUsati = string.Empty;
         /// <summary>I nomi degli ordini di lavoro da copiare nella cartella del treno; vuoto se nessuno.</summary>
         public string OrdiniUsati { get => _ordiniUsati; private set { if (SetProperty(ref _ordiniUsati, value)) OnPropertyChanged(nameof(HaOrdini)); } }
@@ -179,7 +171,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 {
                     Ticket2 = string.Empty;
                     Treno2 = string.Empty;
-                    Avviso2 = string.Empty;
                     Cabina2 = null;
                 }
                 Cambia(ref _conSecondo, value);
@@ -432,7 +423,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         {
             Tipo = null;
             Impianto = Interventi.Impianti.Fiorenza;
-            Ticket1 = Treno1 = Avviso1 = string.Empty;
+            Ticket1 = Treno1 = string.Empty;
             TogliOrdini();
             Cabina1 = null;
             ConSecondo = false;
@@ -450,7 +441,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         }
 
         /// <summary>
-        /// Riempie tipo, treno, cabina e avviso dal nome degli ordini di lavoro: uno, o due per due cabine o due treni dello stesso tipo. Restano da
+        /// Riempie tipo, treno e cabina dal nome degli ordini di lavoro: uno, o due per due cabine o due treni dello stesso tipo. Restano da
         /// scrivere i ticket. I PDF si copiano nella cartella del treno quando nasce, con il nome che hanno nelle mail. Una scansione che si chiama in
         /// un altro modo non riempie nulla, ma entra anche lei.
         /// </summary>
@@ -478,8 +469,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 Mostra("Il nome della scansione non dice il treno: compila tu i campi. Creando le cartelle, l'OdL entra nell'intervento e prende il nome giusto.", errore: false);
                 return;
             }
-            var lavori = ordini.SelectMany(o => o.Ordine.Cabine.Select(c => (o.Ordine.Treno, Cabina: c, o.Ordine.Avviso))).GroupBy(l => (l.Treno, l.Cabina))
-                .Select(g => (g.Key.Treno, g.Key.Cabina, Avviso: OrdineDiLavoro.Unisci(g.Select(l => l.Avviso)))).OrderBy(l => l.Treno, StringComparer.Ordinal).ThenBy(l => l.Cabina, StringComparer.Ordinal).ToList();
+            var lavori = ordini.SelectMany(o => o.Ordine.Cabine.Select(c => (o.Ordine.Treno, Cabina: c))).Distinct()
+                .OrderBy(l => l.Treno, StringComparer.Ordinal).ThenBy(l => l.Cabina, StringComparer.Ordinal).ToList();
             if (ordini.Select(o => o.Ordine.Tipo).Distinct().Count() > 1 || lavori.Count > 2)
             {
                 Mostra("Un intervento ha al massimo due cabine, o due treni dello stesso tipo: scegli solo i suoi ordini di lavoro.", errore: true);
@@ -493,31 +484,37 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             }
 
             Tipo = tipo;
-            (Treno1, Cabina1, Avviso1) = lavori[0];
+            (Treno1, Cabina1) = lavori[0];
             ConSecondo = lavori.Count == 2;
             if (ConSecondo)
             {
                 Treno2 = lavori[1].Treno == Treno1 ? string.Empty : lavori[1].Treno;
                 Cabina2 = lavori[1].Cabina;
-                Avviso2 = lavori[1].Avviso == Avviso1 ? string.Empty : lavori[1].Avviso;
             }
             _ordini = ordini;
             Annota();
         }
 
-        /// <summary>L'intervento che comincia con queste cartelle. Gli ordini di lavoro che dicono un altro treno non si usano: il modulo è cambiato dopo.</summary>
+        /// <summary>
+        /// L'intervento che comincia con queste cartelle. Gli ordini di lavoro che dicono un altro treno non si usano: il modulo è cambiato dopo. Ogni
+        /// lavoro prende l'avviso dei suoi ordini; senza, resta vuoto e si scrive nell'intervento.
+        /// </summary>
         /// <returns>Anche i PDF da copiare: da dove, con che nome, di quali lavori.</returns>
         private (Intervento Intervento, IReadOnlyList<(string File, string Nome, IReadOnlyList<LavoroCabina> Suoi)> Ordini) Comincia(DatiIntervento dati, IReadOnlyList<CartellaPrevista> cartelle)
         {
-            LavoroCabina Lavoro(TicketIntervento t, string avviso) => new(t.Ticket, t.Treno, t.Cabina, t.Software, avviso);
-            string primo = Avviso1.Trim(), secondo = Avviso2.Trim();
+            static LavoroCabina Lavoro(TicketIntervento t) => new(t.Ticket, t.Treno, t.Cabina, t.Software);
+            static bool Vale(IReadOnlyList<LavoroCabina> suoi, LavoroCabina lavoro) => suoi.Any(s => (s.Treno, s.Cabina) == (lavoro.Treno, lavoro.Cabina));
             // Due ticket sulla stessa cabina sono un lavoro solo, con una mail sola: di solito due apparati sostituiti, uno per NC.
-            LavoroCabina[] lavori = dati.Secondo is not { } altro ? [Lavoro(dati.Primo, primo)]
-                : (altro.Treno, altro.Cabina) != (dati.Primo.Treno, dati.Primo.Cabina) ? [Lavoro(dati.Primo, primo), Lavoro(altro, secondo.Length == 0 ? primo : secondo)]
-                : [Lavoro(dati.Primo, OrdineDiLavoro.Unisci([primo, secondo])) with { AltriTicket = altro.Ticket == dati.Primo.Ticket ? [] : [altro.Ticket] }];
-            var ordini = _ordini.Select(o => (o.File, o.Ordine, Suoi: o.Ordine.Suoi(dati.Tipo, lavori))).Where(o => o.Suoi.Count > 0)
-                .Select(o => (o.File, Nome: o.Ordine.NomeGiusto(o.Suoi), o.Suoi)).DistinctBy(o => o.Nome, StringComparer.OrdinalIgnoreCase).ToList();
-            lavori = [.. lavori.Select(l => l with { OrdineDiLavoro = ordini.FirstOrDefault(o => o.Suoi.Any(s => (s.Treno, s.Cabina) == (l.Treno, l.Cabina))).Nome })];
+            LavoroCabina[] lavori = dati.Secondo is not { } altro ? [Lavoro(dati.Primo)]
+                : (altro.Treno, altro.Cabina) != (dati.Primo.Treno, dati.Primo.Cabina) ? [Lavoro(dati.Primo), Lavoro(altro)]
+                : [Lavoro(dati.Primo) with { AltriTicket = altro.Ticket == dati.Primo.Ticket ? [] : [altro.Ticket] }];
+            var usati = _ordini.Select(o => (o.File, o.Ordine, Suoi: o.Ordine.Suoi(dati.Tipo, lavori))).Where(o => o.Suoi.Count > 0).ToList();
+            var ordini = usati.Select(o => (o.File, Nome: o.Ordine.NomeGiusto(o.Suoi), o.Suoi)).DistinctBy(o => o.Nome, StringComparer.OrdinalIgnoreCase).ToList();
+            lavori = [.. lavori.Select(l => l with
+            {
+                Avviso = OrdineDiLavoro.Unisci(usati.Where(o => Vale(o.Suoi, l)).Select(o => o.Ordine.Avviso)),
+                OrdineDiLavoro = ordini.FirstOrDefault(o => Vale(o.Suoi, l)).Nome,
+            })];
             // Una cabina ha un ordine di lavoro; se ne arrivano altri, si allegano alle mail.
             string[] altriOrdini = [.. ordini.Select(o => o.Nome).Except(lavori.Select(l => l.OrdineDiLavoro ?? string.Empty))];
             return (new Intervento

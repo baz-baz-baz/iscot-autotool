@@ -235,25 +235,7 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-
-                                    <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,16,0,0">
-                                        <TextBlock Style="{StaticResource TemaEtichettaCampo}" TextTrimming="CharacterEllipsis">
-                                            <Run Text="Avviso 1"/>
-                                            <Run Text="· per mail e documenti, anche dopo" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
-                                        </TextBlock>
-                                        <TextBox x:Name="TxtAvviso1" Style="{StaticResource Campo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso1, UpdateSourceTrigger=PropertyChanged}"
-                                                 AutomationProperties.Name="Avviso 1" ToolTip="Il numero dell'avviso del cliente, quello dell'OdL"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,16,0,0" Visibility="{Binding ConSecondo, Converter={StaticResource VisibileSeVero}}">
-                                        <TextBlock Style="{StaticResource TemaEtichettaCampo}" TextTrimming="CharacterEllipsis">
-                                            <Run Text="Avviso 2"/>
-                                            <Run Text="· vuoto se è lo stesso" FontWeight="Normal" Foreground="{DynamicResource BrushTesto3}"/>
-                                        </TextBlock>
-                                        <TextBox x:Name="TxtAvviso2" Style="{StaticResource Campo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso2, UpdateSourceTrigger=PropertyChanged}"
-                                                 AutomationProperties.Name="Avviso 2"/>
-                                    </StackPanel>
 
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="Ticket 1" Style="{StaticResource TemaEtichettaCampo}"/>

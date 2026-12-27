@@ -8278,7 +8278,7 @@ Il pulsante è uno, «Completa intervento», e si può ripremere sempre: fa solo
 
 | Passo | Classe | Regola |
 |---|---|---|
-| Si comincia | `NuovoInterventoViewModel`, `OrdineDiLavoro` | Trascinando l'OdL si compilano tipo, treno, cabina e avviso. Restano da scrivere i ticket |
+| Si comincia | `NuovoInterventoViewModel`, `OrdineDiLavoro` | Trascinando l'OdL si compilano tipo, treno e cabina, e l'avviso entra con lui (§6.1-nonagies-decies). Restano da scrivere i ticket |
 | I dati | `Intervento`, `ArchivioInterventi` | Immutabile; ogni modifica si salva da sé in `interventi.json` e si annuncia sul bus di Fiorenza |
 | I testi | `TestiRicorrenti` | L'avaria porta tipo, descrizione e apparato abituali. Ciò che il tecnico ha scritto non cambia |
 | I documenti | `Precompilazione`, `DocumentiIntervento` | Gli stessi `IDocumento` delle pagine, con gli stessi controlli (§6.1-octogies-quater) |
@@ -8531,7 +8531,7 @@ Contenuto: §6.1-nonagies-bis; a Milano non cambia nulla. Procedura di §6.1-non
 **Richiesta.** A Fiorenza togliere il riquadro dell'OdL in cima alla pagina e dare più spazio: i pulsanti di scelta erano tagliati in fondo. Poi le stesse
 misure a Milano (`CartelleView`), dove si tagliavano i treni.
 
-- **Riquadro e «Compila da OdL…» tolti**, solo a Fiorenza. Trascinare un OdL sulla pagina funziona ancora: i file presi si leggono in verde sotto l'avviso, perché entrano nell'intervento.
+- **Riquadro e «Compila da OdL…» tolti**, solo a Fiorenza. Trascinare un OdL sulla pagina funziona ancora: i file presi si leggono in verde sotto i ticket, perché entrano nell'intervento.
 - **Il taglio**: le pillole hanno 8 px sotto, compensati da un margine negativo della lista. L'ultima riga toccava così il fondo della sezione, e al 125%
   l'arrotondamento di 18 + 20 px di margini la tagliava di un pixel. Ora gli 8 px restano dentro la sezione. **Un elenco di pillole in fondo a un riquadro
   non deve avere il margine negativo.**
@@ -8670,6 +8670,16 @@ presenti sono quelli dell'elenco LRU di Milano, già pubblici.
 
 **Prova.** Suite 2466/2466. Finestra in 3,6 s; a Fiorenza Impostazioni mostra i due cataloghi (43 e 49 apparati) letti da `componenti_fiorenza.db` su SharePoint, nessun errore nei log, cartella condivisa invariata. La 2.0.19
 scaricata da GitHub si è riaperta come 2.0.20 dopo 7 s. ⚠️ **Non verificati**: Milano nel pacchetto definitivo (Outlook aperto, avrebbe letto la posta vera) e la prima lettura su un PC dove il database è ancora «solo online».
+
+### 6.1-nonagies-decies «Nuovo intervento» di Fiorenza non chiede più l'avviso (27/12/2026) ⭐
+
+**Richiesta.** L'avviso non va nella creazione della cartella: nei nomi delle cartelle non entra.
+
+- Tolti i campi «Avviso 1» e «Avviso 2». Il numero si scrive nell'intervento, «Numero dell'avviso» di ogni cabina.
+- **Trascinando un OdL l'avviso entra ancora da solo**: lo dice il nome del file, che si legge in verde sotto i ticket. Ogni cabina prende solo quello dei suoi OdL (`NuovoInterventoViewModel.Comincia`).
+- Una cabina senza OdL resta senza avviso: prima prendeva quello dell'altra («vuoto se è lo stesso»), ma ora non lo si vedrebbe. «Completa intervento» dice già quando manca.
+
+**Verifica.** Suite 2468/2468. Pagina disegnata a 1300 px con uno e due ticket. **Non provato** nel programma aperto.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

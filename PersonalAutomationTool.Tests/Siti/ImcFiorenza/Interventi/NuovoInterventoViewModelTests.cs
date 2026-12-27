@@ -137,8 +137,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             vm.CompilaDaOrdini([Path.Combine(scaricati, "collaudo.pdf")]);
             Assert.True(vm.Errore);
             vm.CompilaDaOrdini(ordini);
-            Assert.Equal(("ETR521-S1", "1", "1", "100007654321", true), (vm.Tipo, vm.Treno1, vm.Cabina1, vm.Avviso1, vm.ConSecondo));
-            Assert.Equal(("2", "100001234567", true), (vm.Cabina2, vm.Avviso2, vm.HaOrdini));
+            Assert.Equal(("ETR521-S1", "1", "1", true), (vm.Tipo, vm.Treno1, vm.Cabina1, vm.ConSecondo));
+            Assert.Equal(("2", true), (vm.Cabina2, vm.HaOrdini));
             vm.Impianto = Impianti.Novate;
             vm.Ticket1 = "1250031";
             vm.Ticket2 = "1250032";
@@ -171,7 +171,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.RileggiTreniAsync();
 
             vm.CompilaDaOrdini([ordine]);
-            Assert.Equal(("ETR521-S1", "1", "2", "100001234567"), (vm.Tipo, vm.Treno1, vm.Cabina1, vm.Avviso1));
+            Assert.Equal(("ETR521-S1", "1", "2"), (vm.Tipo, vm.Treno1, vm.Cabina1));
             vm.CompilaDaOrdini([scansione]); // non riempie nulla e non toglie nulla
             Assert.Equal(("ETR521-S1", false, "odl N°= 100001234567 ETR522-801.pdf\nScan_0001.pdf"), (vm.Tipo, vm.Errore, vm.OrdiniUsati));
             vm.Ticket1 = "1250031";
@@ -183,6 +183,26 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal([scansione], passate);
             Assert.False(vm.HaOrdini);
             Assert.Empty(_anomalie);
+        });
+
+        /// <summary>L'avviso non si scrive qui: lo porta solo l'OdL di quella cabina. Senza resta vuoto, mai preso dall'altra cabina o da un treno poi cambiato.</summary>
+        [Theory]
+        [InlineData("1", "100001234567", "")]
+        [InlineData("24", "", "")]
+        public void Avviso_SoloDalSuoOrdine(string treno, string primo, string secondo) => SulThreadWpf(async () =>
+        {
+            string ordine = Path.Combine(Directory.CreateDirectory(Path.Combine(_radice.FullName, "scaricati")).FullName, "OdL N°=100001234567 ETR 522 (521-S1)-001 CAB1.pdf");
+            File.WriteAllText(ordine, "OdL");
+            Intervento? creato = null;
+            var vm = new NuovoInterventoViewModel(_work, _profilo, () => _treni, _ => new Fine(() => { }), (contesto, _) => _anomalie.Add(contesto), _ => null, () => _adesso) { Creato = (i, _) => creato = i };
+            await vm.RileggiTreniAsync();
+
+            vm.CompilaDaOrdini([ordine]);
+            (vm.Ticket1, vm.Treno1, vm.ConSecondo, vm.Ticket2, vm.Cabina2) = ("1250031", treno, true, "1250032", "2");
+            await vm.CreaAsync();
+
+            Assert.Equal([("1", primo), ("2", secondo)], creato!.Lavori.Select(l => (l.Cabina, l.Avviso)));
+            Assert.Equal((primo.Length > 0, false), (creato.Lavori[0].OrdineDiLavoro is not null, creato.Lavori[1].OrdineDiLavoro is not null));
         });
 
         /// <summary>Due ticket e due OdL della stessa cabina: due cartelle LOG, ma un lavoro solo, quindi una mail sola.</summary>
@@ -197,7 +217,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.RileggiTreniAsync();
 
             vm.CompilaDaOrdini(ordini);
-            Assert.Equal(("1", "1", "100001234567 - 100007654321", false), (vm.Treno1, vm.Cabina1, vm.Avviso1, vm.ConSecondo));
+            Assert.Equal(("1", "1", false), (vm.Treno1, vm.Cabina1, vm.ConSecondo));
             (vm.Ticket1, vm.ConSecondo, vm.Ticket2, vm.Cabina2) = ("1250031", true, "1250099", "1");
             await vm.CreaAsync();
 
