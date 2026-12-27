@@ -34,6 +34,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         /// <summary>I destinatari delle mail «DDC &amp; Report»: chi va in A e chi in CC.</summary>
         public const string NomeDestinatari = "destinatari_fiorenza.json";
 
+        /// <summary>I destinatari delle mail «Consegna materiale», un elenco per impianto: altro file, altre persone.</summary>
+        public const string NomeDestinatariConsegna = "destinatari_fiorenza_consegna_materiale.json";
+
         /// <summary>Gli override di questo PC, nella cartella del sito. Mai nel repository: contiene percorsi personali.</summary>
         public const string NomeFileConfigurazione = "sharepoint_config.json";
 

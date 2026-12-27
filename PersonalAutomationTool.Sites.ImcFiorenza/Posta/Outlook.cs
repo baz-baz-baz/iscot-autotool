@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Consegne;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
 {
@@ -23,6 +25,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
         /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
         Task<DestinatariMail?> UltimiDestinatariAsync();
 
+        /// <summary>I destinatari dell'ultima mail «Consegna…» inviata per un impianto; null se non ce n'è nessuna. Legge soltanto.</summary>
+        /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
+        Task<DestinatariMail?> UltimaConsegnaAsync(string impianto);
+
         /// <summary>L'ultima mail «Passaggio Consegne IMC Fiorenza», ricevuta o inviata; null se non ce n'è nessuna. Legge soltanto.</summary>
         /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
         Task<PassaggioPrecedente?> UltimoPassaggioAsync();
@@ -35,7 +41,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
     internal sealed class Outlook : IPosta
     {
         private const int CartellaInviata = 5, CartellaArrivo = 6, MailRicevuta = 43, Mail = 0, PerConoscenza = 2, Destinatario = 1;
-        private const string IndirizzoSmtp = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E";
+        private const string IndirizzoSmtp = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E", OggettoMail = "\"urn:schemas:httpmail:subject\"";
 
         public Task ApriAsync(IReadOnlyList<BozzaMail> bozze) => EseguiAsync<object?>(outlook =>
         {
@@ -64,13 +70,27 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
             return null;
         });
 
-        public Task<DestinatariMail?> UltimiDestinatariAsync() => EseguiAsync(outlook =>
+        public Task<DestinatariMail?> UltimiDestinatariAsync() => DellUltimaInviataAsync($"{OggettoMail} LIKE 'DDC & Report%'");
+
+        public Task<DestinatariMail?> UltimaConsegnaAsync(string impianto) => DellUltimaInviataAsync(FiltroConsegna(impianto));
+
+        /// <summary>Le mail nuove, non le risposte. Il nome dell'impianto sta nell'oggetto, tranne quello di IMC Fiorenza: senza un altro impianto è lei.</summary>
+        internal static string FiltroConsegna(string impianto)
+        {
+            static string Nome(string impianto) => impianto[(impianto.LastIndexOf(' ') + 1)..];
+            string diChi = impianto == Impianti.Fiorenza
+                ? string.Concat(Impianti.Tutti.Where(i => i != Impianti.Fiorenza).Select(i => $" AND NOT ({OggettoMail} LIKE '%{Nome(i)}%')"))
+                : $" AND {OggettoMail} LIKE '%{Nome(impianto)}%'";
+            return $"{OggettoMail} LIKE 'Consegna%'{diChi}";
+        }
+
+        private static Task<DestinatariMail?> DellUltimaInviataAsync(string filtro) => EseguiAsync(outlook =>
         {
             dynamic? sessione = null, ultima = null;
             try
             {
                 sessione = outlook.GetNamespace("MAPI");
-                ultima = Prima(sessione, CartellaInviata, "\"urn:schemas:httpmail:subject\" LIKE 'DDC & Report%'");
+                ultima = Prima(sessione, CartellaInviata, filtro);
                 return ultima is null || Destinatari(ultima) is not DestinatariMail { A.Count: > 0 } destinatari ? null : destinatari;
             }
             finally
@@ -82,9 +102,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
 
         public Task<PassaggioPrecedente?> UltimoPassaggioAsync() => EseguiAsync<PassaggioPrecedente?>(outlook =>
         {
-            const string Oggetto = "\"urn:schemas:httpmail:subject\"";
             // Una risposta ha il testo più recente, ma va a chi ha scritto: i destinatari di sempre sono quelli dell'ultima mail nuova.
-            string tutte = $"{Oggetto} LIKE '%{PassaggioConsegne.Oggetto}'", nuove = $"{Oggetto} LIKE '{PassaggioConsegne.Oggetto}'";
+            string tutte = $"{OggettoMail} LIKE '%{PassaggioConsegne.Oggetto}'", nuove = $"{OggettoMail} LIKE '{PassaggioConsegne.Oggetto}'";
             dynamic? sessione = null, ultima = null, modello = null;
             try
             {

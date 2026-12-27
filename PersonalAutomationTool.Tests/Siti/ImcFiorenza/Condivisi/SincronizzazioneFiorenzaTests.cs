@@ -8,6 +8,7 @@ using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 using PersonalAutomationTool.Sites.ImcFiorenza.Strumenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 using Xunit;
 
@@ -216,6 +217,49 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
 
             File.WriteAllText(DestinatariCondivisi, """{ "a": ["uno@example.com"] }"""); // compare: il watcher lo vede
             Assert.True(await Attesa.FinoA(() => destinatari.Attuali.A.Single() == "uno@example.com"));
+        }
+
+        /// <summary>«Consegna materiale» ha un file suo: arriva da solo quando compare, e non tocca l'elenco delle «DDC &amp; Report».</summary>
+        [Fact]
+        public async Task DestinatariConsegna_UnFileLoro_SeparatoDagliAltri()
+        {
+            CreaTreni(TreniCondivisi);
+            CreaRubrica(RubricaCondivisa, "uno@example.com");
+            File.WriteAllText(DestinatariCondivisi, """{ "a": ["ddc@example.com"] }""");
+            StatoFonte? pubblicato = null;
+            bool ddcSubito = false;
+            using var ascolto = _bus.Sottoscrivi<OrigineDatiCambiata>(e =>
+            {
+                Volatile.Write(ref pubblicato, e.Consegna);
+                if (e is { LetturaInCorso: true, Destinatari.Origine: OrigineDati.SharePoint, Consegna.FileAssente: false }) Volatile.Write(ref ddcSubito, true);
+            }, Consegna.Immediata);
+            var ddc = new FonteDestinatari(Sito, (_, _) => { });
+            var consegna = new FonteDestinatariConsegna(Sito, (_, _) => { });
+            var sincronizzazione = new SincronizzazioneSharePoint(_bus, () => Condivisa, Snapshot, new FonteTreni(Snapshot, _database, _anomalie), new FonteRubrica(Snapshot, _database, _anomalie), _anomalie,
+                new TempiSincronizzazione { Debounce = TimeSpan.FromMilliseconds(150), AttesaContenutoNonValido = TimeSpan.FromMilliseconds(50) }, ddc, consegna: consegna);
+            _create.Add(sincronizzazione);
+            sincronizzazione.Avvia();
+            await sincronizzazione.RicaricaAsync();
+
+            // Nessuno l'ha ancora messo: valgono quelli di questo PC, e lo si dice.
+            Assert.Equal((OrigineDati.MemoriaLocale, true), (consegna.Stato.Origine, consegna.Stato.FileAssente));
+            Assert.True(Volatile.Read(ref ddcSubito)); // letti quelli delle «DDC & Report», si dicono subito: l'altro file può essere lento
+            Assert.True(Volatile.Read(ref pubblicato) is { FileAssente: true });
+            Assert.Equal(OrigineDati.SharePoint, ddc.Stato.Origine);
+            consegna.SalvaQui(DestinatariConsegna.Nessuno.Con(Impianti.Fiorenza, new DestinatariMail(["mio@example.com"], [])));
+
+            string condiviso = Path.Combine(Condivisa, CartellaCondivisa.NomeDestinatariConsegna);
+            File.WriteAllText(condiviso, """{ "fiorenza": { "a": ["magazzino@example.com"] }, "camnago": { "a": ["camnago@example.com"], "cc": ["capo@example.com"] } }""");
+            Assert.True(await Attesa.FinoA(() => consegna.Stato.Origine == OrigineDati.SharePoint));
+            Assert.Equal(("magazzino@example.com", "camnago@example.com"), (consegna.Attuali.Per(Impianti.Fiorenza).A.Single(), consegna.Attuali.Per(Impianti.Camnago).A.Single()));
+            Assert.Equal("ddc@example.com", ddc.Attuali.A.Single());
+
+            // Un file rovinato non cancella quelli buoni, e nel log non ci sono indirizzi.
+            File.WriteAllText(condiviso, """{ "fiorenza": { "a": ["segreto"] } }""");
+            Assert.True(await Attesa.FinoA(() => consegna.Stato is { Origine: OrigineDati.MemoriaLocale, FileRaggiunto: true }));
+            Assert.Equal("magazzino@example.com", new FonteDestinatariConsegna(Sito, (_, _) => { }).Attuali.Per(Impianti.Fiorenza).A.Single());
+            Assert.DoesNotContain("segreto", Log);
+            Assert.Contains("destinatari consegna materiale", Log);
         }
 
         [Fact]

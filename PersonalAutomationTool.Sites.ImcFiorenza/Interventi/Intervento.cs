@@ -34,6 +34,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     {
         public static Sostituzione Vuota { get; } = new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
 
+        /// <summary>Con questo una «Consegna materiale» ritrova il pezzo, anche se poi lo si corregge o cambia posto; null finché non ce n'è bisogno.</summary>
+        public string? Id { get; init; }
+
+        /// <summary>Quando il pezzo tolto è stato consegnato: da allora «Consegna materiale» non lo propone più.</summary>
+        public DateTime? Consegna { get; init; }
+
         /// <summary>C'è già scritto qualcosa dell'apparato: non è solo la riga comparsa con la spunta.</summary>
         internal bool Scritta => new[] { Apparato, PartNumber, SerialRimosso, SerialInstallato, Revisione }.Any(c => !string.IsNullOrWhiteSpace(c));
     }
@@ -126,6 +132,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>I ticket per cui si è premuto «Scrivi nel report».</summary>
         public IReadOnlyList<string> TicketNelReport { get; init; } = [];
 
+        /// <summary>Gli apparati tolti da qui quando il loro pezzo era già stato consegnato: riscritti, magari nell'altra cabina, lo sono ancora.</summary>
+        public IReadOnlyList<Sostituzione> GiaConsegnate { get; init; } = [];
+
         /// <summary>Per ogni ticket c'è già una riga nel Report Interventi. È un promemoria: per concludere l'intervento non serve.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool ReportScritto => RigaReport.Di(this).All(r => TicketNelReport.Contains(r.Ticket));
@@ -192,7 +201,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 correzioni.Remove(DocumentiIntervento.ChiaveNc(lavoro, n));
                 if (correzioni.GetValueOrDefault(DocumentiIntervento.ChiaveNc(lavoro, n + 1)) is { } dopo) correzioni[DocumentiIntervento.ChiaveNc(lavoro, n)] = dopo;
             }
-            return Con(lavoro, l => l with { Sostituzioni = [.. l.Sostituzioni.Where((_, n) => n != posto)] }) with { Correzioni = correzioni };
+            return Con(lavoro, l => l with { Sostituzioni = [.. l.Sostituzioni.Where((_, n) => n != posto)] }) with { Correzioni = correzioni, GiaConsegnate = ConConsegnate(lavoro.Sostituzioni.Skip(posto).Take(1)) };
         }
 
         /// <summary>
@@ -208,8 +217,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 var restano = documento.StartsWith(DocumentiIntervento.PrefissoReport, StringComparison.Ordinal) ? campi.Where(c => !celle.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value) : campi;
                 if (restano.Count > 0) correzioni[documento] = restano;
             }
-            return this with { Lavori = [.. Lavori.Select(l => l with { Sostituzioni = [] })], Correzioni = correzioni };
+            return this with { Lavori = [.. Lavori.Select(l => l with { Sostituzioni = [] })], Correzioni = correzioni, GiaConsegnate = ConConsegnate(Lavori.SelectMany(l => l.Sostituzioni)) };
         }
+
+        private IReadOnlyList<Sostituzione> ConConsegnate(IEnumerable<Sostituzione> tolte) => [.. GiaConsegnate, .. tolte.Where(s => s.Consegna is not null)];
 
         /// <summary>L'intervento con un lavoro sostituito.</summary>
         public Intervento Con(LavoroCabina lavoro, Func<LavoroCabina, LavoroCabina> modifica) =>

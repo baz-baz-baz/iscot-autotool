@@ -152,7 +152,7 @@ namespace PersonalAutomationTool.Tests.Architettura
         {
             string[] milano = [CondivisiMilano.CartellaCondivisa.NomeTreni, CondivisiMilano.CartellaCondivisa.NomeRubrica, CondivisiMilano.CartellaCondivisa.NomeDestinatari,
                                CondivisiMilano.CartellaCondivisa.NomeStrumenti];
-            string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica, CondivisiFiorenza.CartellaCondivisa.NomeDestinatari,
+            string[] fiorenza = [CondivisiFiorenza.CartellaCondivisa.NomeTreni, CondivisiFiorenza.CartellaCondivisa.NomeRubrica, CondivisiFiorenza.CartellaCondivisa.NomeDestinatari, CondivisiFiorenza.CartellaCondivisa.NomeDestinatariConsegna,
                                  CondivisiFiorenza.CartellaCondivisa.NomeStrumenti, CondivisiFiorenza.CartellaCondivisa.NomeComponenti];
 
             Assert.Empty(milano.Intersect(fiorenza, StringComparer.OrdinalIgnoreCase));

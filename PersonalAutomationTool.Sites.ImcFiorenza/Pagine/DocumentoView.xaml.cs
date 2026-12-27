@@ -19,16 +19,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (e.NewFocus is not null && sender is TextBox { DataContext: CampoViewModel campo }) (DataContext as DocumentoViewModel)?.Lasciato(campo);
         }
 
-        /// <summary>
-        /// La rotella sopra un menu chiuso fa scorrere la pagina: WPF cambierebbe la voce scelta, e su questi documenti un valore
-        /// cambiato per sbaglio non si nota.
-        /// </summary>
-        private void OnRotellaSuMenu(object sender, MouseWheelEventArgs e)
-        {
-            if (sender is not ComboBox { IsDropDownOpen: false }) return;
-            e.Handled = true;
-            Scorrimento.ScrollToVerticalOffset(Scorrimento.VerticalOffset - e.Delta / 3.0);
-        }
+        private void OnRotellaSuMenu(object sender, MouseWheelEventArgs e) => RotellaSuMenu.Scorri(sender, e, Scorrimento);
     }
 
     /// <summary>Il controllo con cui si compila un campo, secondo il suo tipo.</summary>

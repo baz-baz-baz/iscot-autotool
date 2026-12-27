@@ -99,7 +99,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         {
             Database.Scollega();
             Destinatari.OrigineDati.DataContext = null;
-            Destinatari.DataContext = null;
+            Destinatari.Mostra(null, null);
             Strumentazioni.DataContext = null;
             if (_stato is not null) _stato.PropertyChanged -= Stato_PropertyChanged;
             _stato = null;

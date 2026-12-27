@@ -19,16 +19,24 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         public List<BozzaMail> Aperte { get; } = [];
         public DestinatariMail? Ultimi { get; set; }
         public PassaggioPrecedente? Passaggio { get; set; }
+
+        /// <summary>I destinatari dell'ultima «Consegna…» inviata, per impianto.</summary>
+        public Dictionary<string, DestinatariMail> UltimeConsegne { get; } = [];
         public string? Errore { get; set; }
+
+        /// <summary>Outlook ci mette un po' ad aprirsi; null se è già aperto.</summary>
+        public TaskCompletionSource? Attesa { get; set; }
 
         public Task ApriAsync(IReadOnlyList<BozzaMail> bozze)
         {
             if (Errore is not null) throw new PostaException(Errore);
             Aperte.AddRange(bozze);
-            return Task.CompletedTask;
+            return Attesa?.Task ?? Task.CompletedTask;
         }
 
         public Task<DestinatariMail?> UltimiDestinatariAsync() => Errore is null ? Task.FromResult(Ultimi) : throw new PostaException(Errore);
+
+        public Task<DestinatariMail?> UltimaConsegnaAsync(string impianto) => Errore is null ? Task.FromResult(UltimeConsegne.GetValueOrDefault(impianto)) : throw new PostaException(Errore);
 
         public Task<PassaggioPrecedente?> UltimoPassaggioAsync() => Errore is null ? Task.FromResult(Passaggio) : throw new PostaException(Errore);
     }

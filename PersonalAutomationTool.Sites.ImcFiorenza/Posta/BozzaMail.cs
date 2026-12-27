@@ -110,7 +110,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
 
         private static string Paragrafo(string testo) => $"<p class=MsoNormal><span style=\"{Carattere}\">{Html(testo)}</span></p>";
 
-        private static string Html(string testo) => WebUtility.HtmlEncode(testo).ReplaceLineEndings("<br>");
+        internal static string Html(string testo) => WebUtility.HtmlEncode(testo).ReplaceLineEndings("<br>");
     }
 
     /// <summary>Gli allegati di una mail, cercati da soli nella cartella del treno.</summary>

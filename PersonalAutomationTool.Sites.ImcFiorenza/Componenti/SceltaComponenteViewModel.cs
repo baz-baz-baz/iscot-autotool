@@ -108,6 +108,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Componenti
             bool altroCatalogo = famiglia != _famiglia || !ReferenceEquals(catalogo, _catalogo), altriDati = (nome, pn) != (_nomeScelto, _pnScelto);
             if (!altroCatalogo && !altriDati) return;
             (_famiglia, _catalogo, _nomeScelto, _pnScelto) = (famiglia, catalogo, nome, pn);
+            if (altroCatalogo) _avviso = null; // parlava dell'altro
             if (altriDati || famiglia is null || catalogo is null) Ripristina();
             else if (_cercando) Cerca();
             Aggiorna();

@@ -134,6 +134,8 @@ SR[0-9]*.zip
 interventi.json
 interventi.*.json
 destinatari_fiorenza*.json
+# «Consegna materiale»: P/N, S/N e ticket delle consegne in corso o da riprendere
+consegna_materiale*.json
 # I cataloghi degli apparati: componenti_fiorenza.db è già fra i *.db; questi sono i JSON della 2.0.19
 catalogo_etr_*.json
 cataloghi_config*.json

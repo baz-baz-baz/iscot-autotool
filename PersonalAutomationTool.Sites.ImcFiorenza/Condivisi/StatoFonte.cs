@@ -37,7 +37,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
     /// <param name="Mail">La rubrica.</param>
     /// <param name="Destinatari">Chi riceve le mail «DDC &amp; Report»; null se non lo si sa ancora.</param>
     /// <param name="Strumenti">Gli strumenti di misura; null se non li si legge.</param>
-    public sealed record OrigineDatiCambiata(StatoFonte Treni, StatoFonte Mail, bool LetturaInCorso, StatoFonte? Destinatari = null, StatoFonte? Strumenti = null);
+    /// <param name="Consegna">Chi riceve le mail «Consegna materiale»; null se non lo si sa ancora.</param>
+    public sealed record OrigineDatiCambiata(StatoFonte Treni, StatoFonte Mail, bool LetturaInCorso, StatoFonte? Destinatari = null, StatoFonte? Strumenti = null, StatoFonte? Consegna = null);
 
     /// <summary>Righe del database del cantiere scritte: da SharePoint, o a mano in Sviluppo › Database.</summary>
     /// <param name="Tabella">Quella cambiata, se la si conosce.</param>

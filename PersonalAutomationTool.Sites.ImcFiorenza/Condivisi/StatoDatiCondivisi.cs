@@ -117,7 +117,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         internal StatoDatiCondivisi(Func<SincronizzazioneSharePoint?> sincronizzazione, Func<string, bool>? conferma = null, Func<DateTime>? adesso = null)
         {
             adesso ??= () => DateTime.Now;
-            (Treni, Mail, Destinatari, Strumenti) = (new("Treni", adesso), new("Mail", adesso), new("Destinatari", adesso), new("Strumenti", adesso));
+            (Treni, Mail, Destinatari, Consegna, Strumenti) = (new("Treni", adesso), new("Mail", adesso), new("Destinatari", adesso), new("Destinatari", adesso), new("Strumenti", adesso));
             _sincronizzazione = sincronizzazione ?? throw new ArgumentNullException(nameof(sincronizzazione));
             _conferma = conferma ?? ChiediConferma;
             RicaricaCommand = new RelayCommand(_ => Avvia(s => s.RicaricaAsync()), _ => !LetturaInCorso);
@@ -132,6 +132,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
 
         /// <summary>Chi riceve le mail «DDC &amp; Report»: si vede solo in Sviluppo › Destinatari mail.</summary>
         public IndicatoreOrigine Destinatari { get; }
+
+        /// <summary>Chi riceve le mail «Consegna materiale»: si vede in Sviluppo › Destinatari mail e nella pagina che le prepara.</summary>
+        public IndicatoreOrigine Consegna { get; }
 
         /// <summary>Gli strumenti di misura: si vede anche in Sviluppo › Strumentazioni.</summary>
         public IndicatoreOrigine Strumenti { get; }
@@ -153,6 +156,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
             Treni.Applica(evento.Treni);
             Mail.Applica(evento.Mail);
             if (evento.Destinatari is { } destinatari) Destinatari.Applica(destinatari);
+            if (evento.Consegna is { } consegna) Consegna.Applica(consegna);
             if (evento.Strumenti is { } strumenti) Strumenti.Applica(strumenti);
             LetturaInCorso = evento.LetturaInCorso;
         }
@@ -160,7 +164,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         /// <summary>La finestra è tornata in vista, magari il giorno dopo.</summary>
         internal void Rinfresca()
         {
-            foreach (var indicatore in new[] { Treni, Mail, Destinatari, Strumenti }) indicatore.Rinfresca();
+            foreach (var indicatore in new[] { Treni, Mail, Destinatari, Consegna, Strumenti }) indicatore.Rinfresca();
         }
 
         private void Sostituisci(IndicatoreOrigine indicatore, Func<SincronizzazioneSharePoint, Task> lavoro)

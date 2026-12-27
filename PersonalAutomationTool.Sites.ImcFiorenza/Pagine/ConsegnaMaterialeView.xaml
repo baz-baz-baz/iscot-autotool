@@ -1,0 +1,426 @@
+<UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.ConsegnaMaterialeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:componenti="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Componenti"
+             xmlns:consegne="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Consegne"
+             xmlns:pagine="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Pagine"
+             Background="{DynamicResource BrushSfondo}">
+    <!-- «Consegna materiale» di IMC Fiorenza: a sinistra il modulo, a destra la mail come si aprirà in Outlook, che resta in vista scorrendo. Sotto i
+         1000 px di pagina l'anteprima va sotto il modulo (Pagina_SizeChanged). Il contesto è ConsegnaMaterialeViewModel. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="StiliFiorenza.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+
+            <Style x:Key="Etichetta" TargetType="TextBlock" BasedOn="{StaticResource TemaEtichettaCampo}"/>
+            <!-- Alti uguale: il carattere dei codici e l'elenco degli stati hanno misure loro. -->
+            <Style x:Key="Campo" TargetType="TextBox" BasedOn="{StaticResource TemaCampo}">
+                <Setter Property="Height" Value="34"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+            </Style>
+            <Style x:Key="Codice" TargetType="TextBox" BasedOn="{StaticResource Campo}">
+                <Setter Property="FontFamily" Value="{StaticResource CarattereMono}"/>
+            </Style>
+            <Style x:Key="Scheda" TargetType="Border" BasedOn="{StaticResource TemaCard}">
+                <Setter Property="Margin" Value="0,0,0,14"/>
+            </Style>
+            <Style x:Key="Avviso" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="Foreground" Value="{DynamicResource BrushAttenzione}"/>
+            </Style>
+            <Style x:Key="EtichettaAnteprima" TargetType="TextBlock">
+                <Setter Property="Width" Value="58"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
+                <Setter Property="DockPanel.Dock" Value="Left"/>
+            </Style>
+            <Style x:Key="TestoAnteprima" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="Foreground" Value="{DynamicResource BrushTesto}"/>
+            </Style>
+
+            <!-- Una riga del materiale: sopra ciò che identifica il pezzo, sotto da dove viene. -->
+            <DataTemplate x:Key="RigaMateriale" DataType="{x:Type pagine:RigaMaterialeViewModel}">
+                <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="0,12,0,14">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="1.3*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="1.2*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="54"/>
+                                <ColumnDefinition Width="34"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Etichetta}"><Run Text="Descrizione"/> <Run Text="{Binding Titolo, Mode=OneWay}" Foreground="{DynamicResource BrushTesto3}"/></TextBlock>
+                                <TextBox x:Name="TxtNome" Style="{StaticResource Campo}" Text="{Binding Nome, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Descrizione del materiale"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="P/N" Style="{StaticResource Etichetta}"/>
+                                <TextBox x:Name="TxtPn" Style="{StaticResource Codice}" Text="{Binding Pn, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Part number"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="S/N" Style="{StaticResource Etichetta}"/>
+                                <TextBox x:Name="TxtSn" Style="{StaticResource Codice}" Text="{Binding Sn, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Serial number"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="Q.tà" Style="{StaticResource Etichetta}"/>
+                                <TextBox x:Name="TxtQuantita" Style="{StaticResource Campo}" Text="{Binding Quantita, UpdateSourceTrigger=PropertyChanged}" MaxLength="4" HorizontalContentAlignment="Center"
+                                         AutomationProperties.Name="Quantità" ToolTip="Nella mail si scrive solo se è più di 1"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Row="1" Margin="0,10,34,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="1.1*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="1.1*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="3*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Width="172" Margin="0,0,10,0" Visibility="{Binding MostraStato, Converter={StaticResource VisibileSeVero}}">
+                                <TextBlock Text="Stato" Style="{StaticResource Etichetta}"/>
+                                <ComboBox x:Name="CmbStato" Style="{StaticResource TemaCombo}" Height="34" Padding="10,0" ItemsSource="{Binding DataContext.Stati, RelativeSource={RelativeSource AncestorType=UserControl}}" DisplayMemberPath="Nome"
+                                          SelectedValuePath="Valore" SelectedValue="{Binding Stato}" PreviewMouseWheel="OnRotellaSuMenu" AutomationProperties.Name="Stato del materiale"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Treno" Style="{StaticResource Etichetta}"/>
+                                <TextBox x:Name="TxtTreno" Style="{StaticResource Codice}" Text="{Binding Treno, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Treno" ToolTip="Da quale treno arriva, es. 522-000"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Text="Ticket" Style="{StaticResource Etichetta}"/>
+                                <TextBox x:Name="TxtTicket" Style="{StaticResource Codice}" Text="{Binding Ticket, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ticket"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="5">
+                                <TextBlock Text="{Binding EtichettaNote}" Style="{StaticResource Etichetta}"/>
+                                <TextBox x:Name="TxtNote" Style="{StaticResource Campo}" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Guasto o note"/>
+                            </StackPanel>
+                        </Grid>
+                        <!-- Per ultimo: con Tab, dalla quantità si va al campo dopo e non sul pulsante che toglie la riga. -->
+                        <Button x:Name="BtnTogli" Style="{StaticResource TemaPulsanteIcona}" Width="28" Height="28" FontSize="11" Content="&#xE711;" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,3"
+                                Command="{Binding DataContext.TogliCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Togli questo materiale" AutomationProperties.Name="Togli il materiale"/>
+                    </Grid>
+                </Border>
+            </DataTemplate>
+
+            <!-- Un pezzo di una NC: la spunta lo mette nella consegna, già compilato. -->
+            <DataTemplate x:Key="PezzoDaNc" DataType="{x:Type pagine:PezzoDaNcViewModel}">
+                <Grid Margin="0,3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="ChkPezzo" Style="{StaticResource TemaCasella}" IsChecked="{Binding Scelto}" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Nome}" ToolTip="{Binding Avaria}">
+                        <StackPanel Margin="4,0,0,0">
+                            <TextBlock FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTesto}"><Run Text="{Binding Nome, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="   "/><Run Text="{Binding Codici, Mode=OneWay}"/></TextBlock>
+                            <TextBlock Text="{Binding Origine}" FontSize="12" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTesto3}"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <!-- Dopo la casella: con Tab, il primo che si incontra non deve togliere il pezzo dall'elenco. -->
+                    <Button x:Name="BtnGiaConsegnato" Grid.Column="1" PreviewMouseLeftButtonDown="OnGiaConsegnatoPremuto" Style="{StaticResource TestoPronto}" Margin="10,0,0,0" VerticalAlignment="Center" Content="Già consegnato"
+                            Command="{Binding DataContext.GiaConsegnatoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Consegnato senza passare da qui: non viene più proposto"/>
+                </Grid>
+            </DataTemplate>
+
+            <DataTemplate x:Key="CellaTabella">
+                <Border BorderBrush="{DynamicResource BrushBordoForte}" BorderThickness="0,0,1,1" Padding="5,3">
+                    <TextBlock Text="{Binding}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto}"/>
+                </Border>
+            </DataTemplate>
+            <Style x:Key="RigaTabella" TargetType="ItemsControl">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="ItemTemplate" Value="{StaticResource CellaTabella}"/>
+                <Setter Property="ItemsPanel">
+                    <Setter.Value>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1"/>
+                        </ItemsPanelTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <DataTemplate DataType="{x:Type consegne:RigaMail}">
+                <TextBlock x:Name="Testo" Text="{Binding Testo}" FontSize="13" MinHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto}"/>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Grassetto}" Value="True">
+                        <Setter TargetName="Testo" Property="FontWeight" Value="Bold"/>
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type consegne:TabellaMail}">
+                <Border BorderBrush="{DynamicResource BrushBordoForte}" BorderThickness="1,1,0,0">
+                    <StackPanel>
+                        <ItemsControl Style="{StaticResource RigaTabella}" ItemsSource="{Binding Colonne}" TextElement.FontWeight="Bold"/>
+                        <ItemsControl ItemsSource="{Binding Righe}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ItemsControl Style="{StaticResource RigaTabella}" ItemsSource="{Binding}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="Scorrimento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AllowDrop="True" Background="Transparent" ScrollChanged="Pagina_ScrollChanged"
+                  PreviewDragOver="Pagina_DragOver" PreviewDrop="Pagina_Drop">
+        <Grid x:Name="Pagina" Margin="28,22,28,14" MaxWidth="1560" HorizontalAlignment="Stretch" SizeChanged="Pagina_SizeChanged">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <DockPanel Margin="0,0,0,16">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                    <Button x:Name="BtnRiprendi" Style="{StaticResource TemaPulsanteFantasma}" MinHeight="36" Margin="0,0,8,0" Click="Riprendi_Click" ContextMenuService.IsEnabled="False"
+                            Visibility="{Binding HaDaRiprendere, Converter={StaticResource VisibileSeVero}}" AutomationProperties.Name="Riprendi una delle ultime consegne"
+                            ToolTip="Le consegne azzerate o lasciate a metà">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Riprendi"/>
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource TemaIcona}" FontSize="10" Margin="7,1,0,0"/>
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="MenuRiprendi" ItemsSource="{Binding DaRiprendere}">
+                                <ContextMenu.ItemContainerStyle>
+                                    <Style TargetType="MenuItem">
+                                        <Setter Property="Command" Value="{Binding DataContext.RiprendiCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        <Setter Property="CommandParameter" Value="{Binding}"/>
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Nome}"/>
+                                    </Style>
+                                </ContextMenu.ItemContainerStyle>
+                                <ContextMenu.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,3">
+                                            <TextBlock Text="{Binding Nome}" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Quando}" FontSize="11.5" Opacity="0.7"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ContextMenu.ItemTemplate>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="BtnAzzera" Style="{StaticResource TemaPulsante}" MinHeight="36" Padding="16,0" Command="{Binding AzzeraCommand}" Content="Azzera"
+                            ToolTip="Svuota il modulo e rimette i testi di sempre. Ciò che c'era si può riprendere"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="Consegna materiale" Style="{StaticResource TemaTitoloPagina}"/>
+                    <TextBlock Style="{StaticResource TemaSottotitoloPagina}" TextWrapping="Wrap" Text="Scegli il materiale e apri la mail in Outlook, già pronta. La controlli e la invii tu."/>
+                </StackPanel>
+            </DockPanel>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition x:Name="ColonnaSpazio" Width="20"/>
+                    <ColumnDefinition x:Name="ColonnaAnteprima" Width="420"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- ===================== Modulo ===================== -->
+                <StackPanel x:Name="Modulo" VerticalAlignment="Top" IsEnabled="{Binding Modificabile}">
+                    <Border Style="{StaticResource Scheda}">
+                        <StackPanel>
+                            <TextBlock Text="Tipo di consegna" Style="{StaticResource Etichetta}"/>
+                            <ListBox x:Name="LstTipi" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Tipi}" SelectedItem="{Binding Tipo}" DisplayMemberPath="Nome" AutomationProperties.Name="Tipo di consegna"/>
+                            <WrapPanel Margin="0,14,0,0">
+                                <StackPanel Margin="0,0,24,0">
+                                    <TextBlock Text="Impianto" Style="{StaticResource Etichetta}"/>
+                                    <ListBox x:Name="LstImpianti" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Impianti}" SelectedItem="{Binding Impianto}" AutomationProperties.Name="Impianto"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="Data di consegna" Style="{StaticResource Etichetta}"/>
+                                    <DatePicker x:Name="DataConsegna" Style="{StaticResource TemaData}" Language="it-IT" Width="160" Padding="10,7" SelectedDate="{Binding Data}" AutomationProperties.Name="Data di consegna"/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <TextBlock x:Name="TxtAvvisoImpianto" Style="{StaticResource Avviso}" Margin="0,10,0,0" Text="{Binding AvvisoImpianto}" Visibility="{Binding HaAvvisoImpianto, Converter={StaticResource VisibileSeVero}}"/>
+                            <TextBlock Text="Dove si trova" Style="{StaticResource Etichetta}" Margin="0,14,0,6"/>
+                            <TextBox x:Name="TxtPosto" Style="{StaticResource TemaCampo}" Text="{Binding Posto, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Dove si trova il materiale"/>
+                            <ItemsControl x:Name="ElencoPosti" ItemsSource="{Binding PostiPronti}" Focusable="False" Margin="0,8,0,-6" Visibility="{Binding HaPostiPronti, Converter={StaticResource VisibileSeVero}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource TestoPronto}" Content="{Binding Nome}" ToolTip="{Binding Testo}" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.PostoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Scheda}">
+                        <StackPanel>
+                            <TextBlock Text="Materiale" Style="{StaticResource TemaTitoloCard}"/>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,12" TextWrapping="Wrap" Text="Spuntalo fra i pezzi delle NC, prendilo dal catalogo, o scrivilo nelle righe qui sotto."/>
+                            <Border Background="{DynamicResource BrushSuperficie2}" CornerRadius="8" Padding="12,10,12,10" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Dalle NC degli interventi, ancora da consegnare" Style="{StaticResource Etichetta}"/>
+                                    <ItemsControl x:Name="ElencoPezzi" ItemsSource="{Binding Pezzi}" ItemTemplate="{StaticResource PezzoDaNc}" Focusable="False" Visibility="{Binding HaPezzi, Converter={StaticResource VisibileSeVero}}"/>
+                                    <TextBlock x:Name="TxtSenzaPezzi" Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Text="Nessuno. I componenti sostituiti negli interventi compaiono qui da quando hanno il S/N rimosso, finché non li consegni."
+                                               Visibility="{Binding SenzaPezzi, Converter={StaticResource VisibileSeVero}}"/>
+                                    <Button x:Name="BtnTuttiIPezzi" Style="{StaticResource TestoPronto}" HorizontalAlignment="Left" Margin="0,6,0,0" Command="{Binding TuttiCommand}" Content="{Binding AltriPezzi}"
+                                            Visibility="{Binding HaAltriPezzi, Converter={StaticResource VisibileSeVero}}"/>
+                                    <WrapPanel Margin="0,8,0,0" Visibility="{Binding HaTolto, Converter={StaticResource VisibileSeVero}}">
+                                        <TextBlock x:Name="TxtTolto" Text="{Binding Tolto}" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource BrushTesto2}"/>
+                                        <Button x:Name="BtnRimetti" Style="{StaticResource TestoPronto}" Margin="0" Command="{Binding RimettiCommand}" Content="Annulla"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource BrushSuperficie2}" CornerRadius="8" Padding="12,10,12,12" Margin="0,0,0,14">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,10,0">
+                                        <TextBlock Text="Catalogo" Style="{StaticResource Etichetta}"/>
+                                        <ListBox x:Name="LstFamiglie" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding FamiglieTreni}" SelectedItem="{Binding Famiglia}" DisplayMemberPath="Nome" AutomationProperties.Name="Catalogo dei treni"
+                                                 PreviewMouseLeftButtonDown="OnCatalogoPremuto"/>
+                                    </StackPanel>
+                                    <componenti:ComponentSearchPicker x:Name="Ricerca" Grid.Column="1" DataContext="{Binding Catalogo}"/>
+                                </Grid>
+                            </Border>
+                            <ItemsControl x:Name="ElencoRighe" ItemsSource="{Binding Righe}" ItemTemplate="{StaticResource RigaMateriale}" Focusable="False"/>
+                            <Button x:Name="BtnAggiungi" Style="{StaticResource TemaPulsanteTenue}" HorizontalAlignment="Left" Command="{Binding AggiungiCommand}" Content="+ Aggiungi materiale"/>
+                            <TextBlock Text="Note (facoltative)" Style="{StaticResource Etichetta}" Margin="0,16,0,6"/>
+                            <TextBox x:Name="TxtNoteLibere" Style="{StaticResource TemaCampoMultiriga}" MinHeight="54" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Note libere"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Scheda}">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <Button x:Name="BtnAllegaNc" Style="{StaticResource TemaPulsante}" Margin="0,0,8,0" Command="{Binding AllegaNcCommand}" Content="Allega le NC" Visibility="{Binding HaNc, Converter={StaticResource VisibileSeVero}}"
+                                            ToolTip="I PDF delle NC da cui arrivano i pezzi, dalla cartella del treno"/>
+                                    <Button x:Name="BtnAllega" Style="{StaticResource TemaPulsante}" Command="{Binding AllegaCommand}" Content="Allega file…"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="Allegati" Style="{StaticResource TemaTitoloCard}"/>
+                                    <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0" TextWrapping="Wrap" Text="Facoltativi. Puoi anche trascinare qui i file."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <ItemsControl x:Name="ElencoAllegati" ItemsSource="{Binding Allegati}" Focusable="False" Margin="0,10,0,0" Visibility="{Binding HaAllegati, Converter={StaticResource VisibileSeVero}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type pagine:AllegatoConsegna}">
+                                        <DockPanel MinHeight="32" ToolTip="{Binding Percorso}">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteIcona}" Width="28" Height="28" FontSize="11" Content="&#xE711;" CommandParameter="{Binding}"
+                                                    Command="{Binding DataContext.TogliAllegatoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="Togli l'allegato" AutomationProperties.Name="Togli l'allegato"/>
+                                            <TextBlock Text="&#xE723;" DockPanel.Dock="Left" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,9,0" VerticalAlignment="Center" Foreground="{DynamicResource BrushTesto3}"/>
+                                            <TextBlock Text="{Binding Nome}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BrushTesto}"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="TxtAvvisoAllegati" Style="{StaticResource Avviso}" Margin="0,10,0,0" Text="{Binding AvvisoAllegati}" Visibility="{Binding HaAvvisoAllegati, Converter={StaticResource VisibileSeVero}}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Scheda}">
+                        <StackPanel>
+                            <TextBlock Text="Testo della mail" Style="{StaticResource TemaTitoloCard}"/>
+                            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,12" TextWrapping="Wrap" Text="{Binding DescrizioneTesti}"/>
+                            <TextBlock Text="Oggetto" Style="{StaticResource Etichetta}"/>
+                            <TextBox x:Name="TxtOggetto" Style="{StaticResource TemaCampo}" Text="{Binding Oggetto, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Oggetto"/>
+                            <TextBlock Text="Frase di apertura" Style="{StaticResource Etichetta}" Margin="0,12,0,6"/>
+                            <TextBox x:Name="TxtApertura" Style="{StaticResource TemaCampoMultiriga}" MinHeight="54" Text="{Binding Apertura, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Frase di apertura"/>
+                            <WrapPanel Margin="0,12,0,0">
+                                <StackPanel Margin="0,0,24,0" Width="240">
+                                    <TextBlock Text="Chiusura" Style="{StaticResource Etichetta}"/>
+                                    <TextBox x:Name="TxtChiusura" Style="{StaticResource TemaCampo}" Text="{Binding Chiusura, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chiusura" ToolTip="Sotto, Outlook mette la tua firma"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="Il materiale come" Style="{StaticResource Etichetta}"/>
+                                    <ListBox x:Name="LstFormati" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Formati}" SelectedItem="{Binding Formato}" DisplayMemberPath="Nome" AutomationProperties.Name="Forma del materiale nella mail"/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,14,0,-6" Visibility="{Binding TestiCambiati, Converter={StaticResource VisibileSeVero}}">
+                                <Button x:Name="BtnSalvaTesti" Style="{StaticResource TestoPronto}" Command="{Binding SalvaTestiCommand}" Content="Usa sempre questi testi" ToolTip="Salva oggetto, apertura e chiusura su questo PC, per questo tipo di consegna e questo impianto. Il posto si sceglie ogni volta"/>
+                                <Button x:Name="BtnAnnullaTesti" Style="{StaticResource TestoPronto}" Command="{Binding AnnullaTestiCommand}" Content="Annulla le modifiche"/>
+                            </WrapPanel>
+                            <Button x:Name="BtnTestiOriginali" Style="{StaticResource TestoPronto}" HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding TestiOriginaliCommand}" Content="Torna ai testi originali"
+                                    Visibility="{Binding TestiPersonali, Converter={StaticResource VisibileSeVero}}" ToolTip="Toglie i testi che hai salvato per questo tipo di consegna e questo impianto"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ===================== Anteprima ===================== -->
+                <Border Grid.Row="0" Grid.Column="2" x:Name="CardAnteprima" Style="{StaticResource TemaCard}" Padding="0" VerticalAlignment="Top" Margin="0,0,0,14">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="Spostamento"/>
+                    </Border.RenderTransform>
+                    <StackPanel>
+                        <StackPanel Margin="20,16,20,14">
+                            <Button x:Name="BtnApri" Style="{StaticResource TemaPulsantePrimario}" MinHeight="40" Command="{Binding ApriCommand}" ToolTip="Apre la bozza in Outlook, con la tua firma. Non la invia">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE715;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Apri bozza in Outlook"/>
+                                </StackPanel>
+                            </Button>
+                            <UniformGrid Rows="1" Margin="0,8,0,0">
+                                <Button x:Name="BtnCopiaOggetto" Style="{StaticResource TemaPulsante}" Margin="0,0,4,0" Command="{Binding CopiaOggettoCommand}" Content="Copia oggetto"/>
+                                <Button x:Name="BtnCopiaTesto" Style="{StaticResource TemaPulsante}" Margin="4,0,0,0" Command="{Binding CopiaTestoCommand}" Content="Copia testo"/>
+                            </UniformGrid>
+                            <ProgressBar IsIndeterminate="{Binding InCorso}" Height="3" Margin="0,8,0,0" Visibility="{Binding InCorso, Converter={StaticResource VisibileSeVero}}"/>
+                            <ItemsControl x:Name="ElencoEsiti" ItemsSource="{Binding Esiti}" ItemTemplate="{StaticResource RigaEsito}" Focusable="False" Margin="0,8,0,0"/>
+                            <WrapPanel x:Name="PnlNonInviata" Margin="0,8,0,0" Visibility="{Binding HaAperta, Converter={StaticResource VisibileSeVero}}">
+                                <TextBlock Text="L'ultima bozza:" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource BrushTesto2}"/>
+                                <Button x:Name="BtnNonInviata" Style="{StaticResource TestoPronto}" Margin="0" Command="{Binding NonInviataCommand}" Content="Non l'ho inviata"
+                                        ToolTip="Rimette qui la consegna, e i suoi pezzi fra quelli da consegnare"/>
+                            </WrapPanel>
+                        </StackPanel>
+                        <Border Background="{DynamicResource BrushSuperficie2}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1" Padding="20,12">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock Text="Oggetto" Style="{StaticResource EtichettaAnteprima}"/>
+                                    <TextBlock x:Name="AnteprimaOggetto" Text="{Binding Anteprima.Oggetto}" Style="{StaticResource TestoAnteprima}" FontWeight="SemiBold"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,5,0,0" Visibility="{Binding HaAllegati, Converter={StaticResource VisibileSeVero}}">
+                                    <TextBlock Text="Allegati" Style="{StaticResource EtichettaAnteprima}"/>
+                                    <ItemsControl x:Name="AnteprimaAllegati" ItemsSource="{Binding Allegati}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Nome}" Style="{StaticResource TestoAnteprima}"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl x:Name="AnteprimaCorpo" ItemsSource="{Binding Anteprima.Corpo}" Focusable="False" Margin="20,14,20,14"/>
+                        <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="20,10,20,12" Visibility="{Binding Anteprima.HaAvvisi, Converter={StaticResource VisibileSeVero}}">
+                            <StackPanel>
+                                <TextBlock Text="Da controllare" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto2}" Margin="0,0,0,4"/>
+                                <ItemsControl x:Name="AnteprimaAvvisi" ItemsSource="{Binding Anteprima.Avvisi}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Style="{StaticResource Avviso}" Margin="0,2"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

@@ -378,6 +378,8 @@ pulsante "Aggiorna da VERIFICHE".
 | `imc_fiorenza.db` | `sites\imc_fiorenza\database\` (`DatabaseFiorenza`, progetto di Fiorenza) | **solo di IMC Fiorenza**: `flotte(id, tipo, treno, software, note)`, una riga per treno, e `indirizzi_email(id, nome, email, categoria)`. Nasce alla prima attivazione di Fiorenza con i 130 treni di `Dati/flotte_iniziali.sql`; si modifica in Sviluppo › Database; versione dello schema in `PRAGMA user_version` (§5.11, §6.1-septuagies-novies, §6.1-octogies-semel) |
 | `interventi.json` (Fiorenza) | `sites\imc_fiorenza\` (`ArchivioInterventi`) | gli interventi di Fiorenza, dal più recente: dati, correzioni ai documenti, impronte dei file generati (§6.1-octogies-sexies). Un file illeggibile si mette da parte, non si perde |
 | `destinatari_fiorenza.json` | cartella SharePoint, copia in `sites\imc_fiorenza\condivisi\` (`FonteDestinatari`) | chi va in A e chi in CC nelle mail «DDC & Report». Mai nel repository |
+| `destinatari_fiorenza_consegna_materiale.json` | come sopra (`FonteDestinatariConsegna`) | chi riceve le «Consegna materiale», un elenco per impianto. Mai nel repository |
+| `sites\imc_fiorenza\consegna_materiale.json` | solo questo PC (`ArchivioConsegna`) | testi personali delle «Consegna materiale», la consegna in corso e le ultime 5 da riprendere. Mai nel repository |
 | `network_config.dat`, `network_upload.log` (Fiorenza) | `sites\imc_fiorenza\` (`ArchivioRete`, `InvioInRete`) | come quelli di Milano, ma di un altro server: i due siti non si leggono a vicenda |
 | `profilo_utente.json` (Fiorenza) | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | nome, cognome e CID del tecnico per IMC Fiorenza, indipendenti da quelli di Milano; se c'è, la voce della firma |
 | `signature\user_signature.png` | `sites\imc_fiorenza\` (`ProfiloFiorenza`) | la firma del tecnico per il riquadro «Timbro e Firma» di ISCOT: solo su questo PC |
@@ -8815,6 +8817,47 @@ treno, ma **non il numero d'avviso** che ha nel nome. Trascinato si rifiuta anco
 - Restano «Compila Report», «Compila DDC» e «Compila NC», per averli subito. ZIP e invio in rete si fanno solo dalla scheda «LOG e DUMP».
 
 **Verifica.** Suite 2556/2556; pagina disegnata prima e dopo. I documenti nascono da `DocumentiAsync`, come con i pulsanti: con Excel vero questo giro automatico non è stato provato.
+
+### 6.1-nonagies-octodecies «Consegna materiale» di Fiorenza: la mail per il materiale guasto o da reintegrare (27/12/2026) ⭐⭐⭐
+
+**Richiesta.** Preparare in pochi secondi le mail di consegna del materiale, con il testo ricavato da quelle vere, e i loro destinatari in un elenco a parte. Poi: i destinatari mai sulla
+pagina, uno o più materiali compilati da soli dagli interventi da cui vengono le NC, e niente modo di rifare una consegna già fatta.
+
+**Da dove vengono i testi.** 69 consegne vere (marzo–dicembre 2026), lette da Outlook in sola lettura: 46 guasti da treno, 8 da reintegrare, 8 miste, 3 guasti da magazzino, 3 piastre
+pneumatiche; una sola per Camnago, nessuna per Novate. L'oggetto comincia sempre con «Consegna», il DDT non c'è mai. Nel repository ci sono solo le frasi, mai un indirizzo, un nome o un S/N.
+
+- **La mail** (`Consegne/`): `ConsegnaMateriale` (tipo, impianto, giorno, pezzi, testi), `ComposizioneConsegna` (oggetto, corpo a elenco o a tabella, HTML, testo semplice, avvisi). In una
+  mista i pezzi stanno in sezioni per stato. La quantità si scrive solo se è più di 1; oggi è «in data odierna», gli altri giorni «in data GG/MM/AAAA».
+- **La pagina** (`ConsegnaMaterialeView`, chiave `materiale`): modulo a sinistra, anteprima a destra che segue lo scorrimento (sotto, se la finestra è stretta). I pezzi si spuntano
+  fra quelli delle NC, si prendono dal catalogo dei treni scelti (mai i due insieme) o si scrivono a mano. `Display()`, mai `Send()`; se Outlook non risponde restano «Copia oggetto» e «Copia testo» (testo e HTML negli appunti).
+- **I pezzi delle NC** (`PezziDaNc`): ogni componente sostituito in un intervento è una NC, e il pezzo tolto è materiale da consegnare. Si spuntano uno o più pezzi e la mail ha nome, P/N, S/N
+  tolto, treno, ticket e guasto, con le correzioni fatte a mano sulla NC; l'impianto è quello del primo, e le piastre da sole hanno la loro mail. Tipo e impianto seguono sempre
+  i pezzi che ci sono (`SeguiIPezzi`), togliendone uno come riprendendo la consegna, finché non si scelgono a mano (`TipoScelto`, `ImpiantoScelto`). Si propongono solo quelli con nome, P/N e S/N («###» non è un
+  pezzo), i 5 più recenti e gli altri a richiesta. Se l'intervento cambia dopo, un avviso dice cosa c'è adesso. Il PDF della NC si allega solo con «Allega le NC»: nelle mail vere quasi mai c'è.
+- **Una consegna si fa una volta.** È fatta quando la bozza si apre in Outlook, come per le «DDC & Report»: i suoi pezzi non si propongono più, la pagina si svuota e in «Riprendi» non c'è.
+  `Sostituzione.Consegna` (il quando) e `Sostituzione.Id` (chi è, anche se poi lo si corregge o se ne toglie un altro) stanno in `interventi.json` e non toccano i documenti. Un pezzo scritto
+  a mano con lo stesso P/N e S/N vale come quello della NC, e se si corregge una riga coi codici di un altro pezzo conta quell'altro. Un componente consegnato e poi tolto dall'intervento resta in
+  `Intervento.GiaConsegnate`: riscritto uguale, magari nell'altra cabina, non si ripropone. Una consegna fatta fuori dall'app si dichiara con «Già consegnato»: la posta inviata non si legge.
+- **Si torna indietro** con «Non l'ho inviata», finché non si comincia un'altra consegna o si chiude il programma: la rimette tutta sulla pagina, e i suoi pezzi fra quelli da consegnare. Dopo
+  «Già consegnato» c'è «Annulla», un pezzo alla volta dall'ultimo, finché non si apre una bozza.
+- **Il giorno non cambia da solo.** Finché non si scrive nulla è oggi; poi resta quello in cui si è cominciato, anche dopo mezzanotte o riaprendo il giorno dopo, e un avviso lo dice: la mail
+  porta sempre la data che si vede. Nel file si salvano il giorno a video e se è stato scelto a mano (`Data`, `DataScelta`), così l'avviso torna anche riaprendo.
+- **Gli stati di una mista** seguono il tipo scelto prima finché non se ne sceglie uno a mano: un pezzo buono non deve finire fra i guasti.
+- **Testi personali**: oggetto, apertura e chiusura, per tipo e impianto, in `consegna_materiale.json` con la consegna in corso e le ultime. Il posto no: si sceglie ogni
+  volta. Se il disco non risponde la consegna resta in memoria, e uscendo o cambiando cantiere lo si chiede (`NonSalvata`).
+- **Mentre Outlook si avvia il modulo è fermo** (`Modificabile`): la bozza è sempre ciò che si vede, e se non si apre è ancora tutto lì. Prima si poteva già scrivere altro, e tenere insieme la bozza in
+  arrivo, la correzione e i pezzi segnati voleva stati in più e perdeva dei pezzi: non rimetterlo.
+- **«Riprendi»** è un menu con le ultime 5 azzerate o lasciate a metà, mai quelle aperte in Outlook. Ogni consegna ha un `Id`, lo stesso finché la si scrive, la si corregge o la si riprende: corretta
+  prende il posto di com'era, svuotata a mano diventa un'altra. Riprenderla non la toglie dal menu, e lasciandola per un'altra ci torna. Prima era un pulsante che le faceva ruotare: con l'elenco
+  pieno perdeva proprio quella a metà. La prova `Riprendi_SequenzeACaso` lo controlla con azioni a caso.
+- **I destinatari** (`DestinatariConsegna`): un elenco per impianto, in `destinatari_fiorenza_consegna_materiale.json`, prima da SharePoint e poi dalla copia locale:
+  `{ "fiorenza": { "a": ["…"], "cc": ["…"] }, "camnago": { … }, "novate": { … } }`. Un impianto può mancare. **Novate senza un elenco suo usa quello di Fiorenza**, con un avviso;
+  Camnago no. Sulla pagina gli indirizzi non si vedono e non si cambiano: la bozza li ha già. In Sviluppo › Destinatari mail ha una scheda sua, separata dalle «DDC & Report». L'app non scrive mai su SharePoint.
+- **In comune con le «DDC & Report»**: `FonteFile<T>` (copia locale, SharePoint) e `ElencoDestinatariViewModel` con `SchedaDestinatariView`; i dati restano divisi. `DestinatariMail.Elenco` ora
+  capisce anche gli indirizzi copiati da Outlook («Cognome, Nome <indirizzo>»).
+
+**Verifica.** Suite 2658/2658 con Outlook, appunti e finestre finti; `Nc_SequenzeACaso` e `Riprendi_SequenzeACaso` anche con 700 semi l'una; sette giri di revisione indipendente. Con l'Outlook vero si è provata solo la ricerca dell'ultima consegna, in lettura: la bozza
+passa dalla stessa strada di «Passaggio consegne», ma questa pagina non l'ha ancora aperta davvero.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

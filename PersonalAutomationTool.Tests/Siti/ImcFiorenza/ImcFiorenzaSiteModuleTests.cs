@@ -14,9 +14,11 @@ using PersonalAutomationTool.Sites.ImcFiorenza;
 using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti;
+using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi;
 using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
@@ -142,9 +144,75 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     Assert.IsType<PassaggioConsegneView>(consegne!.Contenuto);
                     Assert.Equal(("Passaggio consegne", ImcFiorenzaSiteModule.ChiaveConsegne), (consegne.Titolo, consegne.VoceEvidenziata));
                     modulo.PaginaMostrata(ImcFiorenzaSiteModule.ChiaveConsegne);
+                    var materiale = modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveMateriale);
+                    Assert.IsType<ConsegnaMaterialeView>(materiale!.Contenuto);
+                    Assert.Equal(("Consegna materiale", ImcFiorenzaSiteModule.ChiaveMateriale), (materiale.Titolo, materiale.VoceEvidenziata));
+                    Assert.Same(materiale.Contenuto, modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveMateriale)!.Contenuto);
+                    modulo.PaginaMostrata(ImcFiorenzaSiteModule.ChiaveMateriale);
+                    Assert.Contains(modulo.VociNavigazione, v => v.Chiave == ImcFiorenzaSiteModule.ChiaveMateriale && v.Testo == "Consegna materiale");
                     Assert.Null(modulo.ApriPagina("verifiche"));
                     Assert.Null(modulo.ApriPagina(ChiaviShell.Impostazioni));
-                    Assert.Equal(["Panoramica", "Interventi", "Passaggio consegne", "Report Interventi", "Foglio di lavoro", "Dichiarazione di conformità (DDC)", "NC manuale (rapporto di non conformità)", "Impostazioni", "LOG & DUMP (cartella work): cambia posizione", "Sviluppo (protetto)", "Nuovo intervento – crea cartelle LOG e DUMP"], modulo.VociRicerca().Select(v => v.Etichetta));
+                    Assert.Equal(["Panoramica", "Interventi", "Passaggio consegne", "Consegna materiale", "Report Interventi", "Foglio di lavoro", "Dichiarazione di conformità (DDC)", "NC manuale (rapporto di non conformità)", "Impostazioni", "LOG & DUMP (cartella work): cambia posizione", "Sviluppo (protetto)", "Nuovo intervento – crea cartelle LOG e DUMP"], modulo.VociRicerca().Select(v => v.Etichetta));
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+            });
+        }
+
+        /// <summary>
+        /// «Consegna materiale» dentro il cantiere: i destinatari arrivano dalla cartella condivisa, ciò che si è scritto si ritrova riaprendo, e le modifiche
+        /// non salvate della sua scheda in Sviluppo si dicono uscendo.
+        /// </summary>
+        [Fact]
+        public void ConsegnaMateriale_CollegataAlCantiere()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                static ConsegnaMaterialeViewModel Pagina(ImcFiorenzaSiteModule modulo) => (ConsegnaMaterialeViewModel)((ConsegnaMaterialeView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveMateriale)!.Contenuto).DataContext;
+                var archivio = new ArchivioInterventi(_cartellaSito.FullName, new EventBus(azione => azione()), (_, _) => { });
+                var intervento = InterventoDiProva.Crea("2");
+                intervento = archivio.Aggiungi(intervento with { Lavori = [intervento.Lavori[0] with { Sostituzioni = [new("SCHEDA BETA", "BE.200", "77", "78", "A")] }] });
+                archivio.FermaAsync().Wait(TimeSpan.FromSeconds(5));
+                var modulo = Attiva();
+                try
+                {
+                    var vm = Pagina(modulo);
+                    Assert.True(vm.Destinatari.Vuoti && vm.HaAvvisoImpianto);
+                    vm.Pezzi.Single().Scelto = true; // dalla NC di un intervento del cantiere
+                    Assert.Equal(("SCHEDA BETA", "77", "1250031"), (vm.Righe.Single().Nome, vm.Righe.Single().Sn, vm.Righe.Single().Ticket));
+                    vm.AzzeraCommand.Execute(null);
+                    var scheda = (DestinatariConsegnaViewModel)Assert.IsType<SviluppoFiorenzaView>(modulo.CreaPaginaSviluppo()).Destinatari.SchedaConsegna.DataContext;
+                    scheda.A = "mio@example.com";
+                    Assert.Equal("modifiche non salvate in Sviluppo › Destinatari mail", modulo.ModificheNonSalvate());
+                    scheda.SalvaCommand.Execute(null);
+                    Assert.Equal((null, "mio@example.com", "mio@example.com"), (modulo.ModificheNonSalvate(), vm.Destinatari.A.Single(), vm.HaAvvisoImpianto ? "" : "mio@example.com"));
+
+                    File.WriteAllText(Path.Combine(Directory.CreateDirectory(Condivisa).FullName, "destinatari_fiorenza_consegna_materiale.json"), """{ "fiorenza": { "a": ["magazzino@example.com"] } }""");
+                    AttendiFinoA(() => vm.Destinatari.A.Single() == "magazzino@example.com"); // da solo, appena compare
+                    bool riletta = false;
+                    vm.PropertyChanged += (_, e) => riletta |= e.PropertyName == nameof(vm.Anteprima);
+                    modulo.VisibilitaCambiata(true); // la finestra torna a video, magari il giorno dopo
+                    Assert.True(riletta);
+
+                    vm.Righe[0].Nome = "SCHEDA ALFA";
+                    Assert.Null(modulo.ModificheNonSalvate()); // si salva da sola
+                }
+                finally
+                {
+                    Disattiva(modulo);
+                }
+
+                modulo = Attiva();
+                try
+                {
+                    var vm = Pagina(modulo);
+                    Assert.Equal(("SCHEDA ALFA", "magazzino@example.com"), (vm.Righe.Single().Nome, vm.Destinatari.A.Single()));
+                    File.Delete(Path.Combine(_cartellaSito.FullName, "consegna_materiale.json"));
+                    Directory.CreateDirectory(Path.Combine(_cartellaSito.FullName, "consegna_materiale.json")); // non ci si può più scrivere
+                    vm.Righe[0].Sn = "2201";
+                    Assert.Equal("una consegna materiale che non si riesce a salvare", modulo.ModificheNonSalvate());
                 }
                 finally
                 {

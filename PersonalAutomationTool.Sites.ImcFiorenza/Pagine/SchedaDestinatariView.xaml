@@ -1,0 +1,97 @@
+<UserControl x:Class="PersonalAutomationTool.Sites.ImcFiorenza.Pagine.SchedaDestinatariView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
+             x:Name="Radice" Focusable="False">
+    <!-- Una scheda di Sviluppo › Destinatari mail: chi riceve un tipo di mail, da dove arriva l'elenco, e come cambiarlo. Il contesto è un
+         ElencoDestinatariViewModel; senza, la scheda non si vede. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="StiliFiorenza.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="VisibileSeVero"/>
+            <converters:LivelloStatoBrushConverter x:Key="ColoreLivello"/>
+            <Style x:Key="CampoIndirizzi" TargetType="TextBox" BasedOn="{StaticResource TemaCampoMultiriga}">
+                <Setter Property="MinHeight" Value="132"/>
+                <Setter Property="MaxHeight" Value="240"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Modificabili}" Value="False">
+                        <Setter Property="IsReadOnly" Value="True"/>
+                        <Setter Property="Background" Value="{DynamicResource BrushSuperficie2}"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <UserControl.Style>
+        <Style TargetType="UserControl">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Style>
+    <Border Style="{StaticResource TemaCard}">
+        <StackPanel>
+            <DockPanel>
+                <Button x:Name="BtnRicarica" DockPanel.Dock="Right" Style="{StaticResource TestoPronto}" Margin="12,0,0,0" VerticalAlignment="Top" Content="Ricarica da SharePoint"
+                        Command="{Binding RicaricaCommand, ElementName=Radice}" ToolTip="Rilegge subito i file della cartella condivisa"/>
+                <TextBlock Text="{Binding Titolo}" Style="{StaticResource TemaTitoloCard}" TextWrapping="Wrap"/>
+            </DockPanel>
+            <StackPanel x:Name="Origine" Orientation="Horizontal" Margin="0,8,0,0" DataContext="{Binding Indicatore, ElementName=Radice}" ToolTip="{Binding Spiegazione}">
+                <Ellipse Style="{StaticResource TemaPunto}" Fill="{Binding Voce.Livello, Converter={StaticResource ColoreLivello}}" Margin="0,0,9,0"/>
+                <TextBlock x:Name="TxtOrigine" Text="{Binding Voce.Testo}" FontSize="13" Foreground="{DynamicResource BrushTesto}"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,8,0,14" Text="{Binding Spiegazione}"/>
+            <ListBox x:Name="LstImpianti" Style="{StaticResource SceltaPillole}" Margin="0,0,0,6" ItemsSource="{Binding Impianti}" SelectedItem="{Binding Impianto}" AutomationProperties.Name="Impianto"
+                     Visibility="{Binding HaImpianti, Converter={StaticResource VisibileSeVero}}"/>
+            <TextBlock x:Name="TxtNota" Text="{Binding NotaImpianto}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,12" Foreground="{DynamicResource BrushAttenzione}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding NotaImpianto}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="A · uno per riga" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <TextBox x:Name="TxtA" Style="{StaticResource CampoIndirizzi}" Text="{Binding A, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Destinatari in A"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="CC · uno per riga" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <TextBox x:Name="TxtCc" Style="{StaticResource CampoIndirizzi}" Text="{Binding Cc, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Destinatari in CC"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock x:Name="TxtMessaggio" Text="{Binding Messaggio}" TextWrapping="Wrap" FontSize="13" Margin="0,12,0,0" Visibility="{Binding HaMessaggio, Converter={StaticResource VisibileSeVero}}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource BrushTesto2}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Errore}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource BrushPericolo}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <WrapPanel Margin="0,14,0,-8">
+                <Button x:Name="BtnUltimaMail" Style="{StaticResource TemaPulsante}" Command="{Binding UltimaMailCommand}" Content="Prendi dall'ultima mail inviata" Margin="0,0,8,8"
+                        ToolTip="Legge in Outlook a chi hai mandato l'ultima mail di questo tipo; non cambia nulla nella posta"/>
+                <Button x:Name="BtnEsporta" Style="{StaticResource TemaPulsante}" Command="{Binding EsportaCommand}" Content="Esporta per SharePoint…" Margin="0,0,8,8"/>
+                <Button x:Name="BtnSalva" Style="{StaticResource TemaPulsantePrimario}" Command="{Binding SalvaCommand}" Content="Salva su questo PC" Margin="0,0,8,8"/>
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+</UserControl>
