@@ -61,9 +61,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
         public void Riga_CheCosaSiEFattoECheCosaResta()
         {
             var intervento = InterventoDiProva.Crea("1", "2");
-            Assert.Equal("ETR522-017 Cab1 e Cab2 = Eseguita ADR SCMT con esito positivo. Resta da fare: LOG e DUMP in rete, Report Interventi, mail DDC e Report.", PassaggioConsegne.Riga(intervento));
+            Assert.Equal("ETR522-017 Cab1 e Cab2 = Eseguita ADR con esito positivo. Resta da fare: Report Interventi, mail DDC e Report.", PassaggioConsegne.Riga(intervento));
+            Assert.EndsWith("Resta da fare: Report Interventi, mail DDC e Report, LOG e DUMP in rete.", PassaggioConsegne.Riga(intervento with { Scaricati = true })); // solo se c'è qualcosa di scaricato
 
-            var finito = intervento with { InRete = InterventoDiProva.Giorno, Impianto = Impianti.Camnago, Descrizione = " ", Lavori = [.. intervento.Lavori.Select(l => l with { Bozza = InterventoDiProva.Giorno })] };
+            var finito = intervento with { Scaricati = true, InRete = InterventoDiProva.Giorno, Impianto = Impianti.Camnago, Descrizione = " ", Lavori = [.. intervento.Lavori.Select(l => l with { Bozza = InterventoDiProva.Giorno })] };
             Assert.Equal("ETR522-017 Cab1 e Cab2 (Camnago) = Eseguire ADR. Resta da fare: Report Interventi.", PassaggioConsegne.Riga(finito));
         }
 
@@ -131,6 +132,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
                 Assert.Equal([("ETR522-017 Cab1", "di questo turno", true), ("ETR522-017 Cab2", "ancora aperto, del 15/12", false)], vm.Voci.Select(v => (v.Titolo, v.Quando, v.Aggiunto)));
 
                 // L'intervento va avanti: finché il testo è quello ricavato, lo segue.
+                _c.Archivio.Modifica(intervento.Id, i => i with { Scaricati = true });
+                vm.Aggiorna();
+                Assert.Contains("in rete", vm.Testo);
                 _c.Archivio.Modifica(intervento.Id, i => i with { InRete = _c.Adesso });
                 vm.Aggiorna();
                 Assert.DoesNotContain("in rete", vm.Testo);

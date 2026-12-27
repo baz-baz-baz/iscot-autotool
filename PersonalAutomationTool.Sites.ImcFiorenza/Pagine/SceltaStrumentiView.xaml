@@ -15,7 +15,7 @@
         <ItemsControl x:Name="ElencoScelti" ItemsSource="{Binding Scelti}" Margin="0,0,0,10" Visibility="{Binding HaScelti, Converter={StaticResource VisibileSeVero}}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border Background="{DynamicResource BrushSuperficie2}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1" CornerRadius="8" Padding="12,4,4,4" Margin="0,0,0,6">
+                    <Border Background="{DynamicResource BrushSuperficie}" BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1" CornerRadius="8" Padding="12,2,4,2" Margin="0,0,0,6">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding DataContext.SuCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
@@ -52,31 +52,33 @@
         </Border>
 
         <!-- ===================== Da aggiungere ===================== -->
-        <Button x:Name="BtnUltimi" Style="{StaticResource TemaPulsanteTenue}" Command="{Binding UltimiCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"
-                ToolTip="Gli strumenti dell'ultimo lavoro dello stesso genere" Visibility="{Binding HaUltimi, Converter={StaticResource VisibileSeVero}}">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE81C;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
-                <TextBlock Text="{Binding TestoUltimi}"/>
-            </StackPanel>
-        </Button>
-        <Grid Width="260" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="{Binding HaStrumenti, Converter={StaticResource VisibileSeVero}}">
-            <TextBox x:Name="TxtRicerca" Style="{StaticResource TemaCampo}" Text="{Binding Ricerca, UpdateSourceTrigger=PropertyChanged}" Padding="30,6,8,6"
-                     AutomationProperties.Name="Cerca uno strumento" ToolTip="Cerca per nome o numero di serie"/>
-            <TextBlock Text="&#xE721;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushTesto3}" Margin="10,0,0,0"
-                       HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
-            <TextBlock Text="Nome o numero di serie…" FontSize="13" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center" Margin="31,0,0,0" IsHitTestVisible="False">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Visibility" Value="Collapsed"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Ricerca}" Value="">
-                                <Setter Property="Visibility" Value="Visible"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-        </Grid>
+        <WrapPanel>
+            <Grid Width="240" Margin="0,0,8,8" Visibility="{Binding HaStrumenti, Converter={StaticResource VisibileSeVero}}">
+                <TextBox x:Name="TxtRicerca" Style="{StaticResource TemaCampo}" Text="{Binding Ricerca, UpdateSourceTrigger=PropertyChanged}" Padding="30,6,8,6"
+                         AutomationProperties.Name="Cerca uno strumento" ToolTip="Cerca per nome o numero di serie"/>
+                <TextBlock Text="&#xE721;" Style="{StaticResource TemaIcona}" FontSize="13" Foreground="{DynamicResource BrushTesto3}" Margin="10,0,0,0"
+                           HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                <TextBlock Text="Nome o numero di serie…" FontSize="13" Foreground="{DynamicResource BrushTesto3}" VerticalAlignment="Center" Margin="31,0,0,0" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Ricerca}" Value="">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+            <Button x:Name="BtnUltimi" Style="{StaticResource TemaPulsanteTenue}" Command="{Binding UltimiCommand}" Margin="0,0,0,8"
+                    ToolTip="Gli strumenti dell'ultimo lavoro dello stesso genere" Visibility="{Binding HaUltimi, Converter={StaticResource VisibileSeVero}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE81C;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                    <TextBlock Text="{Binding TestoUltimi}"/>
+                </StackPanel>
+            </Button>
+        </WrapPanel>
         <ItemsControl x:Name="ElencoDisponibili" ItemsSource="{Binding Disponibili}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -85,8 +87,8 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Button Style="{StaticResource TemaPulsante}" Command="{Binding DataContext.AggiungiCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
-                            Margin="0,0,8,8" ToolTip="{Binding DescrizioneStato}" AutomationProperties.Name="{Binding Seriale}">
+                    <Button Style="{StaticResource TestoPronto}" Background="{DynamicResource BrushSuperficie}" Command="{Binding DataContext.AggiungiCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                            ToolTip="{Binding DescrizioneStato}" AutomationProperties.Name="{Binding Seriale}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="11" Margin="0,0,8,0"/>
                             <TextBlock VerticalAlignment="Center"><Run Text="{Binding Nome, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Seriale, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>

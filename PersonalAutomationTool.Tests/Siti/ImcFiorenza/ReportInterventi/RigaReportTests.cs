@@ -23,7 +23,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.ReportInterventi
             Assert.Equal(("21/12/2026", "21/12/2026", "Milano Fiorenza", "1250032", "100001234567", "Hitachi"), (r["B"], r["G"], r["C"], r["D"], r["E"], r["F"]));
             Assert.Equal(("22:30", "1:15", "ETR521-S1", "Treno 17 Cab 2"), (r["H"], r["I"], r["J"], r["K"])); // nel report la flotta non diventa ETR522
             Assert.Equal(("CORRETTIVA SENZA SOSTITUZIONE", "Avviso N°=100001234567 Eseguire ADR", "Altro", "Si", ""), (r["L"], r["M"], r["N"], r["O"], r["P"]));
-            Assert.Equal(("Eseguita ADR SCMT con esito positivo.", "Iscot - Verdi M", "ELO_ERTMS_BL3_02.02.B06 CR2", ""), (r["Q"], r["X"], r["AA"], r["R"]));
+            Assert.Equal(("Eseguita ADR con esito positivo.", "Iscot - Verdi M", "ELO_ERTMS_BL3_02.02.B06 CR2", ""), (r["Q"], r["X"], r["AA"], r["R"]));
             Assert.Equal("No", RigaReport.Di(i with { Scaricati = false })[0]["O"]);
             Assert.Equal("Eseguire ADR", RigaReport.Di(i with { Lavori = [i.Lavori[0] with { Avviso = "" }] })[0]["M"]);
         }

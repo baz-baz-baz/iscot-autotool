@@ -10,62 +10,71 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
     /// <summary>Un testo pronto: l'etichetta del pulsante e ciò che scrive.</summary>
     public sealed record TestoRicorrente(string Etichetta, string Testo);
 
-    /// <summary>Ciò che un'avaria porta con sé: il tipo di intervento, la descrizione abituale e l'apparato che di solito si cambia.</summary>
-    /// <param name="Piastre">Quante piastre pneumatiche per cabina: 0, 1, o 2 per la normale e la riserva.</param>
-    public sealed record Proposta(string TipoIntervento, string Descrizione, int Piastre);
+    /// <summary>Ciò che un'avaria porta con sé: il tipo di intervento e la descrizione abituale.</summary>
+    public sealed record Proposta(string TipoIntervento, string Descrizione);
 
     /// <summary>
-    /// I testi che tornano nelle mail «DDC &amp; Report» di Fiorenza, scritti come li scrivono i tecnici del cantiere. Una descrizione si propone
-    /// da sola solo per i lavori che ne hanno una sempre uguale (scadenze, ADR, piastra pneumatica): per un guasto la sceglie o la scrive chi
-    /// l'ha riparato.
+    /// I testi pronti della pagina «Interventi», nella forma delle mail «DDC &amp; Report» di Fiorenza. Una descrizione si propone da sola solo per i
+    /// lavori che ne hanno una sempre uguale (scadenze, piastre pneumatiche, ADR): un guasto lo descrive chi l'ha riparato. I componenti
+    /// sostituiti non arrivano mai da soli: li si aggiunge con la spunta «Sostituzione componente».
     /// </summary>
     public static partial class TestiRicorrenti
     {
+        /// <summary>I lavori programmati: ognuno porta anche la sua descrizione.</summary>
         public static IReadOnlyList<TestoRicorrente> Avarie { get; } =
         [
             new("Scadenza 6 mesi", "Scadenza 6 mesi"),
             new("Scadenza 12 mesi", "Scadenza 12 mesi"),
             new("Scadenza 24 mesi", "Scadenza 24 mesi"),
-            new("ADR", "Eseguire ADR"),
-            new("ADR dopo tornitura", "Eseguire ADR dopo tornitura"),
-            new("Piastra in scadenza", "Piastra pneumatica in scadenza di revisione"),
-            new("SCMT guasto", "SCMT guasto a bordo"),
+            new("Piastra N Scadenza", "Piastra pneumatica N in scadenza di revisione"),
+            new("Piastra R Scadenza", "Piastra pneumatica R in scadenza di revisione"),
+            new("Piastre in Scadenza", "Piastre pneumatiche N e R in scadenza di revisione"),
         ];
 
         public static IReadOnlyList<TestoRicorrente> Descrizioni { get; } =
         [
-            new("Controlli e ridondanza", "Dai controlli statici effettuati non si riscontrano anomalie al SSB. Eseguite diverse prove di ridondanza con esito positivo."),
-            new("Ridondanza apparati", "Dai controlli statici effettuati non si riscontrano anomalie al SSB. Eseguite prove di ridondanza apparati con esito positivo."),
+            new("ND Scarico dati", "Dai controlli statici effettuati non si riscontrano anomalie al SSB. Eseguito scarico dati diagnostici per analisi."),
             new("ADR", Adr),
-            new("Piastra pneumatica", Piastra),
-            new("Scarico dati", "Eseguito scarico dati diagnostici per analisi."),
         ];
 
-        private const string Adr = "Eseguita ADR SCMT con esito positivo.";
-        private const string Piastra = "Eseguita sostituzione piastra pneumatica N/R per prossima scadenza con esito positivo.";
-        private const string DuePiastre = "Eseguita sostituzione piastra pneumatica N e R per prossima scadenza con esito positivo.";
+        private const string Adr = "Eseguita ADR con esito positivo.";
+        private const string Normale = "PIASTRA PNEUMATICA N", Riserva = "PIASTRA PNEUMATICA R";
 
         /// <summary>Che cosa di solito segue da un'avaria.</summary>
         public static Proposta Proponi(string avaria)
         {
             if (Scadenza().Match(avaria) is { Success: true } scadenza)
-                return new Proposta(TipiIntervento.Programmata, $"Eseguiti controlli {scadenza.Groups[1].Value} mesi come da Check-list con esito positivo", Piastre: 0);
-            if (PiastraInScadenza().Match(avaria) is { Success: true } piastra)
-                return piastra.Groups[1].ValueSpan is "e" or "E" ? new Proposta(TipiIntervento.Correttiva, DuePiastre, Piastre: 2) : new Proposta(TipiIntervento.Correttiva, Piastra, Piastre: 1);
-            return new Proposta(TipiIntervento.Correttiva, ParolaAdr().IsMatch(avaria) ? Adr : string.Empty, Piastre: 0);
+                return new(TipiIntervento.Programmata, $"Eseguiti controlli {scadenza.Groups[1].Value} mesi come da Check-list con esito positivo");
+            if (PiastraInScadenza().IsMatch(avaria))
+            {
+                string quali = Piastre(avaria) switch { [Normale] => "N", [Riserva] => "R", [] => "N/R", _ => "N e R" };
+                return new(TipiIntervento.Programmata, $"Eseguita sostituzione piastra pneumatica {quali} per prossima scadenza con esito positivo.");
+            }
+            return new(TipiIntervento.Correttiva, ParolaAdr().IsMatch(avaria) ? Adr : string.Empty);
         }
 
-        private const string Normale = "PIASTRA PNEUMATICA N", Riserva = "PIASTRA PNEUMATICA R";
+        /// <summary>Le piastre pneumatiche in scadenza che l'avaria nomina, come le scrive il catalogo; nessuna se non dice quale.</summary>
+        private static string[] Piastre(string avaria)
+        {
+            if (PiastraInScadenza().Match(avaria) is not { Success: true } piastra) return [];
+            string quale = piastra.Groups["quale"].Value;
+            bool normale = quale.Contains('N'), riserva = quale.Contains('R');
+            if (normale != riserva) return [normale ? Normale : Riserva];
+            return piastra.Groups["numero"].ValueSpan is "e" or "E" || (normale && !quale.Contains('/')) ? [Normale, Riserva] : []; // «N/R» vuol dire «una delle due»
+        }
 
         /// <summary>
-        /// Le piastre pneumatiche da sostituire in una cabina, come le scrivono le NC del cantiere: due anche se la cabina ha due ticket, uno per NC.
-        /// I seriali e la revisione li legge il tecnico sull'apparato.
+        /// I componenti con cui si apre la sezione di una cabina quando si mette la spunta: le piastre nominate dall'avaria, con il PN che hanno su
+        /// questi treni e, se la cabina ha due ticket, uno per NC. Senza piastre c'è una riga da riempire; con due cabine nessuna, perché non si sa
+        /// in quale si è sostituito qualcosa. Seriali e revisione li legge il tecnico sull'apparato.
         /// </summary>
-        private static Sostituzione[] Apparati(Proposta proposta, LavoroCabina lavoro, CatalogoComponenti? catalogo)
+        /// <param name="catalogo">Quello del treno su cui si lavora; null se non c'è ancora.</param>
+        public static IReadOnlyList<Sostituzione> Componenti(Intervento intervento, LavoroCabina lavoro, CatalogoComponenti? catalogo)
         {
-            if (proposta.Piastre == 0) return [];
-            var piastra = DalCatalogo(Normale, catalogo);
-            return proposta.Piastre == 1 && lavoro.AltriTicket.Count == 0 ? [piastra] : [piastra, DalCatalogo(Riserva, catalogo) with { Ticket = lavoro.AltriTicket.FirstOrDefault() ?? string.Empty }];
+            ArgumentNullException.ThrowIfNull(intervento);
+            ArgumentNullException.ThrowIfNull(lavoro);
+            Sostituzione[] piastre = [.. Piastre(intervento.Avaria).Select((nome, posto) => DalCatalogo(nome, catalogo) with { Ticket = posto == 0 ? string.Empty : lavoro.AltriTicket.FirstOrDefault() ?? string.Empty })];
+            return piastre.Length > 0 ? piastre : intervento.Lavori.Count == 1 ? [Sostituzione.Vuota] : [];
         }
 
         /// <summary>Un apparato con il PN che ha su questi treni; da scegliere a mano, se nel loro catalogo non c'è o se il catalogo manca.</summary>
@@ -86,11 +95,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
         }
 
         /// <summary>
-        /// L'intervento con un'altra avaria, e con ciò che ne segue. Quello che il tecnico ha già scritto di suo non cambia: si sostituisce solo ciò
-        /// che aveva proposto l'avaria di prima.
+        /// L'avaria scritta a mano, con ciò che ne segue. Quello che il tecnico ha già scritto di suo non cambia: si sostituisce solo ciò che aveva
+        /// proposto l'avaria di prima.
         /// </summary>
-        /// <param name="catalogo">Quello del treno su cui si lavora; null se non c'è ancora.</param>
-        public static Intervento Applica(Intervento intervento, string avaria, CatalogoComponenti? catalogo)
+        public static Intervento Applica(Intervento intervento, string avaria)
         {
             ArgumentNullException.ThrowIfNull(intervento);
             var prima = Proponi(intervento.Avaria);
@@ -101,15 +109,32 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
                 Avaria = avaria,
                 TipoIntervento = intervento.TipoIntervento == prima.TipoIntervento ? dopo.TipoIntervento : intervento.TipoIntervento,
                 Descrizione = descrizione.Length == 0 || descrizione == prima.Descrizione ? dopo.Descrizione : intervento.Descrizione,
-                Lavori = prima.Piastre == dopo.Piastre ? intervento.Lavori
-                    : [.. intervento.Lavori.Select(l => l.Sostituzioni.SequenceEqual(Apparati(prima, l, catalogo)) ? l with { Sostituzioni = Apparati(dopo, l, catalogo) } : l)],
             };
+        }
+
+        /// <summary>Un clic su un pulsante dell'avaria: avaria, tipo di intervento e descrizione, qualunque cosa ci fosse prima.</summary>
+        /// <param name="conDescrizione">Falso per tenere quella che c'è.</param>
+        public static Intervento Applica(Intervento intervento, TestoRicorrente pronta, bool conDescrizione)
+        {
+            ArgumentNullException.ThrowIfNull(intervento);
+            ArgumentNullException.ThrowIfNull(pronta);
+            var proposta = Proponi(pronta.Testo);
+            return intervento with { Avaria = pronta.Testo, TipoIntervento = proposta.TipoIntervento, Descrizione = conDescrizione ? proposta.Descrizione : intervento.Descrizione };
+        }
+
+        /// <summary>La descrizione è del tecnico, non di un testo pronto: prima di sostituirla si chiede.</summary>
+        public static bool DescrizioneSua(Intervento intervento)
+        {
+            ArgumentNullException.ThrowIfNull(intervento);
+            string descrizione = intervento.Descrizione.Trim();
+            return descrizione.Length > 0 && Avarie.Select(a => a.Testo).Prepend(intervento.Avaria).Select(a => Proponi(a).Descrizione).Concat(Descrizioni.Select(d => d.Testo)).All(t => t != descrizione);
         }
 
         [GeneratedRegex(@"\b(6|12|24)\s*mesi\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Scadenza();
 
-        [GeneratedRegex(@"\bpiastr([ae])\b.*\bscad", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        /// <summary>«quale» è la lettera della piastra, solo maiuscola: «N», «R», «N e R».</summary>
+        [GeneratedRegex(@"\bpiastr(?<numero>[ae])\b(?:\s+pneumatic\w+)?\s*(?-i:(?<quale>\b[NR]\b(?:\s*(?:e|/|-|\+)\s*[NR]\b)?))?.*\bscad", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex PiastraInScadenza();
 
         [GeneratedRegex(@"\bADR\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

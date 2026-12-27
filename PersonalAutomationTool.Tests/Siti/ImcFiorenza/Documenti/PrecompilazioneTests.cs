@@ -143,9 +143,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.Equal(["3", "c"], senza.Lavori[0].Sostituzioni.Select(s => s.Revisione));
             Assert.Equal(["nc/17/1/2=c", "nc/17/1=a", "report/17=r"], senza.Correzioni.Select(c => $"{c.Key}={c.Value["F1"]}").Order(StringComparer.Ordinal));
 
-            var nessuna = i.SenzaSostituzione(i.Lavori[0]);
+            // Tolta la spunta non ne resta traccia: né NC, né righe dei componenti aggiunte a mano nel foglio di lavoro. La nota sì.
+            var conRiga = i with { Correzioni = new Dictionary<string, IReadOnlyDictionary<string, string>>(i.Correzioni) { ["report/17"] = new Dictionary<string, string> { ["F1"] = "r", ["B41"] = "BTM", ["J41"] = "9" }, ["ddc/17"] = Nota("d") } };
+            var nessuna = conRiga.SenzaSostituzioni();
             Assert.Empty(nessuna.Lavori[0].Sostituzioni);
-            Assert.Equal(["report/17"], nessuna.Correzioni.Keys);
+            Assert.Equal(["ddc/17=F1", "report/17=F1"], nessuna.Correzioni.Select(c => $"{c.Key}={string.Join(',', c.Value.Keys)}").Order(StringComparer.Ordinal));
+            Assert.DoesNotContain(DocumentiIntervento.Previsti(nessuna, new ProfiloFiorenza()), d => d.Pagina == ImcFiorenzaSiteModule.ChiaveNc);
+            Assert.False(Precompilazione.Foglio(nessuna, nessuna.Lavori, "").ContainsKey("B40"));
         }
 
         [Fact]
@@ -185,6 +189,21 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
         [InlineData("boh", "1:15", "")]
         public void Durata_DagliOrari(string inizio, string fine, string attesa) =>
             Assert.Equal(attesa, Precompilazione.Foglio(InterventoDiProva.Crea() with { OraInizio = inizio, OraFine = fine }, InterventoDiProva.Crea().Lavori, "")["K30"]);
+
+        /// <summary>Scritto a mano vale quello, nel Report e nella NC; gli orari e i giorni restano i loro. Vuoto, lo si segnala.</summary>
+        [Theory]
+        [InlineData("01:30", "1 H - 30 M", "1:30")]
+        [InlineData("", "", "")]
+        [InlineData(null, "2 H - 45 M", "2:45")]
+        public void TempoEffettivo_AMano(string? manuale, string nelReport, string nellaNc)
+        {
+            var i = DueCabine() with { TempoManuale = manuale };
+            var foglio = Precompilazione.Foglio(i, i.Lavori, "");
+            Assert.Equal((nelReport, "22:30", "1:15", "2"), (foglio["K30"], foglio["G30"], foglio["I30"], foglio["K28"]));
+            Assert.Equal(nellaNc, Precompilazione.Nc(i, i.Lavori[0], 0)["A3"]);
+            Assert.Equal(manuale == "", CatenaIntervento.Vuoti(i).Contains("il tempo effettivo"));
+            Assert.DoesNotContain("l'ora di inizio e di fine", CatenaIntervento.Vuoti(i));
+        }
 
         /// <summary>I documenti di un collega non portano nome e matricola di chi usa il programma.</summary>
         [Fact]

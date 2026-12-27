@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
+using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Componenti;
 using PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi;
 using Xunit;
@@ -108,42 +110,93 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
             Assert.DoesNotContain(AllegatiMail.Cerca(i, i.Lavori[0], _work.FullName).Avvisi, a => a.Contains("firmata"));
         }
 
+        /// <summary>I pulsanti della pagina, nell'ordine in cui si vedono, e ciò che scrivono: sono i testi che finiscono in Report, NC e mail.</summary>
+        [Fact]
+        public void TestiPronti_SoloQuesti()
+        {
+            Assert.Equal(["Scadenza 6 mesi", "Scadenza 12 mesi", "Scadenza 24 mesi", "Piastra N Scadenza", "Piastra R Scadenza", "Piastre in Scadenza"], TestiRicorrenti.Avarie.Select(a => a.Etichetta));
+            Assert.Equal([("ND Scarico dati", "Dai controlli statici effettuati non si riscontrano anomalie al SSB. Eseguito scarico dati diagnostici per analisi."), ("ADR", "Eseguita ADR con esito positivo.")], TestiRicorrenti.Descrizioni.Select(d => (d.Etichetta, d.Testo)));
+        }
+
+        /// <summary>Un clic su un'avaria: avaria, descrizione e «Programmata», qualunque cosa ci fosse. Nessun componente compare da solo.</summary>
         [Theory]
-        [InlineData("Scadenza 12 mesi", "Programmata", "Eseguiti controlli 12 mesi come da Check-list con esito positivo", 0)]
-        [InlineData("Eseguire ADR dopo tornitura", "Correttiva", "Eseguita ADR SCMT con esito positivo.", 0)]
-        [InlineData("Piastra pneumatica in scadenza di revisione", "Correttiva", "Eseguita sostituzione piastra pneumatica N/R per prossima scadenza con esito positivo.", 1)]
-        [InlineData("Piastre pneumatiche in scadenza", "Correttiva", "Eseguita sostituzione piastra pneumatica N e R per prossima scadenza con esito positivo.", 2)]
-        [InlineData("SCMT guasto a bordo", "Correttiva", "", 0)] // un guasto lo descrive chi l'ha riparato
-        [InlineData("Quadro anomalo", "Correttiva", "", 0)]
-        public void Avaria_PortaTipoEDescrizione(string avaria, string tipo, string descrizione, int nc)
+        [InlineData("Scadenza 6 mesi", "Scadenza 6 mesi", "Eseguiti controlli 6 mesi come da Check-list con esito positivo")]
+        [InlineData("Scadenza 12 mesi", "Scadenza 12 mesi", "Eseguiti controlli 12 mesi come da Check-list con esito positivo")]
+        [InlineData("Scadenza 24 mesi", "Scadenza 24 mesi", "Eseguiti controlli 24 mesi come da Check-list con esito positivo")]
+        [InlineData("Piastra N Scadenza", "Piastra pneumatica N in scadenza di revisione", "Eseguita sostituzione piastra pneumatica N per prossima scadenza con esito positivo.")]
+        [InlineData("Piastra R Scadenza", "Piastra pneumatica R in scadenza di revisione", "Eseguita sostituzione piastra pneumatica R per prossima scadenza con esito positivo.")]
+        [InlineData("Piastre in Scadenza", "Piastre pneumatiche N e R in scadenza di revisione", "Eseguita sostituzione piastra pneumatica N e R per prossima scadenza con esito positivo.")]
+        public void PulsanteAvaria_ScriveTutto(string etichetta, string avaria, string descrizione)
+        {
+            var pulsante = TestiRicorrenti.Avarie.Single(a => a.Etichetta == etichetta);
+            foreach (var prima in new[] { InterventoDiProva.Crea("1"), InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "", TipoIntervento = "Correttiva" } })
+            {
+                var i = TestiRicorrenti.Applica(prima, pulsante, conDescrizione: true);
+                Assert.Equal((avaria, descrizione, "Programmata", 0), (i.Avaria, i.Descrizione, i.TipoIntervento, i.Lavori[0].Sostituzioni.Count));
+                Assert.False(TestiRicorrenti.DescrizioneSua(i));
+                var tenuta = TestiRicorrenti.Applica(prima with { Descrizione = "mia" }, pulsante, conDescrizione: false);
+                Assert.Equal((avaria, "mia", "Programmata"), (tenuta.Avaria, tenuta.Descrizione, tenuta.TipoIntervento));
+
+                // Dove finiscono: mail, foglio di lavoro, Report Interventi.
+                var mail = ComposizioneMail.Tabella(i, i.Lavori[0]);
+                Assert.Equal(($"Avviso N°=100001234567 {avaria}", descrizione, "Programmata"), (mail[2].Testo, mail[3].Testo, mail[4].Testo));
+                var foglio = Precompilazione.Foglio(i, i.Lavori, "");
+                Assert.Equal(($"Avviso N°=100001234567 {avaria}", descrizione, "MAN. PROGRAMMATA"), (foglio["B21"], foglio["B28"], foglio["H18"]));
+                var riga = RigaReport.Di(i).Single();
+                Assert.Equal((descrizione, "MANUTENZIONE PROGRAMMATA"), (riga["Q"], riga["L"]));
+            }
+        }
+
+        [Theory]
+        [InlineData("Scadenza 12 mesi", "Programmata", "Eseguiti controlli 12 mesi come da Check-list con esito positivo")]
+        [InlineData("Eseguire ADR dopo tornitura", "Correttiva", "Eseguita ADR con esito positivo.")]
+        [InlineData("Piastra pneumatica in scadenza di revisione", "Programmata", "Eseguita sostituzione piastra pneumatica N/R per prossima scadenza con esito positivo.")] // non dice quale
+        [InlineData("Piastra N/R in scadenza", "Programmata", "Eseguita sostituzione piastra pneumatica N/R per prossima scadenza con esito positivo.")]
+        [InlineData("Piastra N e R in scadenza", "Programmata", "Eseguita sostituzione piastra pneumatica N e R per prossima scadenza con esito positivo.")]
+        [InlineData("Piastre pneumatiche in scadenza", "Programmata", "Eseguita sostituzione piastra pneumatica N e R per prossima scadenza con esito positivo.")]
+        [InlineData("SCMT guasto a bordo", "Correttiva", "")] // un guasto lo descrive chi l'ha riparato
+        [InlineData("Quadro anomalo", "Correttiva", "")]
+        public void AvariaScrittaAMano_PortaTipoEDescrizione(string avaria, string tipo, string descrizione)
         {
             var vuoto = InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "" };
-            var i = TestiRicorrenti.Applica(vuoto, avaria, CataloghiDiProva.Etr421522);
-            Assert.Equal((avaria, tipo, descrizione, nc), (i.Avaria, i.TipoIntervento, i.Descrizione, i.Lavori[0].Sostituzioni.Count));
+            var i = TestiRicorrenti.Applica(vuoto, avaria);
+            Assert.Equal((avaria, tipo, descrizione, 0), (i.Avaria, i.TipoIntervento, i.Descrizione, i.Lavori[0].Sostituzioni.Count));
 
-            var tornato = TestiRicorrenti.Applica(i, "", CataloghiDiProva.Etr421522);
-            Assert.Equal(("Correttiva", "", 0), (tornato.TipoIntervento, tornato.Descrizione, tornato.Lavori[0].Sostituzioni.Count));
+            var tornato = TestiRicorrenti.Applica(i, "");
+            Assert.Equal(("Correttiva", ""), (tornato.TipoIntervento, tornato.Descrizione));
         }
 
         [Fact]
-        public void Avaria_NonToccaCioCheHaScrittoIlTecnico()
+        public void AvariaScrittaAMano_NonToccaCioCheHaScrittoIlTecnico()
         {
-            var i = TestiRicorrenti.Applica(InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "scritta a mano" }, "Scadenza 6 mesi", CataloghiDiProva.Etr421522);
-            Assert.Equal(("scritta a mano", "Programmata"), (i.Descrizione, i.TipoIntervento));
+            var i = TestiRicorrenti.Applica(InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "scritta a mano" }, "Scadenza 6 mesi");
+            Assert.Equal(("scritta a mano", "Programmata", true), (i.Descrizione, i.TipoIntervento, TestiRicorrenti.DescrizioneSua(i)));
+            Assert.False(TestiRicorrenti.DescrizioneSua(i with { Descrizione = " " }));
+            Assert.False(TestiRicorrenti.DescrizioneSua(i with { Descrizione = "Dai controlli statici effettuati non si riscontrano anomalie al SSB. Eseguito scarico dati diagnostici per analisi." }));
+        }
 
-            i = TestiRicorrenti.Applica(i with { Avaria = "", Descrizione = "" }, "Piastra pneumatica in scadenza", CataloghiDiProva.Etr421522);
-            i = i.Con(i.Lavori[0], l => l with { Sostituzioni = [l.Sostituzioni[0] with { SerialRimosso = "111" }] });
-            Assert.Equal("111", TestiRicorrenti.Applica(i, "SCMT guasto a bordo", CataloghiDiProva.Etr421522).Lavori[0].Sostituzioni.Single().SerialRimosso);
+        /// <summary>Con la spunta la sezione si apre sulle piastre che l'avaria nomina; altrimenti con una riga vuota, e con due cabine con nessuna.</summary>
+        [Fact]
+        public void Componenti_PropostiConLaSpunta()
+        {
+            var catalogo = CataloghiDiProva.Etr421522;
+            string[] Proposti(string avaria, params string[] cabine) => InterventoDiProva.Crea(cabine) with { Avaria = avaria } is var i ? [.. TestiRicorrenti.Componenti(i, i.Lavori[0], catalogo).Select(s => s.Apparato)] : [];
+            Assert.Equal(["PIASTRA PNEUMATICA N"], Proposti("Piastra pneumatica N in scadenza di revisione", "1"));
+            Assert.Equal(["PIASTRA PNEUMATICA R"], Proposti("Piastra pneumatica R in scadenza di revisione", "1"));
+            Assert.Equal(["PIASTRA PNEUMATICA N", "PIASTRA PNEUMATICA R"], Proposti("Piastre pneumatiche N e R in scadenza di revisione", "1", "2"));
+            Assert.Equal([""], Proposti("Piastra pneumatica in scadenza di revisione", "1"));
+            Assert.Equal([""], Proposti("Eseguire ADR", "1"));
+            Assert.Empty(Proposti("Eseguire ADR", "1", "2"));
         }
 
         /// <summary>Due ticket sulla stessa cabina: due piastre, ognuna con il suo; e a mano dopo una piastra viene l'altra.</summary>
         [Fact]
         public void Piastre_DueTicketDellaStessaCabina()
         {
-            var i = InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "" };
+            var i = InterventoDiProva.Crea("1") with { Avaria = "Piastre pneumatiche N e R in scadenza di revisione" };
             i = i with { Lavori = [i.Lavori[0] with { AltriTicket = ["1250099"] }] };
 
-            var piastre = TestiRicorrenti.Applica(i, "Piastra pneumatica in scadenza di revisione", CataloghiDiProva.Etr421522).Lavori[0];
+            var piastre = i.Lavori[0] with { Sostituzioni = TestiRicorrenti.Componenti(i, i.Lavori[0], CataloghiDiProva.Etr421522) };
             Assert.Equal([("PIASTRA PNEUMATICA N", ""), ("PIASTRA PNEUMATICA R", "1250099")], piastre.Sostituzioni.Select(s => (s.Apparato, s.Ticket)));
             Assert.Equal(("", ""), (TestiRicorrenti.Prossimo(piastre, CataloghiDiProva.Etr421522).Apparato, TestiRicorrenti.Prossimo(piastre, CataloghiDiProva.Etr421522).Ticket));
 

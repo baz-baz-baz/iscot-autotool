@@ -31,9 +31,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// aggiorna a ogni tasto e mostra ciò che si creerà.
     ///
     /// <para>
-    /// L'avviso del cliente qui non si chiede: per creare le cartelle non serve, si scrive poi nell'intervento. Un ordine di lavoro lo porta già nel
-    /// nome, con treno e cabina: lasciandolo sulla pagina si compila da sola (<see cref="CompilaDaOrdini"/>), e l'avviso entra con lui. Create le
-    /// cartelle, l'intervento passa a <see cref="Creato"/> e il modulo torna vuoto.
+    /// Impianto e avviso del cliente qui non si chiedono: per creare le cartelle non servono. L'intervento comincia a IMC Fiorenza e senza avviso, e lì si
+    /// cambiano. Un ordine di lavoro porta l'avviso già nel nome, con treno e cabina: lasciandolo sulla pagina si compila da sola
+    /// (<see cref="CompilaDaOrdini"/>), e l'avviso entra con lui. Create le cartelle, l'intervento passa a <see cref="Creato"/> e il modulo torna vuoto.
     /// </para>
     ///
     /// <para>Vive quanto l'attivazione del sito: cambiando pagina ciò che si è scritto resta. Dal thread UI; disco e database fuori.</para>
@@ -135,12 +135,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         private string? _tipo;
         public string? Tipo { get => _tipo; set => Cambia(ref _tipo, value); }
-
-        /// <summary>Gli impianti in cui si lavora per il cantiere.</summary>
-        public IReadOnlyList<string> Impianti { get; } = Interventi.Impianti.Tutti;
-
-        private string _impianto = Interventi.Impianti.Fiorenza;
-        public string Impianto { get => _impianto; set { if (value is not null) Cambia(ref _impianto, Interventi.Impianti.Valido(value)); } }
 
         private string _ordiniUsati = string.Empty;
         /// <summary>I nomi degli ordini di lavoro da copiare nella cartella del treno; vuoto se nessuno.</summary>
@@ -422,7 +416,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private void Svuota()
         {
             Tipo = null;
-            Impianto = Interventi.Impianti.Fiorenza;
             Ticket1 = Treno1 = string.Empty;
             TogliOrdini();
             Cabina1 = null;
@@ -520,7 +513,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             return (new Intervento
             {
                 Tipo = dati.Tipo,
-                Impianto = Impianto,
                 Giorno = dati.Giorno.Date,
                 Tecnico = dati.Utente == _profilo.Cognome ? NomiFiorenza.Tecnico(_profilo.Cognome, _profilo.Nome) : dati.Utente,
                 Cartelle = cartelle,

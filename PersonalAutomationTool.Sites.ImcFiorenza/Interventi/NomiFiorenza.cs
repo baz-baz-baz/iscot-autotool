@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
@@ -57,6 +58,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <param name="n">Quale degli apparati sostituiti nella cabina, da zero.</param>
         public static string Nc(Intervento i, LavoroCabina l, int n) =>
             ModelliBlueprints.NomeFile("NC", Flotta(i.Tipo), $"Cab{l.Cabina}", RiferimentoNc(l, n)) + "  " + ModelliBlueprints.NomeFile(i.Impianto, Giorno(i), i.Tecnico) + ".pdf";
+
+        /// <summary>La pagina che compila il documento con questo nome; null se non è uno dei tre.</summary>
+        internal static string? Pagina(string file) => Path.GetFileName(file).Split(' ')[0] switch
+        {
+            "Report" => ImcFiorenzaSiteModule.ChiaveFoglio,
+            "DDC" => ImcFiorenzaSiteModule.ChiaveDdc,
+            "NC" => ImcFiorenzaSiteModule.ChiaveNc,
+            _ => null,
+        };
+
+        /// <summary>Tutti i documenti che l'intervento deve avere, dentro «work»: Report e DDC per ogni cabina, una NC per ogni apparato sostituito.</summary>
+        internal static IEnumerable<string> FileDeiDocumenti(Intervento i) =>
+            i.Lavori.SelectMany(l => new[] { Report(i, l), Ddc(i, l) }.Concat(l.Sostituzioni.Select((_, n) => Nc(i, l, n))).Select(nome => Path.Combine(i.CartellaDi(l), nome)));
 
         /// <summary>
         /// «OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2»: nel numero del treno l'8 davanti è la cabina 2, come lo scrive il cliente. Per due cabine

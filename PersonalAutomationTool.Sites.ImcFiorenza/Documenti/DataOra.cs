@@ -44,5 +44,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <summary>Ore e minuti, fino a 23:59 come accetta la cella del modulo.</summary>
         public static TimeSpan? Ora(string testo) =>
             DateTime.TryParseExact(testo.Trim(), FormatiOra, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var ora) ? ora.TimeOfDay : null;
+
+        /// <summary>Ore e minuti come sull'orologio: «08:05».</summary>
+        public static string Testo(TimeSpan ora) => $"{(int)ora.TotalHours:00}:{ora.Minutes:00}";
     }
 }

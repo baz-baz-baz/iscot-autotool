@@ -103,6 +103,17 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             return StatoWork.Pronta;
         }
 
+        /// <summary>
+        /// «work», o la cartella più vicina che c'è risalendo: da lì si comincia a cercare un file. Null se non c'è nemmeno l'unità. Non crea nulla e
+        /// non lancia. Può durare secondi su un percorso di rete: fuori dal thread UI.
+        /// </summary>
+        public string? PiuVicina()
+        {
+            string? cartella = Percorso;
+            while (cartella is not null && !Directory.Exists(cartella)) cartella = Path.GetDirectoryName(cartella);
+            return cartella;
+        }
+
         private bool Crea(string cartella)
         {
             try

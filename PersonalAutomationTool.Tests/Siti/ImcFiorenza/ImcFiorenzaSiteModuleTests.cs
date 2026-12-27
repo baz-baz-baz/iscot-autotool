@@ -770,7 +770,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     var vm = (InterventiViewModel)((InterventiView)modulo.ApriPagina(ImcFiorenzaSiteModule.ChiaveInterventi)!.Contenuto).DataContext;
                     vm.Comincia(Interventi.InterventoDiProva.Crea("1"), "creato");
                     var cabina = vm.Dettaglio!.Lavori[0];
-                    cabina.ConSostituzione = true;
+                    vm.Dettaglio.SostituzioneComponente = true;
                     var scelta = cabina.Sostituzioni[0].Scelta;
                     scelta.Pn = "be.2";
                     Assert.True(scelta.SenzaRisultati);
@@ -789,6 +789,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                     Assert.True(nellaNc.Conferma());
                     Attendi(nc.GeneraAsync(".pdf"));
                     Assert.False(nc.Errore, nc.Messaggio);
+                    AttendiFinoA(() => cabina.Sostituzioni[0].Apparato != "SCHEDA ALFA"); // l'archivio è già scritto, la pagina lo sa con un messaggio in coda
                     Assert.Equal(("PIASTRA PNEUMATICA N", "2/563062"), (cabina.Sostituzioni[0].Apparato, cabina.Sostituzioni[0].Scelta.Pn));
                     Assert.Contains("Componente sostituito: PIASTRA PNEUMATICA N - P/N 2/563062", vm.Dettaglio.Anteprime[0].Tabella[3].Testo);
                     Assert.Empty(vm.Dettaglio.Intervento.Correzioni);

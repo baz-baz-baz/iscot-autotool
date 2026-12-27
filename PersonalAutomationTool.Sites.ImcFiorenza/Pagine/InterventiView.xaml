@@ -5,8 +5,8 @@
              xmlns:componenti="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Componenti"
              xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
              Background="{DynamicResource BrushSfondo}" AllowDrop="True" PreviewDragOver="Pagina_DragOver" PreviewDrop="Pagina_Drop">
-    <!-- Gli interventi di IMC Fiorenza: a sinistra l'elenco con la ricerca, a destra quello scelto. In alto che cosa fare adesso, poi le cinque schede
-         nell'ordine in cui si lavora: Dati, LOG e DUMP, Report Interventi, Documenti, Email. Un file lasciato ovunque sulla pagina entra nell'intervento. -->
+    <!-- Gli interventi di IMC Fiorenza: a sinistra l'elenco con la ricerca, a destra quello scelto. In alto che cosa fare adesso, poi le quattro schede
+         nell'ordine in cui si lavora: Dati (con strumenti e documenti), Report Interventi, Email, LOG e DUMP se richiesti. Un file lasciato ovunque sulla pagina entra nell'intervento. -->
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -75,6 +75,62 @@
                     </StackPanel>
                 </DockPanel>
             </DataTemplate>
+
+            <!-- Un componente sostituito. Nome e P/N su una riga tutta loro: di un nome tagliato si perde proprio la fine, dove si distinguono N e R. -->
+            <DataTemplate x:Key="RigaComponente" DataType="{x:Type pagine:SostituzioneViewModel}">
+            <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1" CornerRadius="8" Padding="12,10,12,12" Margin="0,10,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <componenti:ComponentSearchPicker DataContext="{Binding Scelta}"/>
+                <Button Grid.Column="1" Style="{StaticResource TemaPulsanteIcona}" Command="{Binding TogliCommand}" Content="&#xE74D;" VerticalAlignment="Top" Margin="8,20,0,0"
+                        ToolTip="Togli questo apparato" AutomationProperties.Name="Togli questo apparato"/>
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="0.8*"/>
+                    <ColumnDefinition Width="1.2*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,10,0">
+                    <TextBlock Text="S/N rimosso" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <TextBox Style="{StaticResource TemaCampo}" Text="{Binding SerialRimosso, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seriale rimosso"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                    <TextBlock Text="S/N installato" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <TextBox Style="{StaticResource TemaCampo}" Text="{Binding SerialInstallato, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seriale installato"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Revisione" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <TextBox Style="{StaticResource TemaCampo}" Text="{Binding Revisione, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Revisione"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3" Margin="10,0,0,0">
+                    <TextBlock Text="Ticket della NC" Style="{StaticResource TemaEtichettaCampo}"/>
+                    <Grid>
+                        <TextBox x:Name="Ticket" Style="{StaticResource TemaCampo}" Text="{Binding Ticket, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ticket della NC"
+                                 ToolTip="Vuoto: è il ticket della cabina"/>
+                        <TextBlock x:Name="DellaCabina" Text="{Binding TicketDellaCabina}" Foreground="{DynamicResource BrushTesto3}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    </Grid>
+                </StackPanel>
+                </Grid>
+            </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Ticket}" Value="">
+                    <Setter TargetName="DellaCabina" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <Style x:Key="SezioneSotto" TargetType="TextBlock" BasedOn="{StaticResource TitoloSezione}">
+                <Setter Property="Margin" Value="0,22,0,10"/>
+            </Style>
 
             <!-- Una scheda in alto: è anche un passo del lavoro, con a che punto è. -->
             <Style x:Key="Passo" TargetType="Button">
@@ -221,15 +277,13 @@
                                     <TextBlock Text="&#xE74D;" Style="{StaticResource TemaIcona}" FontSize="15"/>
                                 </Button>
                                 <Button x:Name="BtnCompleta" Style="{StaticResource TemaPulsantePrimario}" MinHeight="38" Padding="18,0" Command="{Binding CompletaCommand}"
-                                        ToolTip="Compila i documenti che mancano, crea gli archivi ZIP, li invia in rete e apre le mail in Outlook. Ciò che è già fatto non si ripete."><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Completa intervento"/></StackPanel></Button>
+                                        ToolTip="Compila i documenti che mancano e apre le mail in Outlook. Per ultimi, se ci sono file scaricati, crea gli ZIP di LOG e DUMP e li invia in rete."><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Completa intervento"/></StackPanel></Button>
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock x:Name="TxtTitolo" Text="{Binding Dettaglio.Titolo}" Style="{StaticResource TemaTitoloCard}" FontSize="17" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding Dettaglio.Sottotitolo}" Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </DockPanel>
-                        <ListBox x:Name="LstImpianto" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Dettaglio.Impianti}" SelectedItem="{Binding Dettaglio.Impianto}" Margin="0,12,0,-8"
-                                 ToolTip="Cambia documenti, report, oggetto e testo della mail" AutomationProperties.Name="Impianto"/>
                         <TextBlock x:Name="TxtProssimo" Text="{Binding Dettaglio.ProssimoPasso}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource BrushPrimarioTesto}"/>
 
                         <!-- In corso -->
@@ -270,7 +324,62 @@
                         <StackPanel Margin="0,0,12,24">
                             <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="AVARIA SEGNALATA" Style="{StaticResource TitoloSezione}"/>
+                                    <!-- 1. Cantiere -->
+                                    <TextBlock Text="CANTIERE" Style="{StaticResource TitoloSezione}"/>
+                                    <ListBox x:Name="LstImpianto" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Dettaglio.Impianti}" SelectedItem="{Binding Dettaglio.Impianto}"
+                                             ToolTip="Cambia documenti, report, oggetto e testo della mail" AutomationProperties.Name="Cantiere"/>
+
+                                    <!-- 2. Avviso e ordine di lavoro, cabina per cabina -->
+                                    <TextBlock Text="N° AVVISO E ORDINE DI LAVORO" Style="{StaticResource SezioneSotto}"/>
+                                    <ItemsControl x:Name="ElencoLavori" ItemsSource="{Binding Dettaglio.Lavori}" Focusable="False" Margin="0,0,0,-12">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type pagine:LavoroViewModel}">
+                                                <StackPanel Margin="0,0,0,12">
+                                                    <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontSize="12.5">
+                                                        <Run Text="{Binding Titolo, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
+                                                        <Run Text="{Binding Sottotitolo, Mode=OneWay}" Foreground="{DynamicResource BrushTesto3}"/>
+                                                    </TextBlock>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="170"/>
+                                                            <ColumnDefinition Width="16"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="N° Avviso" Style="{StaticResource TemaEtichettaCampo}"/>
+                                                            <TextBox Style="{StaticResource TemaCampo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numero dell'avviso"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2">
+                                                            <TextBlock Text="Ordine di lavoro (OdL)" Style="{StaticResource TemaEtichettaCampo}"/>
+                                                            <DockPanel MinHeight="34">
+                                                                <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteIcona}" Command="{Binding TogliOrdineCommand}" Content="&#xE711;" FontSize="12" Margin="4,0,0,0"
+                                                                        ToolTip="Togli l'OdL: non si allega più, ma il file resta nella cartella del treno" AutomationProperties.Name="Togli l'ordine di lavoro"
+                                                                        Visibility="{Binding HaOrdine, Converter={StaticResource VisibileSeVero}}"/>
+                                                                <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding ScegliOrdineCommand}" Content="{Binding ScegliOrdine}" Margin="10,0,0,0"
+                                                                        ToolTip="Si apre la cartella work" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding OrdineDiLavoro}" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HaOrdine}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource BrushTesto}"/>
+                                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </DockPanel>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <!-- 3. Avaria: un pulsante scrive anche la descrizione e il tipo di intervento -->
+                                    <TextBlock Text="AVARIA SEGNALATA" Style="{StaticResource SezioneSotto}"/>
                                     <ItemsControl x:Name="TestiAvaria" ItemsSource="{Binding Dettaglio.Avarie}" Focusable="False">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
@@ -281,9 +390,14 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <TextBox x:Name="TxtAvaria" Style="{StaticResource TemaCampo}" Text="{Binding Dettaglio.Avaria, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Avaria segnalata"/>
+                                    <DockPanel Margin="0,10,0,0">
+                                        <TextBlock Text="Tipo di intervento" Style="{StaticResource TemaEtichettaCampo}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        <ListBox x:Name="LstTipo" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Dettaglio.Tipi}" SelectedItem="{Binding Dettaglio.TipoIntervento}" AutomationProperties.Name="Tipo di intervento"/>
+                                    </DockPanel>
 
-                                    <TextBlock Text="DESCRIZIONE INTERVENTO" Style="{StaticResource TitoloSezione}" Margin="0,18,0,12"/>
-                                    <ItemsControl ItemsSource="{Binding Dettaglio.Descrizioni}" Focusable="False">
+                                    <!-- 4. Descrizione -->
+                                    <TextBlock Text="DESCRIZIONE INTERVENTO" Style="{StaticResource SezioneSotto}"/>
+                                    <ItemsControl x:Name="TestiDescrizione" ItemsSource="{Binding Dettaglio.Descrizioni}" Focusable="False">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -295,207 +409,131 @@
                                     <TextBox x:Name="TxtDescrizione" Style="{StaticResource TemaCampoMultiriga}" MinHeight="64" MaxHeight="160" Text="{Binding Dettaglio.Descrizione, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.Name="Descrizione intervento"/>
 
-                                    <TextBlock Text="Tipo di intervento" Style="{StaticResource TemaEtichettaCampo}" Margin="0,18,0,6"/>
-                                    <ListBox x:Name="LstTipo" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Dettaglio.Tipi}" SelectedItem="{Binding Dettaglio.TipoIntervento}" AutomationProperties.Name="Tipo di intervento"/>
-
-                                    <UniformGrid Columns="3" Margin="0,18,-12,0">
-                                        <StackPanel Margin="0,0,12,12">
-                                            <TextBlock Text="Data e ora dell'avaria" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <TextBox x:Name="TxtDataAvaria" Style="{StaticResource TemaCampo}" Text="{Binding Dettaglio.DataAvaria, UpdateSourceTrigger=PropertyChanged}" ToolTip="Es. 18/12/2026 - 08:27" AutomationProperties.Name="Data e ora dell'avaria"/>
+                                    <!-- 5. Data e ora dell'avaria, orari; 6. tempo effettivo -->
+                                    <TextBlock Text="DATA E ORARI" Style="{StaticResource SezioneSotto}"/>
+                                    <WrapPanel>
+                                        <StackPanel Margin="0,0,16,12">
+                                            <TextBlock Text="Data avaria" Style="{StaticResource TemaEtichettaCampo}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <DatePicker x:Name="DataAvaria" Style="{StaticResource TemaData}" Language="it-IT" Width="160" SelectedDate="{Binding Dettaglio.DataAvaria}" Padding="10,7" AutomationProperties.Name="Data dell'avaria"/>
+                                                <Button x:Name="BtnOggi" Style="{StaticResource TemaPulsante}" Command="{Binding Dettaglio.AvariaOggiCommand}" Content="Oggi" Margin="8,0,0,0" ToolTip="Mette la data di oggi"/>
+                                            </StackPanel>
                                         </StackPanel>
-                                        <StackPanel Margin="0,0,12,12">
-                                            <TextBlock Text="Giorno dell'intervento" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <DatePicker x:Name="DataGiorno" Style="{StaticResource TemaData}" SelectedDate="{Binding Dettaglio.Giorno}" Padding="10,7" AutomationProperties.Name="Giorno dell'intervento"/>
+                                        <StackPanel Margin="0,0,16,12">
+                                            <TextBlock Text="Ora avaria" Style="{StaticResource TemaEtichettaCampo}"/>
+                                            <pagine:CampoOra x:Name="OraAvaria" Width="110" Height="{Binding ActualHeight, ElementName=DataAvaria}" Ora="{Binding Dettaglio.OraAvaria}" ToolTip="Scrivi le quattro cifre, es. 0830; frecce su e giù per regolare" AutomationProperties.Name="Ora dell'avaria"/>
                                         </StackPanel>
-                                        <StackPanel Margin="0,0,12,12">
-                                            <TextBlock Text="Tecnico" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <TextBox x:Name="TxtTecnico" Style="{StaticResource TemaCampo}" Text="{Binding Dettaglio.Tecnico, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cognome e iniziale, come nei nomi dei file" AutomationProperties.Name="Tecnico"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,12,0">
+                                    </WrapPanel>
+                                    <TextBlock x:Name="TxtAvariaLibera" Text="{Binding Dettaglio.DataAvariaLibera}" Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,-4,0,12"
+                                               Visibility="{Binding Dettaglio.HaDataAvariaLibera, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
+                                    <WrapPanel Margin="0,0,0,-12">
+                                        <StackPanel Margin="0,0,16,12">
                                             <TextBlock Text="Ora di inizio" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <TextBox x:Name="TxtOraInizio" Style="{StaticResource TemaCampo}" Text="{Binding Dettaglio.OraInizio, UpdateSourceTrigger=PropertyChanged}" ToolTip="Es. 22:30" AutomationProperties.Name="Ora di inizio"/>
+                                            <pagine:CampoOra x:Name="OraInizio" Width="110" Ora="{Binding Dettaglio.OraInizio}" ToolTip="Scrivi le quattro cifre, es. 2230; frecce su e giù per regolare" AutomationProperties.Name="Ora di inizio"/>
                                         </StackPanel>
-                                        <StackPanel Margin="0,0,12,0">
+                                        <StackPanel Margin="0,0,16,12">
                                             <TextBlock Text="Ora di fine" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <TextBox x:Name="TxtOraFine" Style="{StaticResource TemaCampo}" Text="{Binding Dettaglio.OraFine, UpdateSourceTrigger=PropertyChanged}" ToolTip="Es. 1:15; dopo la mezzanotte il giorno di fine è quello dopo" AutomationProperties.Name="Ora di fine"/>
+                                            <pagine:CampoOra x:Name="OraFine" Width="110" Ora="{Binding Dettaglio.OraFine}" ToolTip="Scrivi le quattro cifre, es. 0115; prima dell'inizio vuol dire il giorno dopo" AutomationProperties.Name="Ora di fine"/>
                                         </StackPanel>
-                                        <StackPanel Margin="0,0,12,0">
+                                        <StackPanel Margin="0,0,16,12">
                                             <TextBlock Text="Tempo effettivo" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <TextBox Style="{StaticResource TemaCampoSolaLettura}" Text="{Binding Dettaglio.Durata, Mode=OneWay}" Focusable="False" ToolTip="Calcolato dagli orari"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <pagine:CampoOra x:Name="TempoEffettivo" Width="110" Ora="{Binding Dettaglio.TempoEffettivo}" Modificabile="{Binding Dettaglio.TempoManuale, FallbackValue=False}"
+                                                                 ToolTip="Ore e minuti: calcolati dagli orari, oppure scritti a mano" AutomationProperties.Name="Tempo effettivo"/>
+                                                <CheckBox x:Name="ChkTempo" Style="{StaticResource TemaCasella}" IsChecked="{Binding Dettaglio.TempoManuale}" Content="Modifica manualmente" Margin="12,0,0,0"
+                                                          ToolTip="Senza la spunta il tempo si calcola da inizio e fine"/>
+                                            </StackPanel>
                                         </StackPanel>
-                                    </UniformGrid>
-                                    <TextBlock x:Name="TxtVuoti" Text="{Binding Dettaglio.Vuoti}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,14,0,0"
-                                               Visibility="{Binding Dettaglio.HaVuoti, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="TxtGiornoDopo" Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Dettaglio.HaFineIlGiornoDopo, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
+                                        <Run Text="L'ora di fine è"/><Run Text=" "/><Run Text="{Binding Dettaglio.FineIlGiornoDopo, Mode=OneWay}"/><Run Text="."/>
+                                    </TextBlock>
+
+                                    <!-- 7. Strumenti e documenti: ogni pulsante compila solo il suo. Prima dei componenti, che si aggiungono solo se servono. -->
+                                    <TextBlock Text="STRUMENTI E DOCUMENTI" Style="{StaticResource SezioneSotto}"/>
+                                    <Border x:Name="PannelloDocumenti" Style="{StaticResource TemaRiquadro}" Padding="14,12">
+                                        <StackPanel>
+                                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" FontSize="12.5" Foreground="{DynamicResource BrushTesto3}">
+                                                <Run Text="Strumenti utilizzati" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/><Run Text="  un clic e lo strumento va nel Report, con numero di serie e scadenza della taratura"/>
+                                            </TextBlock>
+                                            <pagine:SceltaStrumentiView x:Name="SceltaStrumenti" DataContext="{Binding Dettaglio.Strumenti}"/>
+                                            <TextBlock x:Name="TxtStrumentiDiTroppo" Text="{Binding Dettaglio.StrumentiDiTroppo}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,4,0,0"
+                                                       Visibility="{Binding Dettaglio.HaStrumentiDiTroppo, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
+                                            <Border Height="1" Background="{DynamicResource BrushBordo}" Margin="0,10,0,8"/>
+
+                                            <ItemsControl x:Name="ElencoPassi" ItemsSource="{Binding Dettaglio.PassiDocumenti}" ItemTemplate="{StaticResource RigaDiStato}" Focusable="False"/>
+                                            <TextBlock x:Name="TxtAvvisoTimbro" Text="{Binding Dettaglio.AvvisoTimbro}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,6,0,0"
+                                                       Visibility="{Binding Dettaglio.HaAvvisoTimbro, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
+                                            <TextBlock x:Name="TxtVuoti" Text="{Binding Dettaglio.Vuoti}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,6,0,0"
+                                                       Visibility="{Binding Dettaglio.HaVuoti, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
+                                            <WrapPanel Margin="0,12,-8,-8">
+                                                <Button x:Name="BtnCompilaReport" Style="{StaticResource TemaPulsante}" Command="{Binding CompilaReportCommand}" Margin="0,0,8,8"
+                                                        ToolTip="Solo il foglio di lavoro, con gli strumenti scelti qui sopra. CID e firma vanno solo nel riquadro di ISCOT"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Compila Report"/></StackPanel></Button>
+                                                <Button x:Name="BtnCompilaDdc" Style="{StaticResource TemaPulsante}" Command="{Binding CompilaDdcCommand}" Margin="0,0,8,8"
+                                                        ToolTip="Solo la DDC. Se la firmi a mano, salvala con lo stesso nome: il programma se ne accorge e non la tocca più"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Compila DDC"/></StackPanel></Button>
+                                                <Button x:Name="BtnCompilaNc" Style="{StaticResource TemaPulsante}" Command="{Binding CompilaNcCommand}" Margin="0,0,8,8" Visibility="{Binding Dettaglio.SostituzioneComponente, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"
+                                                        ToolTip="Una NC per ogni componente sostituito"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Compila NC"/></StackPanel></Button>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 8. Sostituzione componente -->
+                                    <Border Style="{StaticResource TemaRiquadro}" Padding="14,10" Margin="0,20,0,0">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <componenti:BadgeCatalogo DockPanel.Dock="Right" DataContext="{Binding Dettaglio.Lavori[0]}" VerticalAlignment="Center"
+                                                                          Visibility="{Binding IsChecked, ElementName=ChkSostituzione, Converter={StaticResource VisibileSeVero}}"/>
+                                                <CheckBox x:Name="ChkSostituzione" Style="{StaticResource TemaCasella}" IsChecked="{Binding Dettaglio.SostituzioneComponente}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"
+                                                          Content="Sostituzione componente" ToolTip="Con la spunta si scelgono i componenti sostituiti: vanno in Report, mail e Report Interventi, e ognuno ha la sua NC"/>
+                                            </DockPanel>
+                                            <ItemsControl x:Name="ElencoComponenti" ItemsSource="{Binding Dettaglio.Lavori}" Focusable="False" Visibility="{Binding Dettaglio.SostituzioneComponente, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type pagine:LavoroViewModel}">
+                                                        <StackPanel Margin="0,12,0,4">
+                                                            <TextBlock Text="{Binding Titolo}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"
+                                                                       Visibility="{Binding DataContext.Dettaglio.PiuLavori, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibileSeVero}}"/>
+                                                            <TextBlock Text="Nessun componente sostituito in questa cabina." Style="{StaticResource TemaTestoTenue}" Margin="0,6,0,0" Visibility="{Binding SenzaComponenti, Converter={StaticResource VisibileSeVero}}"/>
+                                                            <ItemsControl ItemsSource="{Binding Sostituzioni}" ItemTemplate="{StaticResource RigaComponente}" Focusable="False"/>
+                                                            <Button Style="{StaticResource TemaPulsante}" Command="{Binding AltroApparatoCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" ToolTip="Ogni componente sostituito ha la sua NC">
+                                                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="12" Margin="0,0,7,0"/><TextBlock Text="Aggiungi un componente"/></StackPanel>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Una scheda per cabina -->
-                            <ItemsControl x:Name="ElencoLavori" ItemsSource="{Binding Dettaglio.Lavori}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type pagine:LavoroViewModel}">
-                                        <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
-                                            <StackPanel>
-                                                <TextBlock Margin="0,0,0,12" TextWrapping="Wrap">
-                                                    <Run Text="{Binding Titolo, Mode=OneWay}" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
-                                                    <Run Text="{Binding Sottotitolo, Mode=OneWay}" FontSize="12.5" Foreground="{DynamicResource BrushTesto3}"/>
-                                                </TextBlock>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="190"/>
-                                                        <ColumnDefinition Width="16"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <StackPanel>
-                                                        <TextBlock Text="Numero dell'avviso" Style="{StaticResource TemaEtichettaCampo}"/>
-                                                        <TextBox Style="{StaticResource TemaCampo}" FontFamily="{StaticResource CarattereMono}" Text="{Binding Avviso, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numero dell'avviso"/>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2">
-                                                        <TextBlock Text="Ordine di lavoro (OdL)" Style="{StaticResource TemaEtichettaCampo}"/>
-                                                        <DockPanel MinHeight="34">
-                                                            <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding ScegliOrdineCommand}" Content="Scegli…" Margin="10,0,0,0"/>
-                                                            <TextBlock Text="{Binding OrdineDiLavoro}" ToolTip="{Binding OrdineDiLavoro}" VerticalAlignment="Center" FontSize="12.5" TextTrimming="CharacterEllipsis">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource BrushTesto3}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding HaOrdine}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource BrushTesto}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </DockPanel>
-                                                    </StackPanel>
-                                                </Grid>
-                                                <CheckBox Style="{StaticResource TemaInterruttore}" IsChecked="{Binding ConSostituzione}" Content="Sostituzione componenti: prepara anche la NC manuale" Margin="0,14,0,0"/>
-                                                <componenti:BadgeCatalogo HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ConSostituzione, Converter={StaticResource VisibileSeVero}}"/>
-                                                <ItemsControl ItemsSource="{Binding Sostituzioni}" Focusable="False">
-                                                <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                <!-- Nome e P/N su una riga tutta loro: di un nome tagliato si perde proprio la fine, dove si distinguono N e R. -->
-                                                <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="1" CornerRadius="8" Padding="12,10,12,12" Margin="0,10,0,0">
-                                                <Grid>
-                                                    <Grid.RowDefinitions>
-                                                        <RowDefinition Height="Auto"/>
-                                                        <RowDefinition Height="Auto"/>
-                                                    </Grid.RowDefinitions>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <componenti:ComponentSearchPicker DataContext="{Binding Scelta}"/>
-                                                    <Button Grid.Column="1" Style="{StaticResource TemaPulsanteIcona}" Command="{Binding TogliCommand}" Content="&#xE74D;" VerticalAlignment="Top" Margin="8,20,0,0"
-                                                            ToolTip="Togli questo apparato" AutomationProperties.Name="Togli questo apparato" Visibility="{Binding Toglibile, Converter={StaticResource VisibileSeVero}}"/>
-                                                    <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="1.2*"/>
-                                                        <ColumnDefinition Width="1.2*"/>
-                                                        <ColumnDefinition Width="0.8*"/>
-                                                        <ColumnDefinition Width="1.2*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <StackPanel Margin="0,0,10,0">
-                                                        <TextBlock Text="S/N rimosso" Style="{StaticResource TemaEtichettaCampo}"/>
-                                                        <TextBox Style="{StaticResource TemaCampo}" Text="{Binding SerialRimosso, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seriale rimosso"/>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                                                        <TextBlock Text="S/N installato" Style="{StaticResource TemaEtichettaCampo}"/>
-                                                        <TextBox Style="{StaticResource TemaCampo}" Text="{Binding SerialInstallato, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seriale installato"/>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2">
-                                                        <TextBlock Text="Revisione" Style="{StaticResource TemaEtichettaCampo}"/>
-                                                        <TextBox Style="{StaticResource TemaCampo}" Text="{Binding Revisione, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Revisione"/>
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="3" Margin="10,0,0,0">
-                                                        <TextBlock Text="Ticket della NC" Style="{StaticResource TemaEtichettaCampo}"/>
-                                                        <Grid>
-                                                            <TextBox x:Name="Ticket" Style="{StaticResource TemaCampo}" Text="{Binding Ticket, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ticket della NC"
-                                                                     ToolTip="Vuoto: è il ticket della cabina"/>
-                                                            <TextBlock x:Name="DellaCabina" Text="{Binding TicketDellaCabina}" Foreground="{DynamicResource BrushTesto3}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
-                                                        </Grid>
-                                                    </StackPanel>
-                                                    </Grid>
-                                                </Grid>
-                                                </Border>
-                                                <DataTemplate.Triggers>
-                                                    <DataTrigger Binding="{Binding Ticket}" Value="">
-                                                        <Setter TargetName="DellaCabina" Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </DataTemplate.Triggers>
-                                                </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <Button Style="{StaticResource TemaPulsante}" Command="{Binding AltroApparatoCommand}" Content="Aggiungi un altro apparato" HorizontalAlignment="Left" Margin="0,12,0,0"
-                                                        ToolTip="Ogni apparato sostituito ha la sua NC" Visibility="{Binding ConSostituzione, Converter={StaticResource VisibileSeVero}}"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-
-                    <!-- ===== 2. LOG e DUMP ===== -->
-                    <ScrollViewer x:Name="PannelloLogDump" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                                  Visibility="{Binding Dettaglio.Schede[1].Aperta, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
-                        <StackPanel Margin="0,0,12,24">
+                            <!-- Scritti con le cartelle: qui si correggono soltanto. -->
                             <Border Style="{StaticResource TemaCard}">
                                 <StackPanel>
-                                    <TextBlock Text="Scarico dati, archivi ZIP e invio in rete" Style="{StaticResource TemaTitoloCard}"/>
-                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,10"
-                                               Text="Metti i file scaricati dal treno nelle cartelle LOG e DUMP, poi crea gli ZIP e mandali in rete. Sul server non si cancella e non si sovrascrive nulla."/>
-                                    <ItemsControl x:Name="PassiLogDump" ItemsSource="{Binding Dettaglio.PassiLogDump}" ItemTemplate="{StaticResource RigaDiStato}" Focusable="False"/>
-                                    <WrapPanel Margin="0,14,-8,-8">
-                                        <Button x:Name="BtnArchivi" Style="{StaticResource TemaPulsante}" Command="{Binding ArchiviCommand}" Margin="0,0,8,8" ToolTip="Solo le cartelle LOG e DUMP di questo intervento"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xF012;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Crea ZIP"/></StackPanel></Button>
-                                        <Button x:Name="BtnRete" Style="{StaticResource TemaPulsante}" Command="{Binding ReteCommand}" Margin="0,0,2,8" ToolTip="Aggiunge al server gli ZIP di questo intervento"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="LOG e DUMP in rete"/></StackPanel></Button>
-                                        <Button x:Name="BtnConfiguraRete" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding ConfiguraReteCommand}" Padding="9,0" Margin="0,0,8,8" ToolTip="Connessione al server" AutomationProperties.Name="Connessione al server">
-                                            <TextBlock Text="&#xE713;" Style="{StaticResource TemaIcona}" FontSize="14"/>
-                                        </Button>
-                                        <Button x:Name="BtnApriWork" Style="{StaticResource TemaPulsante}" Command="{Binding ApriCartellaCommand}" Margin="0,0,8,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Apri cartella"/></StackPanel></Button>
+                                    <TextBlock Text="GIORNO E TECNICO" Style="{StaticResource TitoloSezione}"/>
+                                    <WrapPanel Margin="0,0,0,-12">
+                                        <StackPanel Margin="0,0,16,12">
+                                            <TextBlock Text="Giorno dell'intervento" Style="{StaticResource TemaEtichettaCampo}"/>
+                                            <DatePicker x:Name="DataGiorno" Style="{StaticResource TemaData}" Language="it-IT" Width="160" SelectedDate="{Binding Dettaglio.Giorno}" Padding="10,7" HorizontalAlignment="Left" AutomationProperties.Name="Giorno dell'intervento"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,12">
+                                            <TextBlock Text="Tecnico" Style="{StaticResource TemaEtichettaCampo}"/>
+                                            <TextBox x:Name="TxtTecnico" Style="{StaticResource TemaCampo}" Width="200" Height="{Binding ActualHeight, ElementName=DataGiorno}" Text="{Binding Dettaglio.Tecnico, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cognome e iniziale, come nei nomi dei file" AutomationProperties.Name="Tecnico"/>
+                                        </StackPanel>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- ===== 3. Report Interventi ===== -->
+                    <!-- ===== 2. Report Interventi ===== -->
                     <ScrollViewer x:Name="PannelloReport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                                  Visibility="{Binding Dettaglio.Schede[2].Aperta, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
+                                  Visibility="{Binding Dettaglio.Schede[1].Aperta, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
                         <pagine:SchedaReportView x:Name="SchedaReport" DataContext="{Binding Report}" Margin="0,0,12,24"/>
                     </ScrollViewer>
 
-                    <!-- ===== 4. Documenti ===== -->
-                    <ScrollViewer x:Name="PannelloDocumenti" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                                  Visibility="{Binding Dettaglio.Schede[3].Aperta, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
-                        <StackPanel Margin="0,0,12,24">
-                            <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
-                                <StackPanel>
-                                    <TextBlock Text="Strumenti utilizzati" Style="{StaticResource TemaTitoloCard}"/>
-                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,12" Text="Un clic e lo strumento, con numero di serie e scadenza della taratura, è nel foglio di lavoro: il report che si allega alla mail."/>
-                                    <pagine:SceltaStrumentiView x:Name="SceltaStrumenti" DataContext="{Binding Dettaglio.Strumenti}"/>
-                                    <TextBlock x:Name="TxtStrumentiDiTroppo" Text="{Binding Dettaglio.StrumentiDiTroppo}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,8,0,0"
-                                               Visibility="{Binding Dettaglio.HaStrumentiDiTroppo, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource TemaCard}">
-                                <StackPanel>
-                                    <TextBlock Text="Foglio di lavoro, DDC e NC" Style="{StaticResource TemaTitoloCard}"/>
-                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,10" Text="Si compilano dai modelli in Blueprints con i dati dell'intervento. CID e firma vanno da soli nel riquadro di ISCOT, se li hai messi nelle Impostazioni; altrimenti la DDC si firma a mano, e appena la salvi firmata il programma se ne accorge."/>
-                                    <ItemsControl x:Name="ElencoPassi" ItemsSource="{Binding Dettaglio.PassiDocumenti}" ItemTemplate="{StaticResource RigaDiStato}" Focusable="False"/>
-                                    <TextBlock x:Name="TxtAvvisoTimbro" Text="{Binding Dettaglio.AvvisoTimbro}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,8,0,0"
-                                               Visibility="{Binding Dettaglio.HaAvvisoTimbro, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
-                                    <WrapPanel Margin="0,14,-8,-8">
-                                        <Button x:Name="BtnDocumenti" Style="{StaticResource TemaPulsante}" Command="{Binding DocumentiCommand}" Margin="0,0,8,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Compila documenti"/></StackPanel></Button>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </ScrollViewer>
-
-                    <!-- ===== 5. Email ===== -->
+                    <!-- ===== 3. Email ===== -->
                     <ScrollViewer x:Name="PannelloEmail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                                  Visibility="{Binding Dettaglio.Schede[4].Aperta, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
+                                  Visibility="{Binding Dettaglio.Schede[2].Aperta, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
                         <StackPanel Margin="0,0,12,24">
                             <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
                                 <StackPanel>
@@ -560,6 +598,29 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <Button x:Name="BtnAllega" Style="{StaticResource TemaPulsante}" Command="{Binding AllegaCommand}" HorizontalAlignment="Left" Margin="0,10,0,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE723;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Aggiungi file…"/></StackPanel></Button>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ===== 4. LOG e DUMP: per ultimi, e solo se richiesti ===== -->
+                    <ScrollViewer x:Name="PannelloLogDump" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                                  Visibility="{Binding Dettaglio.Schede[3].Aperta, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}">
+                        <StackPanel Margin="0,0,12,24">
+                            <Border Style="{StaticResource TemaCard}">
+                                <StackPanel>
+                                    <TextBlock Text="Scarico dati, archivi ZIP e invio in rete" Style="{StaticResource TemaTitoloCard}"/>
+                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,10"
+                                               Text="Solo se richiesti: l'intervento si chiude anche senza. Metti i file scaricati dal treno nelle cartelle LOG e DUMP, poi crea gli ZIP e mandali in rete. Sul server non si cancella e non si sovrascrive nulla."/>
+                                    <ItemsControl x:Name="PassiLogDump" ItemsSource="{Binding Dettaglio.PassiLogDump}" ItemTemplate="{StaticResource RigaDiStato}" Focusable="False"/>
+                                    <WrapPanel Margin="0,14,-8,-8">
+                                        <Button x:Name="BtnArchivi" Style="{StaticResource TemaPulsante}" Command="{Binding ArchiviCommand}" Margin="0,0,8,8" ToolTip="Solo le cartelle LOG e DUMP di questo intervento"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xF012;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Crea ZIP"/></StackPanel></Button>
+                                        <Button x:Name="BtnRete" Style="{StaticResource TemaPulsante}" Command="{Binding ReteCommand}" Margin="0,0,2,8" ToolTip="Aggiunge al server gli ZIP di questo intervento"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="LOG e DUMP in rete"/></StackPanel></Button>
+                                        <Button x:Name="BtnConfiguraRete" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding ConfiguraReteCommand}" Padding="9,0" Margin="0,0,8,8" ToolTip="Connessione al server" AutomationProperties.Name="Connessione al server">
+                                            <TextBlock Text="&#xE713;" Style="{StaticResource TemaIcona}" FontSize="14"/>
+                                        </Button>
+                                        <Button x:Name="BtnApriWork" Style="{StaticResource TemaPulsante}" Command="{Binding ApriCartellaCommand}" Margin="0,0,8,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Apri cartella"/></StackPanel></Button>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

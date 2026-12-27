@@ -85,12 +85,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             return profilo.Timbro.Assente ? null : $"L'intervento è di {(i.Tecnico.Trim().Length == 0 ? "un altro tecnico" : i.Tecnico.Trim())}: il tuo CID e la tua firma non vengono inseriti.";
         }
 
-        internal const string PrefissoReport = "report/";
+        internal const string PrefissoReport = "report/", PrefissoNc = "nc/";
 
         internal static string ChiaveReport(LavoroCabina l) => PrefissoReport + l.Treno;
 
         /// <summary>La chiave della NC di un apparato sostituito, da zero.</summary>
-        internal static string ChiaveNc(LavoroCabina l, int n) => $"nc/{l.Treno}/{l.Cabina}" + (n == 0 ? string.Empty : $"/{n + 1}");
+        internal static string ChiaveNc(LavoroCabina l, int n) => $"{PrefissoNc}{l.Treno}/{l.Cabina}" + (n == 0 ? string.Empty : $"/{n + 1}");
 
         /// <summary>Le correzioni che il tecnico ha già fatto a mano su questo documento.</summary>
         public static IReadOnlyDictionary<string, string> Correzioni(Intervento i, DocumentoPrevisto d) =>

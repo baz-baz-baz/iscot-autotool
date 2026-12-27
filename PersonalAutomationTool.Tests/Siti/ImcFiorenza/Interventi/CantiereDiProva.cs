@@ -42,7 +42,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             pagina.Freeze();
             string[] campi = titolo switch
             {
-                "report" => ["J2", "D10", "H13", "B21", "B28", "D13", "B49", "B40", "D40", "F40", "H40", "J40", "L40"],
+                "report" => ["J2", "D10", "H13", "B21", "B28", "D13", "B49", "G45", "B40", "D40", "F40", "H40", "J40", "L40"],
                 "ddc" => ["convoglio", "referente", "loco1", "loco2"],
                 _ => ["D3", "D5", "E3", "B11", "C11", "D11", "E11", "F11"],
             };

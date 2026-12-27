@@ -216,9 +216,6 @@
                                 </ListBox>
                                 <TextBlock Text="{Binding ProblemaTreni}" FontSize="12.5" Foreground="{DynamicResource BrushPericolo}" TextWrapping="Wrap"
                                            Visibility="{Binding HaProblemaTreni, Converter={StaticResource VisibileSeVero}}"/>
-                                <TextBlock Text="IMPIANTO" Style="{StaticResource TitoloSezione}" Margin="0,12,0,12"/>
-                                <ListBox x:Name="LstImpianto" ItemsSource="{Binding Impianti}" SelectedItem="{Binding Impianto}" Style="{StaticResource SceltaPillole}" ItemContainerStyle="{StaticResource PillolaGrande}" Margin="0"
-                                         ToolTip="Cambia oggetto e testo della mail, documenti e nomi dei file" AutomationProperties.Name="Impianto"/>
                             </StackPanel>
                         </Border>
 

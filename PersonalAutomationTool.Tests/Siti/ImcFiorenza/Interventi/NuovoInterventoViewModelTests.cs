@@ -139,19 +139,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             vm.CompilaDaOrdini(ordini);
             Assert.Equal(("ETR521-S1", "1", "1", true), (vm.Tipo, vm.Treno1, vm.Cabina1, vm.ConSecondo));
             Assert.Equal(("2", true), (vm.Cabina2, vm.HaOrdini));
-            vm.Impianto = Impianti.Novate;
             vm.Ticket1 = "1250031";
             vm.Ticket2 = "1250032";
             await vm.CreaAsync();
 
             Assert.NotNull(creato);
-            Assert.Equal((Impianti.Novate, "Verdi M", _adesso.Date, 2), (creato!.Impianto, creato.Tecnico, creato.Giorno, creato.CartelleLogDump().Count()));
+            Assert.Equal((Impianti.Fiorenza, "Verdi M", _adesso.Date, 2), (creato!.Impianto, creato.Tecnico, creato.Giorno, creato.CartelleLogDump().Count()));
             Assert.Equal([("1250031", "1", "100007654321", Path.GetFileName(ordini[1])), ("1250032", "2", "100001234567", Path.GetFileName(ordini[0]))],
                 creato.Lavori.Select(l => (l.Ticket, l.Cabina, l.Avviso, l.OrdineDiLavoro!)));
             Assert.All(creato.CartelleLogDump(), c => Assert.True(Directory.Exists(Path.Combine(_work.Percorso, c))));
             Assert.All(creato.Lavori, l => Assert.True(File.Exists(Path.Combine(_work.Percorso, creato.CartellaDi(l), l.OrdineDiLavoro!))));
             Assert.StartsWith("Create 2 cartelle", messaggio);
-            Assert.Equal(("", (string?)null, false, Impianti.Fiorenza), (vm.Ticket1, vm.Tipo, vm.HaOrdini, vm.Impianto)); // pronto per il prossimo
+            Assert.Equal(("", (string?)null, false), (vm.Ticket1, vm.Tipo, vm.HaOrdini)); // pronto per il prossimo
             Assert.Empty(_anomalie);
         });
 

@@ -63,11 +63,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         {
             var i = InterventoDiProva.Crea("1");
             Assert.Equal(["TRENO", "CABINA", "AVARIA SEGNALATA", "DESCRIZIONE INTERVENTO", "TIPO DI INTERVENTO"], ComposizioneMail.Tabella(i, i.Lavori[0]).Select(c => c.Titolo));
-            Assert.Equal("Eseguita ADR SCMT con esito positivo.", ComposizioneMail.Tabella(i, i.Lavori[0])[3].Testo);
+            Assert.Equal("Eseguita ADR con esito positivo.", ComposizioneMail.Tabella(i, i.Lavori[0])[3].Testo);
 
             string Descrizione(params Sostituzione[] s) => ComposizioneMail.Tabella(i, i.Lavori[0] with { Sostituzioni = s })[3].Testo;
-            Assert.Equal("Eseguita ADR SCMT con esito positivo.", Descrizione(Sostituzione.Vuota));
-            Assert.Equal("Eseguita ADR SCMT con esito positivo.\nComponente sostituito: SCHEDA ALFA - P/N AL.100\nComponente: CABLAGGIO",
+            Assert.Equal("Eseguita ADR con esito positivo.", Descrizione(Sostituzione.Vuota));
+            Assert.Equal("Eseguita ADR con esito positivo.\nComponente sostituito: SCHEDA ALFA - P/N AL.100\nComponente: CABLAGGIO",
                 Descrizione(new("SCHEDA ALFA", "AL.100", "", "", ""), new("CABLAGGIO", "###", "###", "###", "###")));
         }
 
@@ -183,11 +183,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         [Fact]
         public void Piastre_DalCatalogo_NonDalProgramma()
         {
-            var vuoto = InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "" };
+            var i = InterventoDiProva.Crea("1") with { Avaria = "Piastre pneumatiche in scadenza" };
             var altro = CataloghiDiProva.Crea(FamigliaTreni.Etr421522, ("PIASTRA PNEUMATICA N", "2/NUOVO"));
-            var i = TestiRicorrenti.Applica(vuoto, "Piastre pneumatiche in scadenza", altro);
-            Assert.Equal([("PIASTRA PNEUMATICA N", "2/NUOVO"), ("", "")], i.Lavori[0].Sostituzioni.Select(s => (s.Apparato, s.PartNumber))); // la R lì non c'è: la sceglie il tecnico
-            Assert.Equal(Sostituzione.Vuota, TestiRicorrenti.Applica(vuoto, "Piastra pneumatica in scadenza", catalogo: null).Lavori[0].Sostituzioni.Single());
+            Assert.Equal([("PIASTRA PNEUMATICA N", "2/NUOVO"), ("", "")], TestiRicorrenti.Componenti(i, i.Lavori[0], altro).Select(s => (s.Apparato, s.PartNumber))); // la R lì non c'è: la sceglie il tecnico
+            Assert.Equal([Sostituzione.Vuota, Sostituzione.Vuota], TestiRicorrenti.Componenti(i, i.Lavori[0], catalogo: null));
         }
     }
 }

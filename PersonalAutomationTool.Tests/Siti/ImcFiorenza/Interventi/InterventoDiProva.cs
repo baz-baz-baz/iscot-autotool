@@ -25,7 +25,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
                 Tecnico = "Verdi M",
                 Cartelle = [new CartellaPrevista(treno, [.. lavori.Select(l => $"SR{l.Ticket} LOG {PianoIntervento.Sigla("ETR521-S1", "17", l.Cabina)} {l.Software} 211226 Verdi")])],
                 Avaria = "Eseguire ADR",
-                Descrizione = "Eseguita ADR SCMT con esito positivo.",
+                Descrizione = "Eseguita ADR con esito positivo.",
                 DataAvaria = "18/12/2026 - 08:27",
                 OraInizio = "22:30",
                 OraFine = "1:15",

@@ -33,6 +33,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     public sealed record Sostituzione(string Apparato, string PartNumber, string SerialRimosso, string SerialInstallato, string Revisione, string Ticket = "")
     {
         public static Sostituzione Vuota { get; } = new(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+
+        /// <summary>C'è già scritto qualcosa dell'apparato: non è solo la riga comparsa con la spunta.</summary>
+        internal bool Scritta => new[] { Apparato, PartNumber, SerialRimosso, SerialInstallato, Revisione }.Any(c => !string.IsNullOrWhiteSpace(c));
     }
 
     /// <summary>Il lavoro su una cabina: una mail. I documenti e la mail portano il primo ticket; gli altri servono alle NC.</summary>
@@ -96,6 +99,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         public string OraInizio { get; init; } = string.Empty;
         public string OraFine { get; init; } = string.Empty;
 
+        /// <summary>Il tempo effettivo scritto a mano, «02:45»; null se si calcola dagli orari, come di solito.</summary>
+        public string? TempoManuale { get; init; }
+
         /// <summary>Altri file della cartella del treno da allegare a ogni mail (collaudi, test report).</summary>
         public IReadOnlyList<string> Allegati { get; init; } = [];
 
@@ -133,7 +139,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>Quando gli archivi sono stati inviati al server l'ultima volta.</summary>
         public DateTime? InRete { get; init; }
 
-        /// <summary>Di ogni lavoro è già stata preparata la mail, che si fa per ultima. Si calcola ogni volta.</summary>
+        /// <summary>Di ogni lavoro è già stata preparata la mail. LOG e DUMP vengono dopo e qui non contano: non sono sempre richiesti. Si calcola ogni volta.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool Concluso => Lavori.Count > 0 && Lavori.All(l => l.Bozza is not null);
 
@@ -151,20 +157,36 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         public string CartellaDi(LavoroCabina lavoro) => PianoIntervento.Sigla(Tipo, lavoro.Treno);
 
         /// <summary>
-        /// L'intervento senza un apparato sostituito, o senza nessuno di quella cabina. Le NC dopo quella tolta scalano di un posto, e con loro le
-        /// correzioni del tecnico: quelle di un apparato non devono finire nella NC di un altro.
+        /// L'intervento senza un apparato sostituito. Le NC dopo la sua scalano di un posto, e con loro le correzioni del tecnico: quelle di un
+        /// apparato non devono finire nella NC di un altro.
         /// </summary>
-        /// <param name="posto">Quale, da zero; null per tutti.</param>
-        public Intervento SenzaSostituzione(LavoroCabina lavoro, int? posto = null)
+        /// <param name="posto">Quale, da zero.</param>
+        public Intervento SenzaSostituzione(LavoroCabina lavoro, int posto)
         {
             ArgumentNullException.ThrowIfNull(lavoro);
             var correzioni = Correzioni.ToDictionary(c => c.Key, c => c.Value);
-            for (int n = posto ?? 0; n < lavoro.Sostituzioni.Count; n++)
+            for (int n = posto; n < lavoro.Sostituzioni.Count; n++)
             {
                 correzioni.Remove(DocumentiIntervento.ChiaveNc(lavoro, n));
-                if (posto is not null && correzioni.GetValueOrDefault(DocumentiIntervento.ChiaveNc(lavoro, n + 1)) is { } dopo) correzioni[DocumentiIntervento.ChiaveNc(lavoro, n)] = dopo;
+                if (correzioni.GetValueOrDefault(DocumentiIntervento.ChiaveNc(lavoro, n + 1)) is { } dopo) correzioni[DocumentiIntervento.ChiaveNc(lavoro, n)] = dopo;
             }
-            return Con(lavoro, l => l with { Sostituzioni = posto is null ? [] : [.. l.Sostituzioni.Where((_, n) => n != posto)] }) with { Correzioni = correzioni };
+            return Con(lavoro, l => l with { Sostituzioni = [.. l.Sostituzioni.Where((_, n) => n != posto)] }) with { Correzioni = correzioni };
+        }
+
+        /// <summary>
+        /// L'intervento senza nessun apparato sostituito, in nessuna cabina: spariscono anche dalle correzioni fatte a mano, cioè le NC intere e, nel
+        /// foglio di lavoro, le righe dei componenti. Le altre correzioni restano.
+        /// </summary>
+        public Intervento SenzaSostituzioni()
+        {
+            var celle = Documenti.FoglioLavoro.Apparati.Righe.SelectMany(r => r.Tutti).ToHashSet();
+            var correzioni = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+            foreach (var (documento, campi) in Correzioni.Where(c => !c.Key.StartsWith(DocumentiIntervento.PrefissoNc, StringComparison.Ordinal)))
+            {
+                var restano = documento.StartsWith(DocumentiIntervento.PrefissoReport, StringComparison.Ordinal) ? campi.Where(c => !celle.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value) : campi;
+                if (restano.Count > 0) correzioni[documento] = restano;
+            }
+            return this with { Lavori = [.. Lavori.Select(l => l with { Sostituzioni = [] })], Correzioni = correzioni };
         }
 
         /// <summary>L'intervento con un lavoro sostituito.</summary>

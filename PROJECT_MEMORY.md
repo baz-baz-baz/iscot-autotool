@@ -8280,7 +8280,7 @@ Il pulsante è uno, «Completa intervento», e si può ripremere sempre: fa solo
 |---|---|---|
 | Si comincia | `NuovoInterventoViewModel`, `OrdineDiLavoro` | Trascinando l'OdL si compilano tipo, treno e cabina, e l'avviso entra con lui (§6.1-nonagies-decies). Restano da scrivere i ticket |
 | I dati | `Intervento`, `ArchivioInterventi` | Immutabile; ogni modifica si salva da sé in `interventi.json` e si annuncia sul bus di Fiorenza |
-| I testi | `TestiRicorrenti` | L'avaria porta tipo, descrizione e apparato abituali. Ciò che il tecnico ha scritto non cambia |
+| I testi | `TestiRicorrenti` | L'avaria porta tipo e descrizione abituali; i componenti solo con la spunta (§6.1-nonagies-undecies) |
 | I documenti | `Precompilazione`, `DocumentiIntervento` | Gli stessi `IDocumento` delle pagine, con gli stessi controlli (§6.1-octogies-quater) |
 | Gli archivi | `ArchiviatoreLogDump` | Solo cartelle `SR… LOG` e `SR… DUMP`, lettura con `FileShare.ReadWrite`; l'originale resta |
 | La rete | `InvioInRete`, `ClientSoloAggiunta` | Vedi sotto |
@@ -8429,7 +8429,7 @@ sotto l'elenco delle attività in sospeso, ripreso ogni volta dalla mail di prim
 - Outlook si legge solo premendo «Prepara mail», e la mail si apre come bozza.
 
 **Pagine.** Il menu ha Nuovo intervento, Panoramica, Interventi e Passaggio consegne. Foglio di lavoro, DDC e NC si aprono dall'intervento o dalla ricerca.
-La pagina Interventi ha cinque schede nell'ordine del lavoro: Dati, LOG e DUMP, Report Interventi, Documenti, Email.
+La pagina Interventi ha quattro schede nell'ordine del lavoro: Dati (con strumenti e documenti, §6.1-nonagies-duodecies), Report Interventi, Email, LOG e DUMP (§6.1-nonagies-terdecies).
 
 **Verifica.** Suite 2260/2260. Report vero letto in sola lettura: 26 campi e i loro menu, mezzo secondo; la riga nuova provata solo in memoria.
 Excel ha aperto senza riparazioni una copia compilata.
@@ -8620,7 +8620,7 @@ anche per un file cambiato a mano. La firma si copia in `sites\imc_fiorenza\sign
 - Con la firma caricata la DDC nasce firmata: `CatenaIntervento` non si ferma più ad aspettarla e apre subito le mail. Senza firma tutto va come prima.
 - `DocumentoFatto` ricorda l'impronta di CID e firma. Se cambiano, i documenti non ancora firmati a mano diventano «da rifare» (`StatoDocumento.AltroTimbro`); un intervento concluso non si
   riapre, e un documento firmato a mano non si tocca. I vecchi `interventi.json` si leggono come prima.
-- Ciò che manca si legge prima di generare, in «Documenti» e nella pagina del documento, che mostra CID e firma già al loro posto.
+- Ciò che manca si legge prima di generare, in «Strumenti e documenti» dei «Dati» e nella pagina del documento, che mostra CID e firma già al loro posto.
 
 ⚠️ **Una funzione passata a Excel non si chiama con un argomento `dynamic`.** `ExcelNascosto.Lavora` chiamava `lavoro(aperta, …)`: la chiamata si risolveva a run time e, appena il risultato
 conteneva un tipo privato, falliva con «inaccessible due to its protection level». Compilazione e test, che non avviano Excel, non lo vedevano: è uscito solo con il modello vero.
@@ -8671,15 +8671,94 @@ presenti sono quelli dell'elenco LRU di Milano, già pubblici.
 **Prova.** Suite 2466/2466. Finestra in 3,6 s; a Fiorenza Impostazioni mostra i due cataloghi (43 e 49 apparati) letti da `componenti_fiorenza.db` su SharePoint, nessun errore nei log, cartella condivisa invariata. La 2.0.19
 scaricata da GitHub si è riaperta come 2.0.20 dopo 7 s. ⚠️ **Non verificati**: Milano nel pacchetto definitivo (Outlook aperto, avrebbe letto la posta vera) e la prima lettura su un PC dove il database è ancora «solo online».
 
-### 6.1-nonagies-decies «Nuovo intervento» di Fiorenza non chiede più l'avviso (27/12/2026) ⭐
+### 6.1-nonagies-decies «Nuovo intervento» di Fiorenza non chiede più avviso e impianto (27/12/2026) ⭐
 
-**Richiesta.** L'avviso non va nella creazione della cartella: nei nomi delle cartelle non entra.
+**Richiesta.** Avviso e impianto non vanno nella creazione della cartella: nei nomi delle cartelle non entrano. Si scrivono tutti e due nell'intervento.
 
-- Tolti i campi «Avviso 1» e «Avviso 2». Il numero si scrive nell'intervento, «Numero dell'avviso» di ogni cabina.
-- **Trascinando un OdL l'avviso entra ancora da solo**: lo dice il nome del file, che si legge in verde sotto i ticket. Ogni cabina prende solo quello dei suoi OdL (`NuovoInterventoViewModel.Comincia`).
-- Una cabina senza OdL resta senza avviso: prima prendeva quello dell'altra («vuoto se è lo stesso»), ma ora non lo si vedrebbe. «Completa intervento» dice già quando manca.
+- **Avviso**: tolti «Avviso 1» e «Avviso 2». Trascinando un OdL entra ancora da solo: lo dice il nome del file, che si legge in verde sotto i ticket. Ogni cabina prende solo quello
+  dei suoi OdL (`NuovoInterventoViewModel.Comincia`). Senza OdL resta vuota: prima prendeva quello dell'altra («vuoto se è lo stesso»), ma ora non lo si vedrebbe. «Completa
+  intervento» dice già quando manca.
+- **Impianto**: ogni intervento comincia a IMC Fiorenza; Camnago e Novate si scelgono in cima all'intervento.
+- ⚠️ **Ricreando le cartelle di un intervento che c'è già** (es. il DUMP dopo) l'impianto resta quello scelto. Prima `ArchivioInterventi.Aggiungi` lo sostituiva con quello della pagina:
+  senza la scelta, un intervento di Camnago sarebbe tornato a Fiorenza in silenzio, documenti compresi.
 
-**Verifica.** Suite 2468/2468. Pagina disegnata a 1300 px con uno e due ticket. **Non provato** nel programma aperto.
+**Verifica.** Suite 2468/2468. Pagina disegnata a 1300 e 764 px. **Non provato** nel programma aperto.
+
+### 6.1-nonagies-undecies Il punto 1 dell'intervento di Fiorenza: ordine dei campi, orologi, macro, spunta dei componenti (27/12/2026) ⭐⭐⭐
+
+**Richiesta.** Un ordine preciso dei dati, le sole macro che servono, orari che non si possono sbagliare, componenti solo se richiesti.
+
+**L'ordine** (`InterventiView.xaml`, lo controlla `Dati_NellOrdineGiusto`): cantiere → avviso e OdL per cabina → avaria (con il tipo di intervento sotto) → descrizione →
+data e ora dell'avaria, inizio, fine, tempo effettivo → strumenti e documenti (§6.1-nonagies-duodecies) → «Sostituzione componente». Giorno e tecnico, che la richiesta non nominava, stanno in un riquadro sotto.
+
+**Le macro** (`TestiRicorrenti`). Tutte quelle dell'avaria scrivono avaria, descrizione e **Programmata**, piastre comprese (prima erano correttive).
+
+| Pulsante | Avaria | Descrizione |
+|---|---|---|
+| Scadenza 6 / 12 / 24 mesi | Scadenza N mesi | Eseguiti controlli N mesi come da Check-list con esito positivo |
+| Piastra N Scadenza (idem R) | Piastra pneumatica N in scadenza di revisione | Eseguita sostituzione piastra pneumatica N per prossima scadenza con esito positivo. |
+| Piastre in Scadenza | Piastre pneumatiche N e R in scadenza di revisione | Eseguita sostituzione piastra pneumatica N e R per prossima scadenza con esito positivo. |
+| ND Scarico dati | | Dai controlli statici effettuati non si riscontrano anomalie al SSB. Eseguito scarico dati diagnostici per analisi. |
+| ADR | | Eseguita ADR con esito positivo. (lo stesso se «ADR» si scrive a mano nell'avaria) |
+
+- «ND Scarico dati» e «ADR» li ha dettati l'utente. I testi delle piastre sono **bozze da confermare**, adattate da quelli che c'erano.
+- Se la descrizione l'ha scritta il tecnico, prima di sostituirla si chiede. Scrivendo l'avaria a mano non la si tocca mai.
+- In Report Interventi una riga con un componente resta «CORRETTIVA CON SOSTITUZIONE» anche se l'intervento è Programmata: è la regola di prima (`RigaReport.Tipologia`).
+
+**Data e ora dell'avaria**: due campi, ma nell'archivio e nei documenti resta la casella sola «18/12/2026 - 08:27» (`MomentoAvaria`). Un testo di prima che non si capisce resta com'è finché
+non si sceglie una data. **`CampoOra`** è lo stesso controllo per tutti gli orari; le regole sono in `MascheraOra`, senza WPF. Ai dati passa solo un orario intero o vuoto, e un «1:15» di prima
+si vede «01:15» senza riscriverlo: altrimenti aprire un intervento chiuso ne farebbe risultare cambiati i documenti.
+
+**Tempo effettivo**: `Intervento.TempoManuale`, null = dagli orari. Report e NC leggono `Precompilazione.Durata`; i giorni effettivi vengono sempre dagli orari.
+
+**Sostituzione componente**: la spunta è una sola per tutto l'intervento e non si salva: è accesa se c'è almeno un componente. Accendendola compaiono le piastre che l'avaria nomina, altrimenti
+una riga vuota (con due cabine nessuna: si aggiunge dove serve). Le macro non aggiungono più componenti da sole. Spegnendola si chiede conferma se c'è scritto qualcosa, poi
+`Intervento.SenzaSostituzioni` toglie anche le correzioni a mano di NC e righe dei componenti nel Report: nessun residuo.
+
+**OdL**: la finestra si apre in `work`; se manca, nella cartella più vicina che c'è (`CartellaWork.PiuVicina`), e lo si dice nel resoconto. Toglierlo dall'intervento non cancella il file.
+
+**Verifica.** 2533 test (65 nuovi). ⚠️ Compilando con `--artifacts-path` fuori dal repository (serve quando il programma è aperto) i 16 test che leggono i sorgenti falliscono con «Cartella del
+repository non trovata»: provati in Release. Pagina disegnata a 1300 e 900 px. Sui modelli veri, in copia e con Excel vero: sei Report (uno per macro), una NC, una DDC, nessun testo tagliato.
+**Non provato** nel programma aperto, compresa la finestra vera per scegliere il PDF.
+
+### 6.1-nonagies-duodecies I documenti dell'intervento di Fiorenza si compilano dai «Dati»: quattro schede, un pulsante per documento (27/12/2026) ⭐⭐⭐
+
+**Richiesta.** Via il punto 4 «Documenti»: strumenti, stato e compilazione nel punto 1, con «Compila Report», «Compila DDC» e «Compila NC» separati. Le schede sono quattro (l'ordine di adesso è in §6.1-nonagies-terdecies): Dati, LOG e DUMP,
+Report Interventi, Email. Non ci sono pulsanti Avanti/Indietro, si va cliccando sulle schede; quella aperta non si salva su disco, quindi niente da convertire negli interventi di prima.
+
+**Dove.** Il riquadro «Strumenti e documenti» (`PannelloDocumenti` in `InterventiView.xaml`) sta dopo data e orari e subito prima della spunta «Sostituzione componente»: gli orari vanno nel
+Report, e si scrivono prima di compilarlo. `Dati_NellOrdineGiusto` controlla l'ordine. «Compila NC» si vede solo con la spunta.
+
+**Un documento alla volta** (`CatenaIntervento.DocumentiAsync(id, pagina, …)`; senza pagina li fa tutti, come «Completa intervento»). Ogni pulsante fa il suo documento per **tutte le cabine**
+e non tocca gli altri, nemmeno per togliere un file col nome di prima (`NomiFiorenza.Pagina` dice di chi è un file). Si riparte sempre dal modello, quindi CID e firma non si raddoppiano.
+
+| Pulsante | Si ferma se |
+|---|---|
+| Compila Report | manca avaria o descrizione; un componente è scritto a metà o fuori catalogo. Con la sola spunta, e nessun componente scritto, si compila e lo si dice |
+| Compila DDC | mai per dati mancanti: non parla di avaria né di componenti. Un avviso vuoto si segnala |
+| Compila NC | manca l'avaria; un componente manca, è incompleto o è fuori catalogo |
+
+Mail e «Completa intervento» controllano tutto, come prima. Aggiunto un componente dopo il Report, il Report risulta «da rifare»: ha una riga in più.
+
+**Lo stato.** «Dati» è fatto solo quando i documenti sono pronti e la DDC è firmata (`StatoDati`). Nell'elenco «Mail da preparare» compare quando ci sono **tutti** i file attesi
+(`NomiFiorenza.FileDeiDocumenti`): prima bastava il primo, e con un pulsante per documento sarebbe stato sbagliato. La mail cerca gli allegati per nome nella cartella del treno: non sa da dove
+sono stati compilati.
+
+**Verifica.** 5 test nuovi (4 in `CatenaInterventoTests`, 1 in `InterventiViewModelTests`), Fiorenza 782/782. Con copie dei modelli veri ed Excel vero: DDC da sola, Report da solo, NC, Report rifatto
+con il componente; CID e firma una volta sola e solo nel riquadro di ISCOT, modelli identici a prima.
+
+### 6.1-nonagies-terdecies LOG e DUMP per ultimi e facoltativi negli interventi di Fiorenza (27/12/2026) ⭐⭐
+
+**Richiesta.** LOG e DUMP dopo la mail, ultimi della lista, e mai d'impedimento alla chiusura: non sono sempre richiesti. Le schede sono Dati, Report Interventi, Email, LOG e DUMP.
+
+- **Chiuso** (`Intervento.Concluso`) vuol dire, come prima, che le mail sono state preparate. LOG e DUMP non contano.
+- **«Completa intervento»** (`CatenaIntervento.TuttoAsync`): documenti, mail, poi ZIP e invio in rete (`LogDumpAsync`). Prima ZIP e rete stavano davanti alle mail e le facevano aspettare. Con la
+  DDC da firmare ci si ferma subito, e LOG e DUMP partono al secondo giro, dopo le mail. Ciò che va storto lì, interruzione compresa, è una riga del resoconto: le mail sono già aperte.
+- **Senza file scaricati** (`StatoIntervento.DaMandare`) si saltano, senza avvisi e senza collegarsi. La scheda dice «solo se richiesti» e non è mai «il prossimo passo»; con dei file nelle cartelle
+  lo diventa, dopo la mail. Una cartella LOG piena e una DUMP vuota vanno bene: basta lo ZIP di quella piena (`Compressi`).
+- **Passaggio consegne**: «LOG e DUMP in rete» resta da fare solo se c'è qualcosa di scaricato e non inviato, ed è l'ultima voce.
+
+⚠️ «Scarico dati» nel Report Interventi è «Si» se nelle cartelle c'è già un file quando si scrive la riga. Il Report ora viene prima: se i file si copiano dopo, il campo va messo a mano.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

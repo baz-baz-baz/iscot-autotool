@@ -17,11 +17,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// <summary>Le schede di un intervento, nell'ordine in cui si lavora.</summary>
     public enum SchedaIntervento
     {
+        /// <summary>Anche gli strumenti usati e i documenti che si compilano da qui.</summary>
         Dati,
-        LogDump,
         Report,
-        Documenti,
         Email,
+
+        /// <summary>Per ultima: non è sempre richiesta, e senza l'intervento si chiude lo stesso.</summary>
+        LogDump,
     }
 
     /// <summary>La linguetta di una scheda: è anche un passo del lavoro, con a che punto è.</summary>
@@ -90,8 +92,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         public ICommand TogliCommand { get; }
 
-        /// <summary>Il primo si toglie spegnendo l'interruttore.</summary>
-        public bool Toglibile => _posto > 0;
 
         private Sostituzione Dati => _lavoro.Lavoro.Sostituzioni.ElementAtOrDefault(_posto) ?? Sostituzione.Vuota;
 
@@ -148,6 +148,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             (_tipo, _lavoro, _modifica, Cataloghi) = (tipo, lavoro, modifica, cataloghi);
             Famiglia = Famiglie.Di(tipo);
             ScegliOrdineCommand = new RelayCommand(_ => scegliOrdine(this));
+            TogliOrdineCommand = new RelayCommand(_ => Modifica(l => l with { OrdineDiLavoro = null }));
             AltroApparatoCommand = new RelayCommand(_ => Modifica(l => l with { Sostituzioni = [.. l.Sostituzioni, TestiRicorrenti.Prossimo(l, Famiglia is { } famiglia ? cataloghi(famiglia) : null)] }));
             Sostituzioni = Viste();
         }
@@ -187,6 +188,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         }
 
         public ICommand ScegliOrdineCommand { get; }
+
+        /// <summary>L'OdL non si allega più; il file resta nella cartella del treno.</summary>
+        public ICommand TogliOrdineCommand { get; }
         public ICommand AltroApparatoCommand { get; }
 
         public string Titolo => $"{NomiFiorenza.Treno(_tipo, _lavoro.Treno)} · Cab{_lavoro.Cabina}";
@@ -196,18 +200,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         public string OrdineDiLavoro => _lavoro.OrdineDiLavoro ?? "Nessuno: trascina qui il PDF, o sceglilo";
         public bool HaOrdine => _lavoro.OrdineDiLavoro is not null;
+        public string ScegliOrdine => HaOrdine ? "Sostituisci…" : "Scegli il PDF…";
 
-        /// <summary>Con una sostituzione il programma prepara anche la NC manuale di questa cabina.</summary>
-        public bool ConSostituzione
-        {
-            get => _lavoro.Sostituzioni.Count > 0;
-            set
-            {
-                if (value == ConSostituzione) return;
-                if (value) Modifica(l => l with { Sostituzioni = [Sostituzione.Vuota] });
-                else _modifica(i => i.SenzaSostituzione(_lavoro));
-            }
-        }
+        public bool SenzaComponenti => _lavoro.Sostituzioni.Count == 0;
 
         /// <summary>Gli apparati sostituiti: di solito uno, a volte la piastra normale e quella di riserva.</summary>
         public IReadOnlyList<SostituzioneViewModel> Sostituzioni { get; private set; }
@@ -235,17 +230,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private readonly Func<FamigliaTreni, CatalogoComponenti?> _cataloghi;
         private Intervento _intervento;
         private StatoIntervento? _stato;
+        private readonly Func<string, bool> _conferma;
+        private bool _componenti;
 
         internal DettaglioInterventoViewModel(ArchivioInterventi archivio, Intervento intervento, Action<LavoroViewModel> scegliOrdine, Action<string> togliAllegato, SceltaStrumentiViewModel strumenti,
-                                              Func<FamigliaTreni, CatalogoComponenti?> cataloghi, ProfiloFiorenza profilo)
+                                              Func<FamigliaTreni, CatalogoComponenti?> cataloghi, ProfiloFiorenza profilo, Func<string, bool> conferma)
         {
-            (_archivio, _intervento, Strumenti, _cataloghi, _profilo) = (archivio, intervento, strumenti, cataloghi, profilo);
+            (_archivio, _intervento, Strumenti, _cataloghi, _profilo, _conferma) = (archivio, intervento, strumenti, cataloghi, profilo, conferma);
+            _componenti = HaComponenti(intervento);
             AllineaStrumenti(sempre: true);
             strumenti.Cambiata += () => Modifica(i => i with { Strumenti = strumenti.Usati });
             AllineaPassi();
             Lavori = [.. intervento.Lavori.Select(l => new LavoroViewModel(intervento.Tipo, l, Modifica, scegliOrdine, cataloghi))];
-            AvariaCommand = new RelayCommand(t => { if (t is TestoRicorrente testo) Avaria = testo.Testo; });
+            AvariaCommand = new RelayCommand(t => { if (t is TestoRicorrente testo) Applica(testo); });
             DescrizioneCommand = new RelayCommand(t => { if (t is TestoRicorrente testo) Descrizione = testo.Testo; });
+            AvariaOggiCommand = new RelayCommand(_ => DataAvaria = DateTime.Today);
             TogliAllegatoCommand = new RelayCommand(a => { if (a is string allegato) togliAllegato(allegato); });
         }
 
@@ -258,6 +257,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         {
             if (ReferenceEquals(intervento, _intervento)) return;
             _intervento = intervento;
+            _componenti |= HaComponenti(intervento); // aggiunti dalla pagina della NC; tolto l'ultimo, la sezione resta aperta
             foreach (var (vista, lavoro) in Lavori.Zip(intervento.Lavori)) vista.Lavoro = lavoro;
             AllineaStrumenti(sempre: false);
             AllineaPassi();
@@ -296,24 +296,99 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         public IReadOnlyList<TestoRicorrente> Avarie => TestiRicorrenti.Avarie;
         public IReadOnlyList<TestoRicorrente> Descrizioni => TestiRicorrenti.Descrizioni;
+
+        /// <summary>Un clic scrive l'avaria, la sua descrizione e il tipo di intervento.</summary>
         public ICommand AvariaCommand { get; }
         public ICommand DescrizioneCommand { get; }
 
         /// <summary>Con l'avaria arrivano il tipo di intervento e, per i lavori sempre uguali, la descrizione.</summary>
-        public string Avaria { get => _intervento.Avaria; set { if (value != Avaria) Modifica(i => TestiRicorrenti.Applica(i, value ?? string.Empty, Catalogo)); } }
+        public string Avaria { get => _intervento.Avaria; set { if (value != Avaria) Modifica(i => TestiRicorrenti.Applica(i, value ?? string.Empty)); } }
         public string Descrizione { get => _intervento.Descrizione; set { if (value != Descrizione) Modifica(i => i with { Descrizione = value ?? string.Empty }); } }
+
+        private void Applica(TestoRicorrente avaria)
+        {
+            bool sostituisci = !TestiRicorrenti.DescrizioneSua(_intervento) ||
+                _conferma($"Sostituire la descrizione che hai scritto con quella di «{avaria.Etichetta}»?\n\n{TestiRicorrenti.Proponi(avaria.Testo).Descrizione}\n\nCon «No» resta la tua.");
+            Modifica(i => TestiRicorrenti.Applica(i, avaria, sostituisci));
+        }
 
         public IReadOnlyList<string> Tipi => TipiIntervento.Tutti;
         public string TipoIntervento { get => _intervento.TipoIntervento; set { if (value is not null && value != TipoIntervento) Modifica(i => i with { TipoIntervento = value }); } }
 
-        public string DataAvaria { get => _intervento.DataAvaria; set { if (value != DataAvaria) Modifica(i => i with { DataAvaria = value ?? string.Empty }); } }
+        // ------------------------------------------------------------------ date e orari
+
+        private MomentoAvaria Momento => MomentoAvaria.Leggi(_intervento.DataAvaria);
+
+        public DateTime? DataAvaria { get => Momento.Giorno; set => Scrivi(Momento with { Giorno = value?.Date, Libero = string.Empty }); }
+        public string OraAvaria { get => Momento.Ora; set => Scrivi(Momento with { Ora = value ?? string.Empty, Libero = string.Empty }); }
+        public ICommand AvariaOggiCommand { get; }
+
+        /// <summary>Una data scritta a mano quando il campo era uno solo, e che non si capisce: va nei documenti finché non se ne sceglie una. Vuota se non c'è.</summary>
+        public string DataAvariaLibera => Momento.Libero.Length == 0 ? string.Empty : $"Nei documenti c'è scritto «{Momento.Libero}», finché non scegli data e ora.";
+        public bool HaDataAvariaLibera => DataAvariaLibera.Length > 0;
+
+        private void Scrivi(MomentoAvaria momento)
+        {
+            if (momento != Momento) Modifica(i => i with { DataAvaria = momento.Testo });
+        }
+
         public string OraInizio { get => _intervento.OraInizio; set { if (value != OraInizio) Modifica(i => i with { OraInizio = value ?? string.Empty }); } }
         public string OraFine { get => _intervento.OraFine; set { if (value != OraFine) Modifica(i => i with { OraFine = value ?? string.Empty }); } }
 
-        /// <summary>Calcolata dagli orari, com'è scritta nel foglio di lavoro.</summary>
-        public string Durata => Precompilazione.Durata(_intervento) is { } durata ? $"{(int)durata.TotalHours} H - {durata.Minutes} M" : "—";
+        /// <summary>Passata la mezzanotte si finisce il giorno dopo, e i documenti lo scrivono; vuota altrimenti.</summary>
+        public string FineIlGiornoDopo => Precompilazione.FineGiorno(_intervento) is var fine && fine != _intervento.Giorno ? $"del {fine.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}, passata la mezzanotte" : string.Empty;
+        public bool HaFineIlGiornoDopo => FineIlGiornoDopo.Length > 0;
+
+        /// <summary>Il tempo effettivo si scrive a mano, partendo da quello calcolato; tornando indietro lo ridanno gli orari.</summary>
+        public bool TempoManuale
+        {
+            get => _intervento.TempoManuale is not null;
+            set { if (value != TempoManuale) Modifica(i => i with { TempoManuale = value ? TempoScritto(i) : null }); }
+        }
+
+        /// <summary>«02:45»: dagli orari, o come l'ha scritto il tecnico. Vuoto se manca.</summary>
+        public string TempoEffettivo
+        {
+            get => _intervento.TempoManuale ?? TempoScritto(_intervento);
+            set { if (TempoManuale && value != TempoEffettivo) Modifica(i => i with { TempoManuale = value ?? string.Empty }); }
+        }
+
+        private static string TempoScritto(Intervento i) => Precompilazione.Durata(i) is { } durata ? DataOra.Testo(durata) : string.Empty;
+
+        // ------------------------------------------------------------------ cabine e componenti
 
         public IReadOnlyList<LavoroViewModel> Lavori { get; }
+        public bool PiuLavori => Lavori.Count > 1;
+
+        /// <summary>
+        /// La spunta in fondo ai dati. Senza, l'intervento non ha componenti sostituiti: niente righe nel foglio di lavoro, niente NC, niente nella mail e nel
+        /// Report Interventi. Con la spunta ma senza ancora un componente è uguale: resta solo aperta la sezione. Toglierla li toglie, e se c'è già
+        /// scritto qualcosa si chiede.
+        /// </summary>
+        public bool SostituzioneComponente
+        {
+            get => _componenti;
+            set
+            {
+                if (value == _componenti) return;
+                if (value)
+                {
+                    _componenti = true;
+                    Modifica(i => i with { Lavori = [.. i.Lavori.Select(l => l with { Sostituzioni = TestiRicorrenti.Componenti(i, l, Catalogo) })] });
+                }
+                else if (!ComponentiCompilati || _conferma("Togliere i componenti sostituiti già scritti?\n\nSpariscono da Report, NC e mail, con ciò che è stato corretto a mano su di loro. I documenti già generati restano nella cartella del treno."))
+                {
+                    _componenti = false;
+                    Modifica(i => i.SenzaSostituzioni());
+                }
+                OnPropertyChanged(); // anche con un «No»: la casella torna spuntata
+            }
+        }
+
+        private static bool HaComponenti(Intervento i) => i.Lavori.Any(l => l.Sostituzioni.Count > 0);
+
+        /// <summary>Il tecnico ci ha messo del suo: non sono solo le righe comparse con la spunta.</summary>
+        private bool ComponentiCompilati => _intervento.Lavori.Any(l => l.Sostituzioni.Any(s => s != Sostituzione.Vuota) && !l.Sostituzioni.SequenceEqual(TestiRicorrenti.Componenti(_intervento, l, Catalogo)));
 
         /// <summary>Le mail come usciranno, una per cabina: seguono ogni modifica.</summary>
         public IReadOnlyList<AnteprimaMail> Anteprime => [.. _intervento.Lavori.Select(l => new AnteprimaMail(NomiFiorenza.Oggetto(_intervento, l), ComposizioneMail.Tabella(_intervento, l)))];
@@ -345,8 +420,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             var giorno = DateOnly.FromDateTime(_intervento.Giorno);
             if (sempre || giorno != Strumenti.Giorno || !Strumenti.Usati.SequenceEqual(_intervento.Strumenti)) Strumenti.Mostra(_intervento.Strumenti, giorno);
             if (_intervento.Strumenti.Count > 0) return;
-            bool ConApparati(Intervento i) => i.Lavori.Any(l => l.Sostituzioni.Count > 0);
-            Strumenti.Proponi(_archivio.Tutti.FirstOrDefault(i => i.Id != Id && i.Strumenti.Count > 0 && i.TipoIntervento == _intervento.TipoIntervento && ConApparati(i) == ConApparati(_intervento))?.Strumenti ?? []);
+            Strumenti.Proponi(_archivio.Tutti.FirstOrDefault(i => i.Id != Id && i.Strumenti.Count > 0 && i.TipoIntervento == _intervento.TipoIntervento && HaComponenti(i) == HaComponenti(_intervento))?.Strumenti ?? []);
         }
 
         // ------------------------------------------------------------------ stato
@@ -354,36 +428,39 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Le linguette in alto: i passi del lavoro, nell'ordine in cui si fanno.</summary>
         public IReadOnlyList<PassoIntervento> Schede { get; } =
         [
-            new(SchedaIntervento.Dati, "Dati"), new(SchedaIntervento.LogDump, "LOG e DUMP"), new(SchedaIntervento.Report, "Report Interventi"),
-            new(SchedaIntervento.Documenti, "Documenti"), new(SchedaIntervento.Email, "Email"),
+            new(SchedaIntervento.Dati, "Dati"), new(SchedaIntervento.Report, "Report Interventi"), new(SchedaIntervento.Email, "Email"),
+            new(SchedaIntervento.LogDump, "LOG e DUMP"),
         ];
+
+        /// <summary>I dati e i documenti che ne escono sono un passo solo: è fatto quando i documenti sono pronti, e la DDC firmata.</summary>
+        private (LivelloStato Livello, string Testo) StatoDati()
+        {
+            if (CatenaIntervento.Manca(_intervento) is not null) return (LivelloStato.Attenzione, "da compilare");
+            if (ApparatiIntervento.FuoriCatalogo(_intervento, _cataloghi) is not null) return (LivelloStato.Attenzione, "componente da controllare");
+            if (_stato?.Documenti is not { } documenti) return (LivelloStato.Spento, "…");
+            return documenti.Any(d => d.Stato == StatoDocumento.FirmatoSuperato) ? (LivelloStato.Errore, "documenti da controllare")
+                : documenti.Any(d => d.Stato == StatoDocumento.Mancante) ? (LivelloStato.Attenzione, "documenti da compilare")
+                : documenti.Any(d => d.Stato is StatoDocumento.Superato or StatoDocumento.AltroTimbro) ? (LivelloStato.Attenzione, "documenti da rifare")
+                : documenti.Any(d => d.DaFirmare) ? (LivelloStato.Attenzione, "DDC da firmare") : (LivelloStato.Ok, "completi");
+        }
 
         private void AllineaPassi()
         {
             void Mostra(SchedaIntervento scheda, LivelloStato livello, string stato) => Schede[(int)scheda].Mostra(livello, stato);
 
-            bool completi = CatenaIntervento.Manca(_intervento) is null, compilati = completi && ApparatiIntervento.FuoriCatalogo(_intervento, _cataloghi) is null;
-            Mostra(SchedaIntervento.Dati, compilati ? LivelloStato.Ok : LivelloStato.Attenzione, compilati ? "completi" : completi ? "componente da controllare" : "da compilare");
-
-            int previste = _intervento.CartelleLogDump().Count();
-            var (logDump, testo) = _intervento.InRete is not null ? (LivelloStato.Ok, "in rete")
-                : _stato is not { } stato ? (LivelloStato.Spento, "…")
-                : !stato.Scaricati ? (LivelloStato.Attenzione, "da scaricare")
-                : stato.Archivi < previste ? (LivelloStato.Attenzione, "ZIP da creare") : (LivelloStato.Attenzione, "da inviare");
-            Mostra(SchedaIntervento.LogDump, logDump, testo);
+            var (livello, fase) = StatoDati();
+            Mostra(SchedaIntervento.Dati, livello, fase);
 
             Mostra(SchedaIntervento.Report, _intervento.ReportScritto ? LivelloStato.Ok : LivelloStato.Spento, _intervento.ReportScritto ? "scritto" : _intervento.TicketNelReport.Count > 0 ? "scritto in parte" : "da scrivere");
 
-            var documenti = _stato?.Documenti ?? [];
-            var (livello, fase) = documenti.Count == 0 || documenti.Any(d => d.Stato == StatoDocumento.Mancante) ? (compilati ? LivelloStato.Attenzione : LivelloStato.Spento, "da compilare")
-                : documenti.Any(d => d.Stato == StatoDocumento.FirmatoSuperato) ? (LivelloStato.Errore, "da controllare")
-                : documenti.Any(d => d.Stato is StatoDocumento.Superato or StatoDocumento.AltroTimbro) ? (LivelloStato.Attenzione, "da rifare")
-                : documenti.Any(d => d.DaFirmare) ? (LivelloStato.Attenzione, "DDC da firmare") : (LivelloStato.Ok, "pronti");
-            Mostra(SchedaIntervento.Documenti, livello, fase);
-
             Mostra(SchedaIntervento.Email, _intervento.Concluso ? LivelloStato.Ok : LivelloStato.Spento, _intervento.Concluso ? "in Outlook" : "da preparare");
 
-            var prossimo = Schede.FirstOrDefault(s => !s.Fatto);
+            // Non è mai un avviso, e diventa «il prossimo» solo se c'è qualcosa di scaricato.
+            bool daMandare = _intervento.InRete is null && _stato is { DaMandare: true };
+            Mostra(SchedaIntervento.LogDump, _intervento.InRete is not null ? LivelloStato.Ok : LivelloStato.Spento,
+                _intervento.InRete is not null ? "in rete" : _stato is null ? "…" : !daMandare ? "solo se richiesti" : _stato.Compressi ? "da inviare" : "ZIP da creare");
+
+            var prossimo = Schede.FirstOrDefault(s => !s.Fatto && (s.Scheda != SchedaIntervento.LogDump || daMandare));
             foreach (var scheda in Schede) scheda.Prossimo = scheda == prossimo;
         }
 
@@ -398,7 +475,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             }
         }
         public IEnumerable<RigaPasso> PassiLogDump => Passi.Where(p => p.Gruppo == SchedaIntervento.LogDump);
-        public IEnumerable<RigaPasso> PassiDocumenti => Passi.Where(p => p.Gruppo == SchedaIntervento.Documenti);
+        public IEnumerable<RigaPasso> PassiDocumenti => Passi.Where(p => p.Gruppo == SchedaIntervento.Dati);
         public IEnumerable<RigaPasso> PassiEmail => Passi.Where(p => p.Gruppo == SchedaIntervento.Email);
 
         /// <summary>Che cosa resta da fare; vuoto finché «work» non è stata guardata.</summary>
@@ -411,10 +488,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             int previste = _intervento.CartelleLogDump().Count();
             var passi = new List<RigaPasso>
             {
-                new(SchedaIntervento.LogDump, stato.Cartelle < previste || stato.Vuote > 0 ? LivelloStato.Attenzione : LivelloStato.Ok, "Cartelle LOG e DUMP",
+                new(SchedaIntervento.LogDump, stato.Cartelle < previste || stato.Vuote > 0 ? LivelloStato.Spento : LivelloStato.Ok, "Cartelle LOG e DUMP",
                     stato.Cartelle < previste ? $"ne mancano {previste - stato.Cartelle} in work"
                     : stato.Vuote == 0 ? "con i file scaricati"
-                    : stato.Cartelle == 1 ? "vuota: copiaci i file scaricati" : $"{(stato.Vuote == 1 ? "1 vuota" : $"{stato.Vuote} vuote")} su {stato.Cartelle}: copiaci i file scaricati"),
+                    : stato.Cartelle == 1 ? "vuota: se servono, copiaci i file scaricati" : $"{(stato.Vuote == 1 ? "1 vuota" : $"{stato.Vuote} vuote")} su {stato.Cartelle}: se servono, copiaci i file scaricati"),
             };
             passi.AddRange(stato.Documenti.Select(r =>
             {
@@ -428,9 +505,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     _ => (LivelloStato.Errore, "firmato, ma poi l'intervento è cambiato"),
                 };
                 string file = Path.Combine(work, r.Documento.File[0]);
-                return new RigaPasso(SchedaIntervento.Documenti, livello, r.Documento.Nome, testo, r.Stato == StatoDocumento.Mancante ? null : new RelayCommand(_ => apri(file)), new RelayCommand(_ => correggi(r.Documento)));
+                return new RigaPasso(SchedaIntervento.Dati, livello, r.Documento.Nome, testo, r.Stato == StatoDocumento.Mancante ? null : new RelayCommand(_ => apri(file)), new RelayCommand(_ => correggi(r.Documento)));
             }));
-            passi.Add(new(SchedaIntervento.LogDump, stato.Archivi == 0 ? LivelloStato.Spento : stato.Archivi < previste ? LivelloStato.Attenzione : LivelloStato.Ok, "Archivi ZIP",
+            passi.Add(new(SchedaIntervento.LogDump, stato.Compressi ? LivelloStato.Ok : LivelloStato.Spento, "Archivi ZIP",
                 stato.Archivi == 0 ? "da creare" : $"{stato.Archivi} su {previste}"));
             passi.Add(new(SchedaIntervento.LogDump, _intervento.InRete is null ? LivelloStato.Spento : LivelloStato.Ok, "LOG e DUMP in rete", Quando(_intervento.InRete, "inviati", "da inviare")));
             passi.AddRange(_intervento.Lavori.Select(l => new RigaPasso(SchedaIntervento.Email, l.Bozza is null ? LivelloStato.Spento : LivelloStato.Ok,

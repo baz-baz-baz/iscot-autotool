@@ -105,10 +105,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 var stesso = _interventi.FirstOrDefault(i => i.Giorno.Date == intervento.Giorno.Date && i.Tipo == intervento.Tipo && Chiavi(i).SetEquals(Chiavi(intervento)));
                 if (stesso is not null)
                 {
-                    // Lo stesso lavoro con una cartella in più (es. il DUMP creato dopo), o con un avviso che prima mancava.
+                    // Lo stesso lavoro con una cartella in più (es. il DUMP creato dopo), o con un avviso che prima mancava. L'impianto resta quello scelto nell'intervento.
                     var unito = stesso with
                     {
-                        Impianto = intervento.Impianto,
                         Cartelle = [.. stesso.Cartelle.Concat(intervento.Cartelle).GroupBy(c => c.Nome, StringComparer.OrdinalIgnoreCase)
                             .Select(g => new CartellaPrevista(g.Key, [.. g.SelectMany(c => c.Sottocartelle).Distinct(StringComparer.OrdinalIgnoreCase)]))],
                         Lavori = [.. stesso.Lavori.Select(l => intervento.Lavori.First(n => Chiave(n) == Chiave(l)) is var nuovo && l.Avviso.Length > 0 && !nuovo.AltriTicket.Except(l.AltriTicket).Any() ? l

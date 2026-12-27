@@ -53,16 +53,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
     /// <summary>Ciò che la pagina «Interventi» chiede a Windows.</summary>
     /// <param name="Conferma">Una domanda Sì/No; vero per Sì.</param>
-    /// <param name="ScegliFile">Uno o più file; vuoto se l'utente annulla.</param>
+    /// <param name="ScegliFile">Titolo, cartella da cui cominciare (null: decide Windows) e se se ne possono scegliere più d'uno; vuoto se l'utente annulla.</param>
     /// <param name="Apri">Apre un file o una cartella; null se si è aperto, altrimenti il motivo.</param>
     /// <param name="Avvisa">Dice com'è andata, e aspetta che l'utente lo legga.</param>
-    internal sealed record DialoghiInterventi(Func<string, bool> Conferma, Func<string, IReadOnlyList<string>> ScegliFile, Func<string, string?> Apri, Action<string, TonoEsito> Avvisa)
+    internal sealed record DialoghiInterventi(Func<string, bool> Conferma, Func<string, string?, bool, IReadOnlyList<string>> ScegliFile, Func<string, string?> Apri, Action<string, TonoEsito> Avvisa)
     {
         public static DialoghiInterventi DiWindows() => new(
             Conferma: domanda => MessageBox.Show(domanda, "Interventi", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes,
-            ScegliFile: titolo =>
+            ScegliFile: (titolo, cartella, molti) =>
             {
-                var dialogo = new Microsoft.Win32.OpenFileDialog { Title = titolo, Filter = "Documenti PDF (*.pdf)|*.pdf|Tutti i file (*.*)|*.*", Multiselect = true };
+                var dialogo = new Microsoft.Win32.OpenFileDialog { Title = titolo, Filter = "Documenti PDF (*.pdf)|*.pdf|Tutti i file (*.*)|*.*", Multiselect = molti, InitialDirectory = cartella };
                 bool? scelta = Application.Current?.MainWindow is { } finestra ? dialogo.ShowDialog(finestra) : dialogo.ShowDialog();
                 return scelta == true ? dialogo.FileNames : [];
             },
@@ -78,7 +78,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// </summary>
     public sealed class InterventiViewModel : ViewModelBase
     {
-        private static readonly TimeSpan AttesaScrittura = TimeSpan.FromMilliseconds(250);
+        private static readonly TimeSpan AttesaScrittura = TimeSpan.FromMilliseconds(250), AttesaCartella = TimeSpan.FromSeconds(4);
 
         private readonly ArchivioInterventi _archivio;
         private readonly CatenaIntervento _catena;
@@ -113,14 +113,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 foreach (string file in daFirmare) _dialoghi.Apri(file); // si apre da sola la DDC da firmare
                 return esiti;
             });
-            DocumentiCommand = Comando("compilazione dei documenti", _catena.DocumentiAsync);
+            RelayCommand Compila(string pagina, string che) => Comando($"compilazione {che}", (id, avanzamento, annullamento) => _catena.DocumentiAsync(id, pagina, avanzamento, annullamento));
+            (CompilaReportCommand, CompilaDdcCommand, CompilaNcCommand) = (Compila(ImcFiorenzaSiteModule.ChiaveFoglio, "del Report"), Compila(ImcFiorenzaSiteModule.ChiaveDdc, "della DDC"), Compila(ImcFiorenzaSiteModule.ChiaveNc, "della NC"));
             ArchiviCommand = Comando("compressione di LOG e DUMP", _catena.ArchiviAsync);
             ReteCommand = Comando("invio di LOG e DUMP in rete", _catena.ReteAsync);
             MailCommand = Comando("preparazione delle mail", _catena.MailAsync);
             ApriSchedaCommand = new RelayCommand(p => { if (p is PassoIntervento passo) Scheda = passo.Scheda; });
             AnnullaCommand = new RelayCommand(_ => _annullamento?.Cancel(), _ => InCorso);
             ApriCartellaCommand = new RelayCommand(_ => ApriCartella(), _ => Dettaglio is not null);
-            AllegaCommand = new RelayCommand(_ => _ = AggiungiFileAsync(_dialoghi.ScegliFile("Scegli gli ordini di lavoro e gli altri file da allegare")), _ => Dettaglio is not null && !InCorso);
+            AllegaCommand = new RelayCommand(_ => _ = ScegliFileAsync("Scegli gli ordini di lavoro e gli altri file da allegare", molti: true, file => AggiungiFileAsync(file)), _ => Dettaglio is not null && !InCorso);
             TogliCommand = new RelayCommand(_ => Togli(), _ => Dettaglio is not null && !InCorso);
 
             Allinea();
@@ -129,7 +130,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         }
 
         public ICommand CompletaCommand { get; }
-        public ICommand DocumentiCommand { get; }
+
+        /// <summary>Ognuno compila solo il suo documento, per tutte le cabine: gli altri non si controllano e non si toccano.</summary>
+        public ICommand CompilaReportCommand { get; }
+        public ICommand CompilaDdcCommand { get; }
+        public ICommand CompilaNcCommand { get; }
+
         public ICommand ArchiviCommand { get; }
         public ICommand ReteCommand { get; }
         public ICommand MailCommand { get; }
@@ -208,7 +214,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 if (!SetProperty(ref _scelto, value)) return;
                 if (!InCorso) Esiti = [];
                 Dettaglio = value is not null && _archivio.Trova(value.Id) is { } intervento
-                    ? new DettaglioInterventoViewModel(_archivio, intervento, l => _ = ScegliOrdineAsync(l), TogliAllegato, new SceltaStrumentiViewModel(_strumenti, _anomalia), _cataloghi, _profilo) : null;
+                    ? new DettaglioInterventoViewModel(_archivio, intervento, ScegliOrdine, TogliAllegato, new SceltaStrumentiViewModel(_strumenti, _anomalia), _cataloghi, _profilo, _dialoghi.Conferma) : null;
                 Scheda = _scheda;
                 _ = AggiornaStatoAsync();
             }
@@ -340,9 +346,33 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         // ------------------------------------------------------------------ file
 
-        private async Task ScegliOrdineAsync(LavoroViewModel lavoro)
+        private void ScegliOrdine(LavoroViewModel lavoro) => _ = ScegliFileAsync($"Scegli l'ordine di lavoro di {lavoro.Titolo}", molti: false, file => AggiungiFileAsync(file, lavoro.Lavoro));
+
+        private bool _scegliendo;
+
+        /// <summary>
+        /// Chiede dei file cominciando da «work». Se non c'è si comincia dalla cartella più vicina, e una riga nel resoconto lo dice; se non risponde
+        /// (un disco di rete staccato) sceglie Windows. Una finestra sola, anche con un doppio clic.
+        /// </summary>
+        private async Task ScegliFileAsync(string titolo, bool molti, Func<IReadOnlyList<string>, Task> aggiungi)
         {
-            if (_dialoghi.ScegliFile($"Scegli l'ordine di lavoro di {lavoro.Titolo}") is [var file, ..]) await AggiungiFileAsync([file], lavoro.Lavoro);
+            if (_scegliendo || Dettaglio is not { } dettaglio) return;
+            _scegliendo = true;
+            try
+            {
+                string work = _work.Percorso;
+                string? cartella = null;
+                try { cartella = await Task.Run(_work.PiuVicina).WaitAsync(AttesaCartella); }
+                catch (TimeoutException) { }
+                VoceEsito? avviso = cartella is not null && CartellaWork.StessoPercorso(cartella, work) ? null
+                    : new(TonoEsito.Avviso, $"La cartella work non si trova in «{Path.GetDirectoryName(work)}»: " + (cartella is null ? "cerca il file da un'altra parte." : $"si comincia da «{cartella}»."));
+                if (!ReferenceEquals(dettaglio, Dettaglio)) return; // nel frattempo si è passati a un altro intervento
+                if (avviso is not null) Esiti = [avviso];
+                if (_dialoghi.ScegliFile(titolo, cartella, molti) is not { Count: > 0 } file) return;
+                await aggiungi(file);
+                if (avviso is not null) Esiti = [avviso, .. Esiti];
+            }
+            finally { _scegliendo = false; }
         }
 
         /// <summary>

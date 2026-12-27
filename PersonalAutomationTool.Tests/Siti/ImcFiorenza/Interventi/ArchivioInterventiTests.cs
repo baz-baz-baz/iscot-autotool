@@ -52,13 +52,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Empty(_anomalie);
         }
 
-        /// <summary>Ricreare le stesse cartelle non fa perdere ciò che si era già scritto.</summary>
+        /// <summary>Ricreare le stesse cartelle non fa perdere ciò che si era già scritto, e l'impianto scelto resta: «Nuovo intervento» comincia sempre a Fiorenza.</summary>
         [Fact]
         public async Task StessoLavoroDiNuovo_RestaQuelloDiPrima_ConLaCartellaInPiu()
         {
             var archivio = Apri();
-            var primo = archivio.Aggiungi(InterventoDiProva.Crea("1") with { Descrizione = "già scritta", Lavori = [.. InterventoDiProva.Crea("1").Lavori.Select(l => l with { Avviso = "" })] });
-            var ancora = InterventoDiProva.Crea("1") with { Descrizione = "", Impianto = Impianti.Camnago };
+            var primo = archivio.Aggiungi(InterventoDiProva.Crea("1") with { Descrizione = "già scritta", Impianto = Impianti.Camnago, Lavori = [.. InterventoDiProva.Crea("1").Lavori.Select(l => l with { Avviso = "" })] });
+            var ancora = InterventoDiProva.Crea("1") with { Descrizione = "" };
             ancora = ancora with { Cartelle = [ancora.Cartelle[0] with { Sottocartelle = [.. ancora.Cartelle[0].Sottocartelle, "SR1250031 DUMP x"] }] };
 
             var unito = archivio.Aggiungi(ancora);

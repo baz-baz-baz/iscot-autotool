@@ -57,12 +57,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         }
 
         /// <summary>Che cosa manca nell'intervento per compilare documenti e mail, o null.</summary>
-        public static string? Manca(Intervento i)
+        /// <param name="pagina">Solo ciò che serve a quel documento (la chiave della sua pagina); null per tutti e per la mail.</param>
+        public static string? Manca(Intervento i, string? pagina = null)
         {
+            ArgumentNullException.ThrowIfNull(i);
+            bool foglio = pagina is null or ImcFiorenzaSiteModule.ChiaveFoglio, nc = pagina is null or ImcFiorenzaSiteModule.ChiaveNc;
+            // La DDC non parla di avaria né di apparati. Il foglio di lavoro degli apparati ha una riga ciascuno: scritta a metà no, ancora tutta vuota sì.
+            bool apparati = nc || (foglio && i.Lavori.Any(l => l.Sostituzioni.Any(s => s.Scritta)));
+            (bool Serve, string Valore, string Nome)[] testi = [(foglio || nc, i.Avaria, "l'avaria"), (foglio, i.Descrizione, "la descrizione dell'intervento")];
             string[] mancanti =
             [
-                .. new[] { (i.Avaria, "l'avaria"), (i.Descrizione, "la descrizione dell'intervento") }.Where(c => string.IsNullOrWhiteSpace(c.Item1)).Select(c => c.Item2),
-                .. i.Lavori.Where(l => l.Sostituzioni.Any(s => new[] { s.Apparato, s.PartNumber, s.SerialRimosso, s.SerialInstallato }.Any(string.IsNullOrWhiteSpace)))
+                .. testi.Where(t => t.Serve && string.IsNullOrWhiteSpace(t.Valore)).Select(t => t.Nome),
+                .. i.Lavori.Where(l => apparati && l.Sostituzioni.Any(s => new[] { s.Apparato, s.PartNumber, s.SerialRimosso, s.SerialInstallato }.Any(string.IsNullOrWhiteSpace)))
                     .Select(l => $"i dati dell'apparato sostituito in Cab{l.Cabina}"),
             ];
             bool uno = mancanti is [var unico] && !unico.StartsWith("i ", StringComparison.Ordinal);
@@ -70,24 +76,31 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         }
 
         /// <summary>Che cosa ferma documenti e mail: un dato che manca, o un apparato che non è di quel treno; null se si può andare avanti.</summary>
-        private string? Ferma(Intervento i) =>
-            Manca(i) ?? ApparatiIntervento.FuoriCatalogo(i, _cataloghi) ?? ApparatiIntervento.Discordi(i, DocumentiIntervento.Previsti(i, _profilo), _documenti, _cataloghi);
+        /// <param name="pagina">Come in <see cref="Manca"/>: un problema della NC non ferma la DDC.</param>
+        private string? Ferma(Intervento i, string? pagina = null) =>
+            Manca(i, pagina) ?? (pagina == ImcFiorenzaSiteModule.ChiaveDdc ? null : ApparatiIntervento.FuoriCatalogo(i, _cataloghi)) ?? ApparatiIntervento.Discordi(i, Previsti(i, pagina), _documenti, _cataloghi);
+
+        private IReadOnlyList<DocumentoPrevisto> Previsti(Intervento i, string? pagina) => [.. DocumentiIntervento.Previsti(i, _profilo).Where(d => pagina is null || d.Pagina == pagina)];
 
         /// <summary>Ciò che nei documenti resterebbe vuoto: si può fare lo stesso, ma va detto.</summary>
-        public static IReadOnlyList<string> Vuoti(Intervento i)
+        /// <param name="pagina">Solo ciò che riguarda quel documento; null per tutti.</param>
+        public static IReadOnlyList<string> Vuoti(Intervento i, string? pagina = null)
         {
             ArgumentNullException.ThrowIfNull(i);
-            string[] avvisi = [.. i.Lavori.Where(l => l.Avviso.Length == 0).Select(l => $"l'avviso di Cab{l.Cabina}")];
-            return
+            bool foglio = pagina is null or ImcFiorenzaSiteModule.ChiaveFoglio, nc = pagina is null or ImcFiorenzaSiteModule.ChiaveNc;
+            (bool Vale, string Nome)[] vuoti =
             [
-                .. avvisi,
-                .. i.TipoIntervento == TipiIntervento.Correttiva && i.DataAvaria.Trim().Length == 0 ? new[] { "la data dell'avaria" } : [],
-                .. Precompilazione.Durata(i) is null ? new[] { "l'ora di inizio e di fine" } : [],
-                .. i.Lavori.Where(l => l.Sostituzioni.Any(s => s.Revisione.Trim().Length == 0)).Select(l => $"la revisione dell'apparato di Cab{l.Cabina}"),
-                .. i.PerTreno().Any(t => Precompilazione.SenzaStrumenti(i, t)) ? new[] { "gli strumenti utilizzati (si scelgono con un clic nella scheda «Documenti»)" } : [],
-                .. i.PerTreno().Any(t => t.Sum(l => l.Sostituzioni.Count) > Precompilazione.RigheApparati) ? new[] { $"nel foglio di lavoro, gli apparati dopo il {Precompilazione.RigheApparati}° (non ha altre righe)" } : [],
-                .. i.Strumenti.Count > Precompilazione.RigheStrumenti ? new[] { $"nel foglio di lavoro, gli strumenti dopo il {Precompilazione.RigheStrumenti}° (non ha altre righe)" } : [],
+                .. i.Lavori.Select(l => (pagina != ImcFiorenzaSiteModule.ChiaveNc && l.Avviso.Length == 0, $"l'avviso di Cab{l.Cabina}")),
+                (foglio && i.TipoIntervento == TipiIntervento.Correttiva && MomentoAvaria.Leggi(i.DataAvaria) is { Giorno: null, Libero: "" }, "la data dell'avaria"),
+                (foglio && Precompilazione.DagliOrari(i) is null, "l'ora di inizio e di fine"),
+                (pagina == ImcFiorenzaSiteModule.ChiaveNc ? Precompilazione.Durata(i) is null : foglio && i.TempoManuale is not null && Precompilazione.Durata(i) is null, "il tempo effettivo"),
+                .. i.Lavori.Select(l => ((foglio || nc) && l.Sostituzioni.Any(s => s.Scritta && s.Revisione.Trim().Length == 0), $"la revisione dell'apparato di Cab{l.Cabina}")),
+                (pagina == ImcFiorenzaSiteModule.ChiaveFoglio && i.Lavori.SelectMany(l => l.Sostituzioni).ToArray() is { Length: > 0 } righe && !righe.Any(s => s.Scritta), "i componenti sostituiti, ancora da scegliere"),
+                (foglio && i.PerTreno().Any(t => Precompilazione.SenzaStrumenti(i, t)), "gli strumenti utilizzati (si scelgono con un clic nella scheda «Dati»)"),
+                (foglio && i.PerTreno().Any(t => t.Sum(l => l.Sostituzioni.Count) > Precompilazione.RigheApparati), $"nel foglio di lavoro, gli apparati dopo il {Precompilazione.RigheApparati}° (non ha altre righe)"),
+                (foglio && i.Strumenti.Count > Precompilazione.RigheStrumenti, $"nel foglio di lavoro, gli strumenti dopo il {Precompilazione.RigheStrumenti}° (non ha altre righe)"),
             ];
+            return [.. vuoti.Where(v => v.Vale).Select(v => v.Nome)];
         }
 
         /// <summary>
@@ -100,28 +113,57 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             var giorno = DateOnly.FromDateTime(i.Giorno);
             string[] scaduti = [.. i.Strumenti.Where(s => s.Stato(giorno) == StatoTaratura.Scaduta).Select(s => $"{s.Nome} {s.Seriale} (scaduta il {s.TestoScadenza})")];
             return scaduti.Length == 0 ? null
-                : new(TonoEsito.Avviso, $"Taratura già scaduta il giorno dell'intervento: {string.Join(", ", scaduti)}. Controlla lo strumento nella scheda «Documenti» prima di inviare.");
+                : new(TonoEsito.Avviso, $"Taratura già scaduta il giorno dell'intervento: {string.Join(", ", scaduti)}. Controlla «Strumenti utilizzati», nella scheda «Dati», prima di inviare.");
         }
 
-        /// <summary>Tutti i passi, uno dopo l'altro. Con la dichiarazione ancora da firmare si ferma prima delle mail.</summary>
+        /// <summary>
+        /// Documenti, mail e per ultimi LOG e DUMP, che non sono sempre richiesti: le mail non li aspettano. Con la dichiarazione ancora da firmare ci si
+        /// ferma prima delle mail.
+        /// </summary>
         /// <returns>Il resoconto, e i documenti da firmare: percorsi completi, vuoto se non ce n'è.</returns>
         public async Task<(IReadOnlyList<VoceEsito> Esiti, IReadOnlyList<string> DaFirmare)> TuttoAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
         {
             var esiti = new List<VoceEsito>(await DocumentiAsync(id, avanzamento, annullamento).ConfigureAwait(false));
-            bool documentiPronti = esiti.All(e => e.Tono != TonoEsito.Errore);
-            esiti.AddRange(await ArchiviAsync(id, avanzamento, annullamento).ConfigureAwait(false));
-            esiti.AddRange(await ReteAsync(id, avanzamento, annullamento).ConfigureAwait(false));
-            if (!documentiPronti || _archivio.Trova(id) is not { } intervento) return (esiti, []);
-
-            await Task.Run(() => Allinea(intervento), annullamento).ConfigureAwait(false);
-            var daFirmare = await Task.Run(() => DaFirmare(intervento), annullamento).ConfigureAwait(false);
-            if (daFirmare.Count > 0)
+            if (esiti.All(e => e.Tono != TonoEsito.Errore) && _archivio.Trova(id) is { } intervento)
             {
-                esiti.Add(new(TonoEsito.Avviso, "Firma la DDC e salvala con lo stesso nome, poi premi di nuovo «Completa intervento»: si apriranno le mail."));
-                return (esiti, daFirmare);
+                await Task.Run(() => Allinea(intervento), annullamento).ConfigureAwait(false);
+                var daFirmare = await Task.Run(() => DaFirmare(intervento), annullamento).ConfigureAwait(false);
+                if (daFirmare.Count > 0)
+                {
+                    esiti.Add(new(TonoEsito.Avviso, "Firma la DDC e salvala con lo stesso nome, poi premi di nuovo «Completa intervento»: si apriranno le mail."));
+                    return (esiti, daFirmare);
+                }
+                esiti.AddRange((await MailAsync(id, avanzamento, annullamento).ConfigureAwait(false)).Except(esiti)); // la stessa cosa non si dice due volte
             }
-            esiti.AddRange((await MailAsync(id, avanzamento, annullamento).ConfigureAwait(false)).Except(esiti)); // la stessa cosa non si dice due volte
+            esiti.AddRange(await LogDumpAsync(id, avanzamento, annullamento).ConfigureAwait(false));
             return (esiti, []);
+        }
+
+        /// <summary>
+        /// ZIP e invio in rete, se c'è qualcosa di scaricato. Le mail a questo punto sono già aperte: qualunque cosa succeda qui, interruzione compresa,
+        /// diventa una riga del resoconto e non lo cancella.
+        /// </summary>
+        private async Task<IReadOnlyList<VoceEsito>> LogDumpAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
+        {
+            if (_archivio.Trova(id) is not { } intervento) return [];
+            var esiti = new List<VoceEsito>();
+            try
+            {
+                var stato = await Task.Run(() => StatoIntervento.Leggi(intervento, _profilo, _work.Percorso), annullamento).ConfigureAwait(false);
+                if (!stato.DaMandare) return [new(TonoEsito.Fatto, "LOG e DUMP: nessun file scaricato, niente da inviare")];
+                esiti.AddRange(await ArchiviAsync(id, avanzamento, annullamento).ConfigureAwait(false));
+                esiti.AddRange(await ReteAsync(id, avanzamento, annullamento).ConfigureAwait(false));
+            }
+            catch (OperationCanceledException)
+            {
+                esiti.Add(new(TonoEsito.Avviso, "LOG e DUMP: interrotti. Se servono, si riprendono dalla loro scheda"));
+            }
+            catch (Exception ex)
+            {
+                _anomalia("IMC Fiorenza: LOG e DUMP non completati", ex);
+                esiti.Add(new(TonoEsito.Errore, $"LOG e DUMP: {ex.Message}"));
+            }
+            return esiti;
         }
 
         private List<string> DaFirmare(Intervento i) =>
@@ -163,14 +205,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// Compila i documenti che mancano e quelli nati da dati poi cambiati. Uno firmato non si tocca mai. Ognuno si confronta con il modello
         /// prima di salvarlo, come quando si compila a mano.
         /// </summary>
-        public async Task<IReadOnlyList<VoceEsito>> DocumentiAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
+        public Task<IReadOnlyList<VoceEsito>> DocumentiAsync(string id, Action<string> avanzamento, CancellationToken annullamento) => DocumentiAsync(id, pagina: null, avanzamento, annullamento);
+
+        /// <param name="pagina">Solo i documenti di quella pagina, per tutte le cabine: gli altri non si controllano e non si toccano. Null per tutti.</param>
+        /// <inheritdoc cref="DocumentiAsync(string, Action{string}, CancellationToken)"/>
+        public async Task<IReadOnlyList<VoceEsito>> DocumentiAsync(string id, string? pagina, Action<string> avanzamento, CancellationToken annullamento)
         {
             var esiti = new List<VoceEsito>();
             if (_archivio.Trova(id) is not { } intervento) return esiti;
-            if (Ferma(intervento) is { } manca) return [new(TonoEsito.Errore, $"Documenti non compilati. {manca}")];
+            var previsti = Previsti(intervento, pagina);
+            if (previsti.Count == 0) return [new(TonoEsito.Avviso, "Nessuna NC da compilare: con «Sostituzione componente» aggiungi prima il componente sostituito.")];
+            if (Ferma(intervento, pagina) is { } manca)
+                return [new(TonoEsito.Errore, $"{pagina switch { null => "Documenti non compilati", ImcFiorenzaSiteModule.ChiaveFoglio => "Report non compilato", ImcFiorenzaSiteModule.ChiaveDdc => "DDC non compilata", _ => "NC non compilata" }}. {manca}")];
 
             string work = _work.Percorso;
-            var previsti = DocumentiIntervento.Previsti(intervento, _profilo);
             var modelli = new Dictionary<string, ModelloAperto>(); // aprire un modello avvia Excel: più NC di fila usano lo stesso
             foreach (var previsto in previsti)
             {
@@ -210,12 +258,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 }
             }
 
-            if (esiti.Any(e => e.Tono == TonoEsito.Fatto) && Vuoti(intervento) is { Count: > 0 } vuoti)
+            if (esiti.Any(e => e.Tono == TonoEsito.Fatto) && Vuoti(intervento, pagina) is { Count: > 0 } vuoti)
                 esiti.Add(new(TonoEsito.Avviso, $"Nei documenti è rimasto vuoto: {string.Join(", ", vuoti)}"));
-            if (esiti.Any(e => e.Tono == TonoEsito.Fatto) && DocumentiIntervento.AvvisoTimbro(intervento, _profilo) is { } avviso) esiti.Add(new(TonoEsito.Avviso, avviso));
-            if (esiti.All(e => e.Tono != TonoEsito.Errore)) esiti.AddRange(await Task.Run(() => TogliSuperati(id, work), annullamento).ConfigureAwait(false));
-            if (esiti.Count == 0) esiti.Add(new(TonoEsito.Fatto, "I documenti erano già pronti"));
-            if (TaratureScadute(intervento) is { } scadute) esiti.Add(scadute);
+            if (pagina != ImcFiorenzaSiteModule.ChiaveNc && esiti.Any(e => e.Tono == TonoEsito.Fatto) && DocumentiIntervento.AvvisoTimbro(intervento, _profilo) is { } avviso) esiti.Add(new(TonoEsito.Avviso, avviso));
+            if (esiti.All(e => e.Tono != TonoEsito.Errore)) esiti.AddRange(await Task.Run(() => TogliSuperati(id, work, pagina), annullamento).ConfigureAwait(false));
+            if (esiti.Count == 0) esiti.Add(new(TonoEsito.Fatto, pagina is null ? "I documenti erano già pronti" : $"{string.Join(", ", previsti.Select(d => d.Nome))}: già a posto, niente da rifare"));
+            if (pagina is null or ImcFiorenzaSiteModule.ChiaveFoglio && TaratureScadute(intervento) is { } scadute) esiti.Add(scadute);
             return esiti;
         }
 
@@ -250,12 +298,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// Cambiando impianto, giorno o tecnico i documenti cambiano nome: quelli con il nome di prima, se sono ancora come li ha scritti il
         /// programma, si tolgono. In una cartella con due Report diversi si allegherebbe quello sbagliato.
         /// </summary>
-        private List<VoceEsito> TogliSuperati(string id, string work)
+        /// <param name="pagina">Solo i documenti di quella pagina; null per tutti.</param>
+        private List<VoceEsito> TogliSuperati(string id, string work, string? pagina)
         {
             var esiti = new List<VoceEsito>();
             if (_archivio.Trova(id) is not { } intervento) return esiti;
             var validi = DocumentiIntervento.Previsti(intervento, _profilo).SelectMany(d => d.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var vecchi = intervento.Generati.Where(g => !validi.Contains(g.Key)).ToList();
+            var vecchi = intervento.Generati.Where(g => !validi.Contains(g.Key) && (pagina is null || NomiFiorenza.Pagina(g.Key) == pagina)).ToDictionary(g => g.Key, g => g.Value);
             foreach (var (file, fatto) in vecchi)
             {
                 string percorso = Path.Combine(work, file);
@@ -272,7 +321,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 }
             }
             if (vecchi.Count > 0)
-                _archivio.Modifica(id, i => i with { Generati = i.Generati.Where(g => validi.Contains(g.Key)).ToDictionary(g => g.Key, g => g.Value) });
+                _archivio.Modifica(id, i => i with { Generati = i.Generati.Where(g => !vecchi.ContainsKey(g.Key)).ToDictionary(g => g.Key, g => g.Value) });
             return esiti;
         }
 

@@ -109,7 +109,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
 
         /// <summary>«Interventi» nel menu: il numero accanto è quello degli interventi aperti.</summary>
         private readonly VoceNavigazione _voceInterventi = new(TipoVoce.Voce, ChiaveInterventi, "Interventi", "\uE8FD",
-            "Gli interventi cominciati: dati, LOG e DUMP, Report Interventi, documenti e mail");
+            "Gli interventi cominciati: dati e documenti, Report Interventi, mail, LOG e DUMP");
         private ArchivioInterventi? _archivio;
         private InterventiViewModel? _interventi;
         private InterventiView? _vistaInterventi;
@@ -659,7 +659,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             if (host is null) yield break;
 
             yield return new VoceRicerca(VaiA, "Panoramica", "\uE80F", () => host.Naviga(ChiavePanoramica));
-            yield return new VoceRicerca(VaiA, "Interventi", "\uE8FD", () => MostraIntervento(null), "Report, documenti, ZIP, rete e mail");
+            yield return new VoceRicerca(VaiA, "Interventi", "\uE8FD", () => MostraIntervento(null), "Documenti, report, mail, ZIP e rete");
             yield return new VoceRicerca(VaiA, "Passaggio consegne", "\uE8F1", () => host.Naviga(ChiaveConsegne), "La mail di fine turno");
             yield return new VoceRicerca(VaiA, "Report Interventi", "\uE9F9", MostraReport, "Sposta, scrivi, riporta");
             yield return new VoceRicerca(VaiA, "Foglio di lavoro", "\uE9F9", () => host.Naviga(ChiaveFoglio), "Compila e genera il PDF");

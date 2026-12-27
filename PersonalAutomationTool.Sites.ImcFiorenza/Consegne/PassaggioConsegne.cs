@@ -67,9 +67,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Consegne
 
         private static IEnumerable<string> Resta(Intervento i)
         {
-            if (i.InRete is null) yield return "LOG e DUMP in rete";
             if (!i.ReportScritto) yield return "Report Interventi";
             if (!i.Concluso) yield return "mail DDC e Report";
+            if (i is { Scaricati: true, InRete: null }) yield return "LOG e DUMP in rete"; // senza file scaricati non erano richiesti
         }
 
         /// <summary>La bozza: le novità, poi il passaggio di prima senza la firma di chi l'ha mandato. La firma nuova la mette Outlook, in fondo.</summary>

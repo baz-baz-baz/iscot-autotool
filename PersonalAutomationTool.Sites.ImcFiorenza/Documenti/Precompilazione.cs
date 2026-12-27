@@ -83,7 +83,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 (campi[posto.Tipo], campi[posto.Seriale], campi[posto.Scadenza]) = (strumento.Nome, strumento.Seriale, strumento.TestoScadenza);
 
             int riga = 40;
-            foreach (var s in lavori.SelectMany(l => l.Sostituzioni).Take(RigheApparati))
+            Sostituzione[] apparati = [.. lavori.SelectMany(l => l.Sostituzioni)];
+            foreach (var s in apparati.Any(s => s.Scritta) ? apparati.Take(RigheApparati) : []) // con la sola spunta il foglio è quello di prima
             {
                 (campi[$"B{riga}"], campi[$"D{riga}"], campi[$"F{riga}"]) = (NomiFiorenza.ApparatoNelFoglio(s.Apparato), s.PartNumber, s.SerialRimosso);
                 (campi[$"H{riga}"], campi[$"J{riga}"], campi[$"L{riga}"]) = (s.PartNumber, s.SerialInstallato, s.Revisione);
@@ -140,14 +141,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <summary>I numeri degli avvisi, senza ripetizioni: due cabine ne hanno spesso uno solo.</summary>
         private static string Avvisi(IEnumerable<LavoroCabina> lavori) => string.Join(" - ", lavori.Select(l => l.Avviso).Where(a => a.Length > 0).Distinct());
 
-        /// <summary>Quanto è durato, anche passando la mezzanotte; null se manca un orario o non si capisce.</summary>
-        internal static TimeSpan? Durata(Intervento i)
+        /// <summary>Il tempo effettivo: quello scritto a mano, se il tecnico l'ha voluto, altrimenti quello degli orari. Null se manca o non si capisce.</summary>
+        internal static TimeSpan? Durata(Intervento i) => i.TempoManuale is { } manuale ? DataOra.Ora(manuale) : DagliOrari(i);
+
+        /// <summary>Quanto passa dall'inizio alla fine, anche oltre la mezzanotte; null se manca un orario o non si capisce.</summary>
+        internal static TimeSpan? DagliOrari(Intervento i)
         {
             if (DataOra.Ora(i.OraInizio) is not { } inizio || DataOra.Ora(i.OraFine) is not { } fine || inizio == fine) return null;
             return fine > inizio ? fine - inizio : fine - inizio + TimeSpan.FromDays(1);
         }
 
-        private static DateTime FineGiorno(Intervento i) =>
+        /// <summary>Il giorno in cui si è finito: quello dopo, se nel mezzo c'è la mezzanotte.</summary>
+        internal static DateTime FineGiorno(Intervento i) =>
             DataOra.Ora(i.OraInizio) is { } inizio && DataOra.Ora(i.OraFine) is { } fine && fine < inizio ? i.Giorno.AddDays(1) : i.Giorno;
     }
 }

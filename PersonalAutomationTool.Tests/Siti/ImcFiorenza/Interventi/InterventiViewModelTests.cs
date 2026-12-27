@@ -29,6 +29,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         private readonly List<(string Titolo, IReadOnlyList<VoceEsito> Esiti)> _finiti = [];
         private readonly List<int> _numeri = [];
         private IReadOnlyList<string> _scelti = [];
+        private readonly List<(string? Cartella, bool Molti)> _chiesti = [];
         private IReadOnlyList<Strumento> _strumenti = [];
         private string? _cartella;
         private bool _conferma = true;
@@ -50,7 +51,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
         private InterventiViewModel Pagina(Action<Intervento, DocumentoPrevisto>? correggi = null) =>
             new(_c.Archivio, _c.Catena, _c.Gestione, () => _strumenti, famiglia => _c.Cataloghi(famiglia), _c.Work, _c.Profilo, _c.Bus, Inizia, _c.Anomalia,
-                new DialoghiInterventi(d => { _domande.Add(d); return _conferma; }, _ => _scelti, file => { _aperti.Add(file); return null; }, (testo, tono) => _avvisi.Add($"{tono}: {testo}")))
+                new DialoghiInterventi(d => { _domande.Add(d); return _conferma; }, (_, cartella, molti) => { _chiesti.Add((cartella, molti)); return _scelti; }, file => { _aperti.Add(file); return null; }, (testo, tono) => _avvisi.Add($"{tono}: {testo}")))
             {
                 Correggi = correggi,
                 Finito = (i, esiti) => _finiti.Add((i.Titolo, esiti)),
@@ -97,14 +98,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             // Un clic sull'avaria porta tutto ciò che è sempre uguale.
             vm.Dettaglio.AvariaCommand.Execute(TestiRicorrenti.Avarie.Single(a => a.Etichetta == "Scadenza 12 mesi"));
             Assert.Equal(("Programmata", "Eseguiti controlli 12 mesi come da Check-list con esito positivo"), (vm.Dettaglio.TipoIntervento, vm.Dettaglio.Descrizione));
-            Assert.Equal("2 H - 45 M", vm.Dettaglio.Durata);
+            Assert.Equal("02:45", vm.Dettaglio.TempoEffettivo);
             Assert.False(vm.Dettaglio.HaVuoti);
             Assert.Equal("Da completare", vm.Elenco[0].Stato);
 
             await EseguiAsync(vm, vm.CompletaCommand);
             Assert.Equal([Path.Combine(_c.Treno(nuovo), "DDC ETR522-017 Cab1 IMC Fiorenza 211226 Verdi M.pdf")], _aperti); // la DDC da firmare si apre da sola
             Assert.Equal("compilata, da firmare", Riga(vm, "DDC"));
-            Assert.Equal("1 su 1", Riga(vm, "Archivi ZIP"));
+            Assert.Equal(("da creare", "ZIP da creare"), (Riga(vm, "Archivi ZIP"), vm.Dettaglio.Schede[3].Stato)); // dopo la mail
             Assert.StartsWith("Firma la DDC", vm.Dettaglio.ProssimoPasso);
             Assert.Equal(["completamento di un intervento", "fine"], _operazioni);
 
@@ -114,6 +115,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await EseguiAsync(vm, vm.CompletaCommand);
             Assert.Single(_c.Posta.Aperte);
             Assert.Equal("bozza aperta in Outlook il 22/12 alle 02:00", Riga(vm, "Mail"));
+            Assert.Equal(("1 su 1", "da inviare", LivelloStato.Spento, true), (Riga(vm, "Archivi ZIP"), vm.Dettaglio.Schede[3].Stato, vm.Dettaglio.Schede[3].Livello, vm.Dettaglio.Schede[2].Fatto)); // la rete non è configurata: è chiuso lo stesso
             Assert.Equal(("Completato", LivelloStato.Ok, false, 0), (vm.Elenco[0].Stato, vm.Elenco[0].Livello, vm.HaAperti, _numeri[^1]));
             Assert.Equal(2, _finiti.Count);
             await vm.FermaAsync();
@@ -293,36 +295,307 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.FermaAsync();
         });
 
-        /// <summary>Un apparato in più nella stessa cabina: una NC in più, con il suo ticket. Tolto, torna una sola.</summary>
+        /// <summary>
+        /// La spunta «Sostituzione componente»: senza, nessun componente da nessuna parte; con la spunta le piastre che l'avaria nomina. Un apparato in più è una
+        /// NC in più, con il suo ticket. Toglierla chiede conferma solo se c'è già scritto qualcosa.
+        /// </summary>
         [Fact]
-        public void Apparati_AggiuntiETolti() => SulThreadWpf(async () =>
+        public void Componenti_ConLaSpunta() => SulThreadWpf(async () =>
         {
             var vm = Pagina();
             var i = _c.Comincia("1");
             await vm.AggiornaStatoAsync();
-            var cabina = vm.Dettaglio!.Lavori.Single();
-            Assert.False(cabina.ConSostituzione);
+            var (dettaglio, cabina) = (vm.Dettaglio!, vm.Dettaglio!.Lavori.Single());
+            Intervento Salvato() => _c.Archivio.Trova(i.Id)!;
 
-            vm.Dettaglio.Avaria = "Piastra pneumatica in scadenza di revisione";
+            dettaglio.AvariaCommand.Execute(TestiRicorrenti.Avarie.Single(a => a.Etichetta == "Piastra N Scadenza"));
+            Assert.Equal((false, 0, "Programmata"), (dettaglio.SostituzioneComponente, cabina.Sostituzioni.Count, Salvato().TipoIntervento));
+
+            dettaglio.SostituzioneComponente = true;
             var prima = cabina.Sostituzioni.Single();
-            Assert.Equal(("PIASTRA PNEUMATICA N", "1250031", false), (prima.Apparato, prima.TicketDellaCabina, prima.Toglibile));
+            Assert.Equal(("PIASTRA PNEUMATICA N", "2/563062", "1250031"), (prima.Apparato, prima.PartNumber, prima.TicketDellaCabina));
+            dettaglio.SostituzioneComponente = false; // il tecnico non ci ha ancora scritto niente
+            Assert.Equal((0, 0), (_domande.Count, Salvato().Lavori[0].Sostituzioni.Count));
+            dettaglio.SostituzioneComponente = true;
+            prima = cabina.Sostituzioni.Single();
             prima.SerialRimosso = "111";
             Assert.Same(prima, cabina.Sostituzioni.Single()); // scrivendo il campo non si ricrea: il cursore resta dov'è
 
             cabina.AltroApparatoCommand.Execute(null);
             var seconda = cabina.Sostituzioni[1];
-            Assert.Equal(("PIASTRA PNEUMATICA R", "2/563062", "", true), (seconda.Apparato, seconda.PartNumber, seconda.SerialRimosso, seconda.Toglibile));
+            Assert.Equal(("PIASTRA PNEUMATICA R", "2/563062", ""), (seconda.Apparato, seconda.PartNumber, seconda.SerialRimosso));
             seconda.Ticket = " SR1250099 ";
             Assert.Equal("1250099", seconda.Ticket);
-            Assert.Equal(["", "1250099"], _c.Archivio.Trova(i.Id)!.Lavori[0].Sostituzioni.Select(s => s.Ticket));
+            Assert.Equal(["", "1250099"], Salvato().Lavori[0].Sostituzioni.Select(s => s.Ticket));
             await vm.AggiornaStatoAsync();
-            Assert.Equal(2, vm.Dettaglio.Passi.Count(p => p.Titolo.StartsWith("NC Cab1 SR", StringComparison.Ordinal)));
-            Disponi(new InterventiView { DataContext = vm });
+            Assert.Equal(2, dettaglio.Passi.Count(p => p.Titolo.StartsWith("NC Cab1 SR", StringComparison.Ordinal)));
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista);
+            Assert.Equal((true, Visibility.Visible), (vista.ChkSostituzione.IsChecked, vista.ElencoComponenti.Visibility));
 
             seconda.TogliCommand.Execute(null);
             Assert.Equal("111", cabina.Sostituzioni.Single().SerialRimosso);
-            cabina.ConSostituzione = false;
-            Assert.Empty(_c.Archivio.Trova(i.Id)!.Lavori[0].Sostituzioni);
+
+            // Dalla casella, come fa il tecnico: con «No» torna spuntata, con «Sì» non resta niente.
+            _conferma = false;
+            vista.ChkSostituzione.IsChecked = false;
+            Assert.StartsWith("Togliere i componenti sostituiti già scritti?", Assert.Single(_domande));
+            Assert.Equal((true, true, 1), (vista.ChkSostituzione.IsChecked, dettaglio.SostituzioneComponente, Salvato().Lavori[0].Sostituzioni.Count));
+            _conferma = true;
+            vista.ChkSostituzione.IsChecked = false;
+            Assert.Equal((false, Visibility.Collapsed, 0), (vista.ChkSostituzione.IsChecked, vista.ElencoComponenti.Visibility, Salvato().Lavori[0].Sostituzioni.Count));
+            await vm.AggiornaStatoAsync();
+            Assert.DoesNotContain(dettaglio.Passi, p => p.Titolo.StartsWith("NC", StringComparison.Ordinal));
+            Assert.DoesNotContain("Componente", dettaglio.Anteprime[0].Tabella[3].Testo);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Con due cabine la sezione si apre senza righe, e tolta l'ultima resta aperta: vuota, nei documenti non aggiunge niente.</summary>
+        [Fact]
+        public void Componenti_DueCabine_SiAggiungonoDoveServe() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1", "2");
+            await vm.AggiornaStatoAsync();
+            var dettaglio = vm.Dettaglio!;
+            dettaglio.SostituzioneComponente = true;
+            Assert.All(dettaglio.Lavori, l => Assert.True(l.SenzaComponenti));
+            Assert.Null(CatenaIntervento.Manca(_c.Archivio.Trova(i.Id)!));
+
+            dettaglio.Lavori[1].AltroApparatoCommand.Execute(null);
+            Assert.Equal([0, 1], _c.Archivio.Trova(i.Id)!.Lavori.Select(l => l.Sostituzioni.Count));
+            dettaglio.Lavori[1].Sostituzioni.Single().TogliCommand.Execute(null);
+            Assert.True(dettaglio.SostituzioneComponente);
+            Assert.Empty(_c.Archivio.Trova(i.Id)!.Lavori[1].Sostituzioni);
+
+            vm.Scegli(_c.Archivio.Aggiungi(InterventoDiProva.Crea("2") with { Id = "altro", Giorno = InterventoDiProva.Giorno.AddDays(1) }).Id);
+            Assert.False(vm.Dettaglio!.SostituzioneComponente);
+            vm.Scegli(i.Id);
+            Assert.False(vm.Dettaglio.SostituzioneComponente); // senza un componente la spunta non dice niente
+            Assert.Empty(_domande);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>I pulsanti dell'avaria riscrivono tutto; su una descrizione scritta a mano prima chiedono.</summary>
+        [Fact]
+        public void PulsantiAvaria_ChiedonoSoloPerLaDescrizioneDelTecnico() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            _c.Comincia("1");
+            await vm.AggiornaStatoAsync();
+            var dettaglio = vm.Dettaglio!;
+            TestoRicorrente Avaria(string etichetta) => TestiRicorrenti.Avarie.Single(a => a.Etichetta == etichetta);
+
+            dettaglio.DescrizioneCommand.Execute(TestiRicorrenti.Descrizioni.Single(d => d.Etichetta == "ND Scarico dati"));
+            Assert.Equal(("Dai controlli statici effettuati non si riscontrano anomalie al SSB. Eseguito scarico dati diagnostici per analisi.", "Correttiva"), (dettaglio.Descrizione, dettaglio.TipoIntervento));
+            dettaglio.AvariaCommand.Execute(Avaria("Scadenza 24 mesi"));
+            Assert.Equal(("Eseguiti controlli 24 mesi come da Check-list con esito positivo", "Programmata", 0), (dettaglio.Descrizione, dettaglio.TipoIntervento, _domande.Count));
+
+            (dettaglio.Descrizione, dettaglio.TipoIntervento) = ("Trovato altro", "Correttiva");
+            _conferma = false;
+            dettaglio.AvariaCommand.Execute(Avaria("Piastre in Scadenza"));
+            Assert.Contains("Eseguita sostituzione piastra pneumatica N e R", Assert.Single(_domande));
+            Assert.Equal(("Piastre pneumatiche N e R in scadenza di revisione", "Trovato altro", "Programmata"), (dettaglio.Avaria, dettaglio.Descrizione, dettaglio.TipoIntervento));
+            _conferma = true;
+            dettaglio.AvariaCommand.Execute(Avaria("Piastra R Scadenza"));
+            Assert.Equal("Eseguita sostituzione piastra pneumatica R per prossima scadenza con esito positivo.", dettaglio.Descrizione);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Data e ora dell'avaria in due campi e una casella sola nei documenti; il tempo effettivo segue gli orari finché non lo si scrive a mano.</summary>
+        [Fact]
+        public void DateEOrari() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1");
+            await vm.AggiornaStatoAsync();
+            var dettaglio = vm.Dettaglio!;
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista);
+            Intervento Salvato() => _c.Archivio.Trova(i.Id)!;
+
+            Assert.Equal((new DateTime(2026, 12, 18), "08:27", "22:30", "01:15", "02:45"), (vista.DataAvaria.SelectedDate, vista.OraAvaria.Casella.Text, vista.OraInizio.Casella.Text, vista.OraFine.Casella.Text, vista.TempoEffettivo.Casella.Text));
+            Assert.Equal("1:15", Salvato().OraFine); // mostrarlo non lo riscrive: i documenti già fatti restano validi
+            Assert.Equal(("del 22/12/2026, passata la mezzanotte", Visibility.Visible), (dettaglio.FineIlGiornoDopo, vista.TxtGiornoDopo.Visibility));
+
+            vista.DataAvaria.SelectedDate = new DateTime(2026, 12, 19);
+            vista.OraAvaria.Ora = "09:05";
+            Assert.Equal("19/12/2026 - 09:05", Salvato().DataAvaria);
+            vista.DataAvaria.SelectedDate = null;
+            Assert.Equal("09:05", Salvato().DataAvaria);
+            vista.BtnOggi.Command.Execute(null);
+            Assert.Equal((DateTime.Today, $"{DateTime.Today:dd'/'MM'/'yyyy} - 09:05"), (vista.DataAvaria.SelectedDate, Salvato().DataAvaria));
+
+            // Calcolato: non si scrive. A mano: gli orari non lo toccano più. Tolta la spunta, lo ridanno loro.
+            Assert.False(vista.TempoEffettivo.Modificabile);
+            dettaglio.TempoEffettivo = "09:59";
+            Assert.Equal(("02:45", null), (dettaglio.TempoEffettivo, Salvato().TempoManuale));
+            vista.ChkTempo.IsChecked = true;
+            Assert.Equal((true, "02:45"), (vista.TempoEffettivo.Modificabile, Salvato().TempoManuale));
+            vista.TempoEffettivo.Ora = "01:30";
+            vista.OraFine.Ora = "02:00";
+            Assert.Equal(("01:30", "01:30", "02:00"), (vista.TempoEffettivo.Casella.Text, Salvato().TempoManuale, Salvato().OraFine));
+            vista.ChkTempo.IsChecked = false;
+            Assert.Equal(("03:30", null), (vista.TempoEffettivo.Casella.Text, Salvato().TempoManuale));
+            vista.OraFine.Ora = "23:45";
+            Assert.Equal(("01:15", Visibility.Collapsed), (vista.TempoEffettivo.Casella.Text, vista.TxtGiornoDopo.Visibility));
+
+            // Una data di prima che non si capisce resta nei documenti, e la pagina lo dice.
+            _c.Archivio.Modifica(i.Id, x => x with { DataAvaria = "ieri sera" });
+            Assert.Equal(("Nei documenti c'è scritto «ieri sera», finché non scegli data e ora.", Visibility.Visible, null), (vista.TxtAvariaLibera.Text, vista.TxtAvariaLibera.Visibility, vista.DataAvaria.SelectedDate));
+            vista.DataAvaria.SelectedDate = new DateTime(2026, 12, 20);
+            Assert.Equal(("20/12/2026", false), (Salvato().DataAvaria, dettaglio.HaDataAvariaLibera));
+            await vm.FermaAsync();
+        });
+
+        /// <summary>L'OdL si cerca da «work»; se non c'è, dalla cartella più vicina, e si dice. Toglierlo lascia il file dov'è.</summary>
+        [Fact]
+        public void Ordine_SiCercaDaWork() => SulThreadWpf(async () =>
+        {
+            const string Odl = "OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf";
+            var vm = Pagina();
+            var i = _c.Comincia("2");
+            await vm.AggiornaStatoAsync();
+            var cabina = vm.Dettaglio!.Lavori.Single();
+            Assert.Equal((false, "Scegli il PDF…"), (cabina.HaOrdine, cabina.ScegliOrdine));
+
+            string scan = Path.Combine(_c.Work.Percorso, "scan.pdf");
+            File.WriteAllText(scan, "odl");
+            _scelti = [scan];
+            cabina.ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => cabina.HaOrdine));
+            Assert.Equal((_c.Work.Percorso, false), Assert.Single(_chiesti));
+            Assert.Equal((Odl, "Sostituisci…"), (cabina.OrdineDiLavoro, cabina.ScegliOrdine));
+            Assert.Contains(AllegatiMail.Cerca(_c.Archivio.Trova(i.Id)!, _c.Archivio.Trova(i.Id)!.Lavori[0], _c.Work.Percorso).File, f => Path.GetFileName(f) == Odl);
+
+            cabina.TogliOrdineCommand.Execute(null);
+            Assert.Equal((false, null), (cabina.HaOrdine, _c.Archivio.Trova(i.Id)!.Lavori[0].OrdineDiLavoro));
+            Assert.Contains(Odl, _c.File(i));
+
+            Directory.Move(_c.Work.Percorso, _c.Work.Percorso + " spostata");
+            _scelti = []; // l'utente annulla
+            cabina.ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => _chiesti.Count == 2));
+            Assert.Equal((_c.Work.CartellaBase, false), _chiesti[1]);
+            Assert.Equal((TonoEsito.Avviso, true), (vm.Esiti.Single().Tono, vm.Esiti.Single().Testo.Contains($"si comincia da «{_c.Work.CartellaBase}»")));
+            Assert.False(Directory.Exists(_c.Work.Percorso)); // cercare un file non crea cartelle
+            Assert.Empty(_c.Anomalie);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>I dati dall'alto in basso, nell'ordine chiesto dal cantiere.</summary>
+        [Fact]
+        public void Dati_NellOrdineGiusto() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            _c.Comincia("1");
+            await vm.AggiornaStatoAsync();
+            foreach (double larghezza in new[] { 1300.0, 900 })
+            {
+                var vista = new InterventiView { DataContext = vm };
+                vista.Measure(new Size(larghezza, 2200));
+                vista.Arrange(new Rect(0, 0, larghezza, 2200));
+                vista.UpdateLayout();
+                FrameworkElement[] ordine = [vista.LstImpianto, vista.ElencoLavori, vista.TestiAvaria, vista.TxtAvaria, vista.TestiDescrizione, vista.TxtDescrizione, vista.DataAvaria, vista.OraAvaria,
+                    vista.OraInizio, vista.OraFine, vista.TempoEffettivo, vista.ChkTempo, vista.SceltaStrumenti, vista.ElencoPassi, vista.TxtAvvisoTimbro, vista.BtnCompilaReport, vista.BtnCompilaDdc, vista.ChkSostituzione];
+                Point[] posti = [.. ordine.Select(e => e.TransformToAncestor(vista.PannelloDati).Transform(new Point(0, e.ActualHeight / 2)))];
+                for (int n = 1; n < posti.Length; n++)
+                    Assert.True(posti[n].Y > posti[n - 1].Y + 8 || (Math.Abs(posti[n].Y - posti[n - 1].Y) <= 8 && posti[n].X > posti[n - 1].X), $"{larghezza}: {ordine[n].Name} viene prima di {ordine[n - 1].Name}");
+            }
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Strumenti, stato e pulsanti dei documenti stanno nei dati: «Compila NC» c'è solo con la spunta, e ogni pulsante cambia solo la sua riga.</summary>
+        [Fact]
+        public void Dati_UnPulsantePerDocumento() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1");
+            await vm.AggiornaStatoAsync();
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista);
+            string Dati() => vm.Dettaglio!.Schede[0].Stato;
+            Assert.Equal(["Dati", "Report Interventi", "Email", "LOG e DUMP"], vm.Dettaglio!.Schede.Select(s => s.Nome));
+            Assert.Equal(["1", "2", "3", "4"], vm.Dettaglio.Schede.Select(s => s.Numero));
+            Assert.Equal(("documenti da compilare", Visibility.Collapsed), (Dati(), vista.BtnCompilaNc.Visibility));
+            Assert.DoesNotContain(Discendenti(vista).OfType<TextBlock>(), t => t.Text == "Compila documenti");
+
+            await EseguiAsync(vm, vista.BtnCompilaDdc.Command);
+            Assert.Equal(("compilata, da firmare", "da compilare"), (Riga(vm, "DDC"), Riga(vm, "Report")));
+            Assert.Equal((0, "documenti da compilare", "Da completare"), (_c.Report.Generazioni, Dati(), vm.Elenco[0].Stato));
+
+            await EseguiAsync(vm, vista.BtnCompilaReport.Command);
+            Assert.Equal(("compilata, da firmare", "compilato", 1), (Riga(vm, "DDC"), Riga(vm, "Report"), _c.Ddc.Generazioni));
+            Assert.Equal(("DDC da firmare", "Mail da preparare"), (Dati(), vm.Elenco[0].Stato));
+            _c.Firma(i); // la DDC firmata a mano si riconosce da sola
+            await vm.AggiornaStatoAsync();
+            Assert.Equal(("firmata", "completi"), (Riga(vm, "DDC"), Dati()));
+            Assert.Equal(["compilazione della DDC", "fine", "compilazione del Report", "fine"], _operazioni);
+
+            // Messa la spunta il pulsante c'è subito; finché il componente non è scritto dice che cosa manca, e i file di prima restano.
+            vm.Dettaglio.SostituzioneComponente = true;
+            Disponi(vista);
+            Assert.Equal((Visibility.Visible, "da compilare"), (vista.BtnCompilaNc.Visibility, Dati()));
+            vista.BtnCompilaNc.Command.Execute(null); // si ferma subito: non c'è niente da aspettare
+            Assert.StartsWith("NC non compilata. Mancano i dati dell'apparato sostituito", vm.Esiti[0].Testo);
+            var riga = vm.Dettaglio.Lavori[0].Sostituzioni.Single();
+            Scegli(riga.Scelta, "PIASTRA");
+            (riga.SerialRimosso, riga.SerialInstallato, riga.Revisione) = ("111", "222", "3");
+            await EseguiAsync(vm, vista.BtnCompilaNc.Command);
+            Assert.Equal((1, "compilato", "firmata"), (_c.Nc.Generazioni, Riga(vm, "NC"), Riga(vm, "DDC")));
+            Assert.Equal("documenti da rifare", Dati()); // il Report non ha ancora il componente
+            await EseguiAsync(vm, vista.BtnCompilaReport.Command);
+            Assert.Equal((2, 1, "completi"), (_c.Report.Generazioni, _c.Ddc.Generazioni, Dati()));
+
+            // La mail trova ciò che è uscito dai dati.
+            Assert.Equal(["DDC", "NC", "Report"], AllegatiMail.Cerca(_c.Archivio.Trova(i.Id)!, _c.Archivio.Trova(i.Id)!.Lavori[0], _c.Work.Percorso).File.Select(f => Path.GetFileName(f).Split(' ')[0]).Order(StringComparer.Ordinal));
+            await vm.FermaAsync();
+        });
+
+        /// <summary>LOG e DUMP sono l'ultimo passo: senza file scaricati non è mai un avviso né «il prossimo», con i file sì, ma dopo la mail.</summary>
+        [Fact]
+        public void LogDump_UltimoPassoEFacoltativo() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1", "2");
+            string[] cartelle = [.. i.CartelleLogDump().Select(c => Path.Combine(_c.Work.Percorso, c))];
+            foreach (string cartella in cartelle) File.Delete(Path.Combine(cartella, "scaricato.log"));
+            await vm.AggiornaStatoAsync();
+            var passo = vm.Dettaglio!.Schede[^1];
+            Assert.Equal((SchedaIntervento.LogDump, "4", "solo se richiesti", LivelloStato.Spento), (passo.Scheda, passo.Numero, passo.Stato, passo.Livello));
+            Assert.All(vm.Dettaglio.PassiLogDump, r => Assert.Equal(LivelloStato.Spento, r.Livello));
+
+            // Tutto il resto è fatto: non resta nessun passo da fare.
+            _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
+            await _c.Catena.DocumentiAsync(i.Id, _ => { }, CancellationToken.None);
+            _c.Firma(i);
+            await _c.Completa(i);
+            _c.Archivio.Modifica(i.Id, x => x with { TicketNelReport = [.. x.Lavori.Select(l => l.Ticket)] });
+            await vm.AggiornaStatoAsync();
+            Assert.Equal([true, true, true, false], vm.Dettaglio.Schede.Select(s => s.Fatto));
+            Assert.DoesNotContain(vm.Dettaglio.Schede, s => s.Prossimo);
+            Assert.False(vm.HaAperti);
+
+            // Scaricato uno solo dei due: diventa il prossimo, e basta quello.
+            File.WriteAllText(Path.Combine(cartelle[0], "scaricato.log"), "log");
+            await vm.AggiornaStatoAsync();
+            Assert.Equal(("ZIP da creare", true), (passo.Stato, passo.Prossimo));
+            Assert.False(vm.HaAperti);
+            await EseguiAsync(vm, vm.ArchiviCommand);
+            Assert.Equal(("da inviare", "1 su 2"), (passo.Stato, Riga(vm, "Archivi ZIP")));
+            _c.ConfiguraRete();
+            await EseguiAsync(vm, vm.ReteCommand);
+            Assert.Equal(("in rete", true, false), (passo.Stato, passo.Fatto, passo.Prossimo));
+
+            // Ogni linguetta apre il suo pannello, e solo quello.
+            var vista = new InterventiView { DataContext = vm };
+            FrameworkElement[] pannelli = [vista.PannelloDati, vista.PannelloReport, vista.PannelloEmail, vista.PannelloLogDump];
+            for (int n = 0; n < pannelli.Length; n++)
+            {
+                vm.ApriSchedaCommand.Execute(vm.Dettaglio.Schede[n]);
+                Disponi(vista);
+                Assert.Equal([pannelli[n]], pannelli.Where(p => p.Visibility == Visibility.Visible));
+            }
             await vm.FermaAsync();
         });
 
@@ -345,15 +618,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             vm.Dettaglio.PropertyChanged += (_, e) => avvisate += e.PropertyName is null or "" or nameof(DettaglioInterventoViewModel.Anteprime) ? 1 : 0;
             string Descrizione(int mail = 0) => vm.Dettaglio.Anteprime[mail].Tabella[3].Testo;
 
-            cabina.ConSostituzione = true;
+            cabina.AltroApparatoCommand.Execute(null);
             var riga = cabina.Sostituzioni.Single();
             riga.Scelta.Nome = "beta"; // è del 521
             Assert.Equal((true, "Nessun componente trovato per 421/522"), (riga.Scelta.SenzaRisultati, riga.Scelta.TestoSenzaRisultati));
             Scegli(riga.Scelta, "alfa");
             Assert.Same(riga, cabina.Sostituzioni.Single());
             riga.SerialInstallato = "222";
-            Assert.Equal("Eseguita ADR SCMT con esito positivo.\nComponente sostituito: SCHEDA ALFA - P/N AL.100 - S/N installato 222", Descrizione());
-            Assert.Equal("Eseguita ADR SCMT con esito positivo.", Descrizione(1)); // l'altra cabina ha la sua mail
+            Assert.Equal("Eseguita ADR con esito positivo.\nComponente sostituito: SCHEDA ALFA - P/N AL.100 - S/N installato 222", Descrizione());
+            Assert.Equal("Eseguita ADR con esito positivo.", Descrizione(1)); // l'altra cabina ha la sua mail
             Assert.True(avvisate >= 3);
 
             // Due volte lo stesso apparato nella stessa cabina no; «NULLA RISCONTRATO» porta i suoi «###» e li toglie andandosene.
@@ -408,14 +681,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
             Assert.Equal((Visibility.Visible, Visibility.Visible, Visibility.Collapsed), (vista.PannelloIntervento.Visibility, vista.PannelloDati.Visibility, vista.PannelloReport.Visibility));
             Assert.Equal(("ETR522-017 Cab1 e Cab2", "Eseguire ADR", Impianti.Fiorenza), (vista.TxtTitolo.Text, vista.TxtAvaria.Text, vista.LstImpianto.SelectedItem));
-            Assert.Equal((2, 5), (vista.ElencoLavori.Items.Count, vista.ElencoSchede.Items.Count));
+            Assert.Equal((2, 4), (vista.ElencoLavori.Items.Count, vista.ElencoSchede.Items.Count));
             Assert.Equal((3, 3, 2), (vista.PassiLogDump.Items.Count, vista.ElencoPassi.Items.Count, vista.PassiEmail.Items.Count)); // cartelle, ZIP e rete; 2 documenti e NC; 2 mail
             vista.TxtDescrizione.Text = "scritta nella pagina";
             vista.LstImpianto.SelectedItem = Impianti.Camnago;
-            vista.TxtOraFine.Text = "23:00";
+            vista.OraFine.Ora = "23:00";
             var scritto = _c.Archivio.Trova(i.Id)!;
             Assert.Equal(("scritta nella pagina", Impianti.Camnago, "23:00"), (scritto.Descrizione, scritto.Impianto, scritto.OraFine));
-            Assert.Equal("0 H - 30 M", vm.Dettaglio!.Durata);
+            Assert.Equal(("00:30", "00:30"), (vm.Dettaglio!.TempoEffettivo, vista.TempoEffettivo.Casella.Text));
             var selettore = Discendenti(vista.PannelloDati).OfType<ComponentSearchPicker>().Single();
             Assert.Equal(("PIASTRA", "1"), (selettore.TxtNome.Text, selettore.TxtPn.Text));
             Assert.True(selettore.TxtNome.ActualWidth > 200 && selettore.TxtPn.ActualWidth > 120, $"{selettore.TxtNome.ActualWidth} {selettore.TxtPn.ActualWidth}");
@@ -473,13 +746,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Campo(vm, "Z").Valore = "nota a mano";
             Assert.Equal("Fatto: Report salvato e verificato nel foglio «Interventi Service 2026», riga 3.", await ReportAsync(vm, vm.Report.ScriviReportCommand));
             Assert.Equal(["1250031"], _c.Archivio.Trova(i.Id)!.TicketNelReport);
-            Assert.Equal(("Report Interventi scritto: Interventi Service 2026, riga 3", "scritto in parte"), (_finiti[^1].Esiti.Single().Testo, vm.Dettaglio!.Schede[2].Stato));
+            Assert.Equal(("Report Interventi scritto: Interventi Service 2026, riga 3", "scritto in parte"), (_finiti[^1].Esiti.Single().Testo, vm.Dettaglio!.Schede[1].Stato));
 
             // Il ticket dell'altra cabina: cambiano i suoi campi, resta ciò che il tecnico ha scritto.
             Campo(vm, "D").Valore = "1250032";
             Assert.Equal(("Treno 17 Cab 2", "nota a mano"), (Campo(vm, "K").Valore, Campo(vm, "Z").Valore));
             Assert.EndsWith("riga 4.", await ReportAsync(vm, vm.Report.ScriviReportCommand));
-            Assert.Equal(("scritto", true), (vm.Dettaglio.Schede[2].Stato, vm.Dettaglio.Schede[2].Fatto));
+            Assert.Equal(("scritto", true), (vm.Dettaglio.Schede[1].Stato, vm.Dettaglio.Schede[1].Fatto));
 
             const string nome = "Report Interventi Treno Rock ETR421-521FNM 221226 02_00 Verdi M.xlsx";
             Assert.Equal($"Fatto: Report riportato con successo nella cartella d'origine come:\n{nome}", await ReportAsync(vm, vm.Report.RiportaReportCommand));
@@ -577,9 +850,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Disponi(vista);
             Assert.Equal(("1250077", "1250077"), (Campo(vm, "D").Valore, Menu("Ticket").SelectedItem));
 
-            // Gli strumenti stanno nella scheda «Documenti»: vanno nel foglio di lavoro, non qui.
+            // Gli strumenti stanno nei dati, sopra ai pulsanti dei documenti: vanno nel foglio di lavoro, non qui.
             Assert.DoesNotContain(Discendenti(vista.PannelloReport), d => d is SceltaStrumentiView);
-            vm.Scheda = SchedaIntervento.Documenti;
+            vm.Scheda = SchedaIntervento.Dati;
             Disponi(vista);
             Assert.Contains(Discendenti(vista.PannelloDocumenti), d => ReferenceEquals(d, vista.SceltaStrumenti));
             vm.Dettaglio!.Strumenti.AggiungiCommand.Execute(vm.Dettaglio.Strumenti.Disponibili[0]);
@@ -620,7 +893,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             var vista = new InterventiView { DataContext = vm };
             Disponi(vista);
             vm.Scegli("camnago");
-            vm.ApriSchedaCommand.Execute(vm.Dettaglio!.Schede[4]);
+            vm.ApriSchedaCommand.Execute(vm.Dettaglio!.Schede[2]);
 
             vm.Ricerca = "cab1 1250031";
             Disponi(vista);

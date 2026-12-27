@@ -15,7 +15,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             ArgumentNullException.ThrowIfNull(i);
             if (CatenaIntervento.Manca(i) is not null) return new(LivelloStato.Attenzione, "Da compilare");
             if (i.Concluso) return new(LivelloStato.Ok, "Completato");
-            return i.Generati.Count == 0 ? new(LivelloStato.Attenzione, "Da completare") : new(LivelloStato.Attenzione, "Mail da preparare");
+            bool tutti = NomiFiorenza.FileDeiDocumenti(i).All(d => i.Generati.Keys.Contains(d, StringComparer.OrdinalIgnoreCase)); // si compilano uno alla volta: con la sola DDC non è ora della mail
+            return new(LivelloStato.Attenzione, tutti ? "Mail da preparare" : "Da completare");
         }
     }
 
@@ -31,6 +32,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     {
         /// <summary>In almeno una cartella c'è un file.</summary>
         public bool Scaricati => Cartelle > Vuote;
+
+        /// <summary>C'è qualcosa di scaricato, o già compresso: solo allora LOG e DUMP sono un passo da fare. Non tutti gli interventi li richiedono.</summary>
+        public bool DaMandare => Scaricati || Archivi > 0;
+
+        /// <summary>Ogni cartella con dei file ha già il suo ZIP.</summary>
+        public bool Compressi => Archivi > 0 && Archivi >= Cartelle - Vuote;
 
         /// <summary>Tocca il disco: fuori dal thread UI. Ciò che non si legge conta come mancante.</summary>
         public static StatoIntervento Leggi(Intervento i, ProfiloFiorenza profilo, string work)
@@ -57,7 +64,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         {
             ArgumentNullException.ThrowIfNull(i);
             if (CatenaIntervento.Manca(i) is { } manca) return manca;
-            if (Documenti.Any(d => d.Stato is StatoDocumento.Mancante or StatoDocumento.Superato or StatoDocumento.AltroTimbro)) return "Premi «Completa intervento»: compila i documenti, crea gli ZIP e li invia in rete.";
+            if (Documenti.Any(d => d.Stato is StatoDocumento.Mancante or StatoDocumento.Superato or StatoDocumento.AltroTimbro)) return "Premi «Completa intervento»: compila i documenti e prepara le mail.";
             if (Documenti.Any(d => d.DaFirmare)) return "Firma la DDC e salvala con lo stesso nome, poi premi «Completa intervento» per le mail.";
             return i.Concluso ? "Controlla le mail in Outlook e inviale." : "La DDC è firmata: premi «Completa intervento» per preparare le mail.";
         }
