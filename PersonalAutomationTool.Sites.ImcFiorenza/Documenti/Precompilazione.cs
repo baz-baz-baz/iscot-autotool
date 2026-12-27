@@ -74,10 +74,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             if (Avvisi(lavori) is { Length: > 0 } avvisi) campi["B21"] = $"Avviso N°={avvisi} {campi["B21"]}";
             if (nomeTecnico.Length > 0) campi["G31"] = $"ISCOT - {nomeTecnico}";
 
-            // ELO e STB hanno sottosistema e manuale diversi; per ELO il manuale è già scritto nel modello.
-            if (primo.Software.StartsWith("STB", StringComparison.OrdinalIgnoreCase))
-                (campi["B18"], campi["H10"], campi["K10"]) = (@"SCMT\STB", "SSB STB ROCK MANUALE", "2.01");
-            else if (primo.Software.StartsWith("ELO", StringComparison.OrdinalIgnoreCase)) campi["B18"] = "ELO SCMT";
+            campi["B18"] = Sottosistema(primo.Software);
+            if (Stb(primo.Software)) (campi["H10"], campi["K10"]) = ("SSB STB ROCK MANUALE", "2.01"); // per ELO il manuale è già scritto nel modello
 
             foreach (var (posto, strumento) in Strumenti.Zip(i.Strumenti))
                 (campi[posto.Tipo], campi[posto.Seriale], campi[posto.Scadenza]) = (strumento.Nome, strumento.Seriale, strumento.TestoScadenza);
@@ -91,6 +89,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 riga++;
             }
             return campi;
+        }
+
+        /// <summary>STB Regional, che c'è solo sugli ETR521.</summary>
+        private static bool Stb(string software) => software.TrimStart().StartsWith("STB", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// La voce del menu «Sottosistema SSB» per un software, scritta com'è nel modello. Vuota per un software che non si conosce: il modello parte da
+        /// «ELO SCMT», che lì sarebbe un'affermazione inventata; la sceglie il tecnico.
+        /// </summary>
+        internal static string Sottosistema(string software)
+        {
+            string sw = software.Trim();
+            if (Stb(sw)) return "SCMT";
+            if (!sw.StartsWith("ELO", StringComparison.OrdinalIgnoreCase)) return string.Empty;
+            return sw.Contains("BL3", StringComparison.OrdinalIgnoreCase) ? "ELO ERTMS SCMT" : sw.EndsWith("0009", StringComparison.Ordinal) ? "ELO SCMT" : string.Empty;
         }
 
         /// <summary>La dichiarazione di conformità di un treno. La firma la mette il tecnico.</summary>

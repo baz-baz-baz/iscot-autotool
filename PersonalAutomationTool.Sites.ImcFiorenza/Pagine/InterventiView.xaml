@@ -273,11 +273,9 @@
                                 <Button x:Name="BtnCartella" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding ApriCartellaCommand}" Padding="9,0" ToolTip="Apri la cartella del treno" AutomationProperties.Name="Apri la cartella del treno">
                                     <TextBlock Text="&#xE8B7;" Style="{StaticResource TemaIcona}" FontSize="15"/>
                                 </Button>
-                                <Button x:Name="BtnTogli" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding TogliCommand}" Padding="9,0" Margin="0,0,8,0" ToolTip="Togli dall'elenco: in work non si cancella nulla" AutomationProperties.Name="Togli dall'elenco">
+                                <Button x:Name="BtnTogli" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding TogliCommand}" Padding="9,0" ToolTip="Togli dall'elenco: in work non si cancella nulla" AutomationProperties.Name="Togli dall'elenco">
                                     <TextBlock Text="&#xE74D;" Style="{StaticResource TemaIcona}" FontSize="15"/>
                                 </Button>
-                                <Button x:Name="BtnCompleta" Style="{StaticResource TemaPulsantePrimario}" MinHeight="38" Padding="18,0" Command="{Binding CompletaCommand}"
-                                        ToolTip="Compila i documenti che mancano e apre le mail in Outlook. Per ultimi, se ci sono file scaricati, crea gli ZIP di LOG e DUMP e li invia in rete."><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Completa intervento"/></StackPanel></Button>
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock x:Name="TxtTitolo" Text="{Binding Dettaglio.Titolo}" Style="{StaticResource TemaTitoloCard}" FontSize="17" TextWrapping="Wrap"/>
@@ -329,11 +327,11 @@
                                     <ListBox x:Name="LstImpianto" Style="{StaticResource SceltaPillole}" ItemsSource="{Binding Dettaglio.Impianti}" SelectedItem="{Binding Dettaglio.Impianto}"
                                              ToolTip="Cambia documenti, report, oggetto e testo della mail" AutomationProperties.Name="Cantiere"/>
 
-                                    <!-- 2. Avviso e ordine di lavoro, cabina per cabina -->
+                                    <!-- 2. Avviso e ordine di lavoro: cabina per cabina, o uno solo per il treno se è una scadenza -->
                                     <TextBlock Text="N° AVVISO E ORDINE DI LAVORO" Style="{StaticResource SezioneSotto}"/>
-                                    <ItemsControl x:Name="ElencoLavori" ItemsSource="{Binding Dettaglio.Lavori}" Focusable="False" Margin="0,0,0,-12">
+                                    <ItemsControl x:Name="ElencoOrdini" ItemsSource="{Binding Dettaglio.Ordini}" Focusable="False" Margin="0,0,0,-12">
                                         <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type pagine:LavoroViewModel}">
+                                            <DataTemplate DataType="{x:Type pagine:OrdineViewModel}">
                                                 <StackPanel Margin="0,0,0,12">
                                                     <TextBlock Margin="0,0,0,8" TextWrapping="Wrap" FontSize="12.5">
                                                         <Run Text="{Binding Titolo, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/>
@@ -409,8 +407,8 @@
                                     <TextBox x:Name="TxtDescrizione" Style="{StaticResource TemaCampoMultiriga}" MinHeight="64" MaxHeight="160" Text="{Binding Dettaglio.Descrizione, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.Name="Descrizione intervento"/>
 
-                                    <!-- 5. Data e ora dell'avaria, orari; 6. tempo effettivo -->
-                                    <TextBlock Text="DATA E ORARI" Style="{StaticResource SezioneSotto}"/>
+                                    <!-- 5. Data e ora dell'avaria, giorno e tecnico, orari; 6. tempo effettivo -->
+                                    <TextBlock Text="DATE, ORARI E TECNICO" Style="{StaticResource SezioneSotto}"/>
                                     <WrapPanel>
                                         <StackPanel Margin="0,0,16,12">
                                             <TextBlock Text="Data avaria" Style="{StaticResource TemaEtichettaCampo}"/>
@@ -426,6 +424,17 @@
                                     </WrapPanel>
                                     <TextBlock x:Name="TxtAvariaLibera" Text="{Binding Dettaglio.DataAvariaLibera}" Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,-4,0,12"
                                                Visibility="{Binding Dettaglio.HaDataAvariaLibera, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
+                                    <!-- Giorno e tecnico arrivano con le cartelle: qui si correggono soltanto. -->
+                                    <WrapPanel>
+                                        <StackPanel Margin="0,0,16,12">
+                                            <TextBlock Text="Giorno dell'intervento" Style="{StaticResource TemaEtichettaCampo}"/>
+                                            <DatePicker x:Name="DataGiorno" Style="{StaticResource TemaData}" Language="it-IT" Width="160" SelectedDate="{Binding Dettaglio.Giorno}" Padding="10,7" HorizontalAlignment="Left" AutomationProperties.Name="Giorno dell'intervento"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,16,12">
+                                            <TextBlock Text="Tecnico" Style="{StaticResource TemaEtichettaCampo}"/>
+                                            <TextBox x:Name="TxtTecnico" Style="{StaticResource TemaCampo}" Width="200" Height="{Binding ActualHeight, ElementName=DataGiorno}" Text="{Binding Dettaglio.Tecnico, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cognome e iniziale, come nei nomi dei file" AutomationProperties.Name="Tecnico"/>
+                                        </StackPanel>
+                                    </WrapPanel>
                                     <WrapPanel Margin="0,0,0,-12">
                                         <StackPanel Margin="0,0,16,12">
                                             <TextBlock Text="Ora di inizio" Style="{StaticResource TemaEtichettaCampo}"/>
@@ -454,7 +463,7 @@
                                     <Border x:Name="PannelloDocumenti" Style="{StaticResource TemaRiquadro}" Padding="14,12">
                                         <StackPanel>
                                             <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" FontSize="12.5" Foreground="{DynamicResource BrushTesto3}">
-                                                <Run Text="Strumenti utilizzati" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/><Run Text="  un clic e lo strumento va nel Report, con numero di serie e scadenza della taratura"/>
+                                                <Run Text="Strumenti utilizzati" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}"/><Run Text="  un clic e lo strumento va nel Report, con numero di serie e scadenza; quelli scaduti non compaiono"/>
                                             </TextBlock>
                                             <pagine:SceltaStrumentiView x:Name="SceltaStrumenti" DataContext="{Binding Dettaglio.Strumenti}"/>
                                             <TextBlock x:Name="TxtStrumentiDiTroppo" Text="{Binding Dettaglio.StrumentiDiTroppo}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,4,0,0"
@@ -466,6 +475,8 @@
                                                        Visibility="{Binding Dettaglio.HaAvvisoTimbro, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
                                             <TextBlock x:Name="TxtVuoti" Text="{Binding Dettaglio.Vuoti}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource BrushAttenzione}" Margin="0,6,0,0"
                                                        Visibility="{Binding Dettaglio.HaVuoti, Converter={StaticResource VisibileSeVero}, FallbackValue=Collapsed}"/>
+                                            <TextBlock x:Name="TxtDaSoli" Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                                       Text="Si compilano e si aggiornano da soli passando alla scheda dopo. Con «Correggi…» li ritocchi a mano; con i pulsanti li fai subito."/>
                                             <WrapPanel Margin="0,12,-8,-8">
                                                 <Button x:Name="BtnCompilaReport" Style="{StaticResource TemaPulsante}" Command="{Binding CompilaReportCommand}" Margin="0,0,8,8"
                                                         ToolTip="Solo il foglio di lavoro, con gli strumenti scelti qui sopra. CID e firma vanno solo nel riquadro di ISCOT"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Compila Report"/></StackPanel></Button>
@@ -505,23 +516,6 @@
                                     </Border>
                                 </StackPanel>
                             </Border>
-
-                            <!-- Scritti con le cartelle: qui si correggono soltanto. -->
-                            <Border Style="{StaticResource TemaCard}">
-                                <StackPanel>
-                                    <TextBlock Text="GIORNO E TECNICO" Style="{StaticResource TitoloSezione}"/>
-                                    <WrapPanel Margin="0,0,0,-12">
-                                        <StackPanel Margin="0,0,16,12">
-                                            <TextBlock Text="Giorno dell'intervento" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <DatePicker x:Name="DataGiorno" Style="{StaticResource TemaData}" Language="it-IT" Width="160" SelectedDate="{Binding Dettaglio.Giorno}" Padding="10,7" HorizontalAlignment="Left" AutomationProperties.Name="Giorno dell'intervento"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,0,12">
-                                            <TextBlock Text="Tecnico" Style="{StaticResource TemaEtichettaCampo}"/>
-                                            <TextBox x:Name="TxtTecnico" Style="{StaticResource TemaCampo}" Width="200" Height="{Binding ActualHeight, ElementName=DataGiorno}" Text="{Binding Dettaglio.Tecnico, UpdateSourceTrigger=PropertyChanged}" ToolTip="Cognome e iniziale, come nei nomi dei file" AutomationProperties.Name="Tecnico"/>
-                                        </StackPanel>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -538,10 +532,10 @@
                             <Border Style="{StaticResource TemaCard}" Margin="0,0,0,14">
                                 <StackPanel>
                                     <TextBlock Text="Mail «DDC &amp; Report»" Style="{StaticResource TemaTitoloCard}"/>
-                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,10" Text="Una mail per cabina, con destinatari, testo e allegati già pronti. Si apre in Outlook: la controlli e la invii tu."/>
+                                    <TextBlock Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="0,3,0,10" Text="Una mail per cabina, con destinatari, testo e allegati già pronti: Report, DDC, NC e OdL con il loro nome, aggiornati ai «Dati». Si apre in Outlook: la controlli e la invii tu."/>
                                     <ItemsControl x:Name="PassiEmail" ItemsSource="{Binding Dettaglio.PassiEmail}" ItemTemplate="{StaticResource RigaDiStato}" Focusable="False"/>
                                     <WrapPanel Margin="0,14,-8,-8">
-                                        <Button x:Name="BtnMail" Style="{StaticResource TemaPulsante}" Command="{Binding MailCommand}" Margin="0,0,8,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE715;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Prepara mail"/></StackPanel></Button>
+                                        <Button x:Name="BtnMail" Style="{StaticResource TemaPulsantePrimario}" Command="{Binding MailCommand}" Margin="0,0,8,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE715;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Prepara mail"/></StackPanel></Button>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>

@@ -27,6 +27,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Si scrive solo scegliendo un apparato dal catalogo, nel riquadro sopra la pagina.</summary>
         public bool DalCatalogo { get; init; }
 
+        private bool _daiDati;
+        /// <summary>Viene dal catalogo, ma si sceglie nei «Dati» dell'intervento: sopra la pagina non c'è il riquadro.</summary>
+        public bool DaiDati { get => _daiDati; set { if (SetProperty(ref _daiDati, value)) AggiornaSuggerimento(); } }
+
         public double X => Campo.Riquadro.X;
         public double Y => Campo.Riquadro.Y;
         public double Larghezza => Campo.Riquadro.Width;
@@ -112,6 +116,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         public string Suggerimento => TroppoLungo ? $"{Campo.Etichetta}: il testo non sta nel riquadro"
             : DaCorreggere ? $"{Campo.Etichetta}: da correggere{(Campo.Aiuto.Length > 0 ? $", {Campo.Aiuto}" : string.Empty)}"
+            : DaiDati ? $"{Campo.Etichetta}: si sceglie nei «Dati» dell'intervento"
             : DalCatalogo ? $"{Campo.Etichetta}: si sceglie dal catalogo in «Sostituzione componenti», qui sopra"
             : Campo.DalProfilo is not null ? $"{Campo.Etichetta} (dal tuo profilo, puoi cambiarlo)"
             : Campo.Aiuto.Length > 0 ? $"{Campo.Etichetta}: {Campo.Aiuto}"

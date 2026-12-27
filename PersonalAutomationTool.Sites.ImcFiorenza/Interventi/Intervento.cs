@@ -150,6 +150,28 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>I lavori per treno: un treno ha un foglio di lavoro e una dichiarazione soli, anche se le cabine sono due.</summary>
         public IEnumerable<IReadOnlyList<LavoroCabina>> PerTreno() => Lavori.GroupBy(l => l.Treno).Select(IReadOnlyList<LavoroCabina> (g) => [.. g.OrderBy(l => l.Cabina, StringComparer.Ordinal)]);
 
+        /// <summary>
+        /// I lavori come li ordina il cliente: ogni gruppo ha un avviso e un ordine di lavoro soli. In una scadenza sono gli stessi per tutto il treno, in una
+        /// correttiva ogni cabina ha i suoi. Due cabine che in una scadenza ne hanno già di diversi restano separate: quale tenere lo decide il tecnico.
+        /// </summary>
+        public IEnumerable<IReadOnlyList<LavoroCabina>> PerOrdine() => TipoIntervento != TipiIntervento.Programmata ? Lavori.Select(IReadOnlyList<LavoroCabina> (l) => [l])
+            : PerTreno().SelectMany(IEnumerable<IReadOnlyList<LavoroCabina>> (t) => t.DistinctBy(l => (l.Avviso, l.OrdineDiLavoro)).Count() == 1 ? [t] : t.Select(IReadOnlyList<LavoroCabina> (l) => [l]));
+
+        /// <summary>In una scadenza, l'avviso e l'ordine di lavoro di una cabina valgono anche per l'altra che non li ha. Se ne hanno di diversi non cambia nulla.</summary>
+        public Intervento ConOrdineUnico()
+        {
+            if (TipoIntervento != TipiIntervento.Programmata) return this;
+            var i = this;
+            foreach (var treno in PerTreno())
+            {
+                string[] avvisi = [.. treno.Select(l => l.Avviso).Where(a => a.Length > 0).Distinct()], ordini = [.. treno.Select(l => l.OrdineDiLavoro).OfType<string>().Distinct()];
+                if (avvisi.Length > 1 || ordini.Length > 1) continue;
+                var (avviso, ordine) = (avvisi.FirstOrDefault() ?? string.Empty, ordini.FirstOrDefault());
+                foreach (var lavoro in treno.Where(l => (l.Avviso, l.OrdineDiLavoro) != (avviso, ordine))) i = i.Con(lavoro, l => l with { Avviso = avviso, OrdineDiLavoro = ordine });
+            }
+            return i;
+        }
+
         /// <summary>Le cartelle SR… LOG e SR… DUMP, con il percorso dentro «work».</summary>
         public IEnumerable<string> CartelleLogDump() => CreazioneCartelle.Sottocartelle(Cartelle);
 

@@ -73,7 +73,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
     /// <summary>
     /// La pagina «Interventi» di IMC Fiorenza: i lavori cominciati con «Nuovo intervento», i dati di quello scelto e i comandi che ne ricavano
-    /// documenti, archivi, invio in rete e mail, uno alla volta o tutti insieme. Vive quanto l'attivazione del sito. Dal thread UI; disco, Excel,
+    /// documenti, archivi, invio in rete e mail. Vive quanto l'attivazione del sito. Dal thread UI; disco, Excel,
     /// rete e Outlook fuori.
     /// </summary>
     public sealed class InterventiViewModel : ViewModelBase
@@ -107,18 +107,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             Visibili = CollectionViewSource.GetDefaultView(Elenco);
             Visibili.Filter = v => ((VoceIntervento)v).Corrisponde(Ricerca);
 
-            CompletaCommand = Comando("completamento di un intervento", async (id, avanzamento, annullamento) =>
-            {
-                var (esiti, daFirmare) = await _catena.TuttoAsync(id, avanzamento, annullamento);
-                foreach (string file in daFirmare) _dialoghi.Apri(file); // si apre da sola la DDC da firmare
-                return esiti;
-            });
             RelayCommand Compila(string pagina, string che) => Comando($"compilazione {che}", (id, avanzamento, annullamento) => _catena.DocumentiAsync(id, pagina, avanzamento, annullamento));
             (CompilaReportCommand, CompilaDdcCommand, CompilaNcCommand) = (Compila(ImcFiorenzaSiteModule.ChiaveFoglio, "del Report"), Compila(ImcFiorenzaSiteModule.ChiaveDdc, "della DDC"), Compila(ImcFiorenzaSiteModule.ChiaveNc, "della NC"));
             ArchiviCommand = Comando("compressione di LOG e DUMP", _catena.ArchiviAsync);
             ReteCommand = Comando("invio di LOG e DUMP in rete", _catena.ReteAsync);
-            MailCommand = Comando("preparazione delle mail", _catena.MailAsync);
-            ApriSchedaCommand = new RelayCommand(p => { if (p is PassoIntervento passo) Scheda = passo.Scheda; });
+            MailCommand = Comando("preparazione delle mail", PreparaMailAsync);
+            ApriSchedaCommand = new RelayCommand(p =>
+            {
+                if (p is not PassoIntervento passo) return;
+                bool lasciaIDati = Scheda == SchedaIntervento.Dati && passo.Scheda != SchedaIntervento.Dati;
+                Scheda = passo.Scheda;
+                if (lasciaIDati) _ = AggiornaDocumentiAsync();
+            });
             AnnullaCommand = new RelayCommand(_ => _annullamento?.Cancel(), _ => InCorso);
             ApriCartellaCommand = new RelayCommand(_ => ApriCartella(), _ => Dettaglio is not null);
             AllegaCommand = new RelayCommand(_ => _ = ScegliFileAsync("Scegli gli ordini di lavoro e gli altri file da allegare", molti: true, file => AggiungiFileAsync(file)), _ => Dettaglio is not null && !InCorso);
@@ -128,8 +128,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             _sottoscrizioni.Add(bus.Sottoscrivi<InterventiCambiati>(OnCambiati));
             _sottoscrizioni.Add(bus.Sottoscrivi<CataloghiCambiati>(_ => { if (!_fermato) Dettaglio?.RileggiCataloghi(); }));
         }
-
-        public ICommand CompletaCommand { get; }
 
         /// <summary>Ognuno compila solo il suo documento, per tutte le cabine: gli altri non si controllano e non si toccano.</summary>
         public ICommand CompilaReportCommand { get; }
@@ -175,7 +173,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             }
         }
 
-        /// <summary>Apre la scheda nel parametro (<see cref="PassoIntervento"/>).</summary>
+        /// <summary>Apre la scheda nel parametro (<see cref="PassoIntervento"/>). Lasciando i «Dati», i documenti si aggiornano da soli.</summary>
         public ICommand ApriSchedaCommand { get; }
 
         /// <summary>Dal più recente.</summary>
@@ -346,7 +344,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         // ------------------------------------------------------------------ file
 
-        private void ScegliOrdine(LavoroViewModel lavoro) => _ = ScegliFileAsync($"Scegli l'ordine di lavoro di {lavoro.Titolo}", molti: false, file => AggiungiFileAsync(file, lavoro.Lavoro));
+        private void ScegliOrdine(OrdineViewModel ordine) => _ = ScegliFileAsync($"Scegli l'ordine di lavoro di {ordine.Titolo}", molti: false, file => AggiungiFileAsync(file, ordine.Lavori));
 
         private bool _scegliendo;
 
@@ -372,19 +370,28 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 await aggiungi(file);
                 if (avviso is not null) Esiti = [avviso, .. Esiti];
             }
+            catch (Exception ex) // nessuno aspetta questo lavoro: senza, il pulsante sembrerebbe non fare nulla
+            {
+                _anomalia("IMC Fiorenza: scelta di un file", ex);
+                Esiti = [new(TonoEsito.Errore, $"Il file non è stato aggiunto: {ex.Message}")];
+            }
             finally { _scegliendo = false; }
         }
 
         /// <summary>
         /// File lasciati sulla pagina, o scelti: un ordine di lavoro va alla sua cabina, ne porta l'avviso e prende il nome che ha nelle mail, comunque
         /// l'abbia chiamato lo scanner; il resto si allega alle mail. Tutti si copiano nella cartella del treno.
+        ///
+        /// <para>In una scadenza l'ordine di lavoro vale per tutto il treno, anche se il nome dice una cabina sola. Due lasciati insieme invece sono uno per
+        /// cabina: il secondo non deve prendere il posto del primo.</para>
         /// </summary>
-        /// <param name="scelto">La cabina di cui sono gli ordini di lavoro; null per capirla dal nome, o chiederla.</param>
+        /// <param name="scelti">Le cabine di cui è l'ordine di lavoro scelto con il pulsante; null per capirle dal nome, o chiederle.</param>
         /// <param name="ordini">Si sa già che sono ordini di lavoro: arrivano da «Nuovo intervento».</param>
-        internal async Task AggiungiFileAsync(IReadOnlyList<string> file, LavoroCabina? scelto = null, bool ordini = false)
+        internal async Task AggiungiFileAsync(IReadOnlyList<string> file, IReadOnlyList<LavoroCabina>? scelti = null, bool ordini = false)
         {
             if (file.Count == 0 || Dettaglio?.Id is not { } id) return;
             var esiti = new List<VoceEsito>(ordini ? Esiti : []);
+            bool unoSolo = file.Count(f => OrdineDiLavoro.Leggi(f) is not null || OrdineDiLavoro.PuoEssere(f)) == 1;
             foreach (string percorso in file)
             {
                 if (_archivio.Trova(id) is not { } intervento) return;
@@ -400,13 +407,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     continue;
                 }
                 var ordine = OrdineDiLavoro.Leggi(percorso);
-                var suoi = ordine is not null ? ordine.Suoi(intervento.Tipo, scelto is null ? intervento.Lavori : [scelto])
-                    : scelto is not null ? [scelto] : await DiQualeCabinaAsync(percorso, intervento, ordini);
-                if (ordine is not null && suoi.Count == 0)
+                IReadOnlyList<LavoroCabina>[] gruppi = [.. unoSolo ? intervento.PerOrdine() : intervento.Lavori.Select(IReadOnlyList<LavoroCabina> (l) => [l])];
+                IReadOnlyList<LavoroCabina> suoi = ordine is not null ? ordine.Suoi(intervento.Tipo, scelti ?? intervento.Lavori) : scelti ?? await DiQualeCabinaAsync(percorso, intervento, gruppi, ordini);
+                bool altrui = ordine is not null && suoi.Count == 0;
+                if (altrui)
                 {
-                    esiti.Add(new(TonoEsito.Avviso, $"«{nome}» è l'ordine di lavoro di un altro treno o di un'altra cabina: non è stato aggiunto."));
-                    continue;
+                    // Scelto apposta per questo treno può essere il file giusto con il nome sbagliato: decide il tecnico. Trascinato, no.
+                    string diChi = $"{NomiFiorenza.Treno(ordine!.Tipo, ordine.Treno)} {string.Join(" e ", ordine.Cabine.Select(c => $"Cab{c}"))}";
+                    if (scelti is null || !_dialoghi.Conferma($"Dal nome, «{nome}» è l'OdL di {diChi}, non di {Di(intervento, scelti)}.\n\nUsarlo lo stesso?\n\nCon «Sì» entra nella cartella del treno con il nome giusto per {Di(intervento, scelti)}; il numero dell'avviso resta quello scritto nell'intervento."))
+                    {
+                        esiti.Add(new(TonoEsito.Avviso, $"«{nome}» è l'ordine di lavoro di un altro treno o di un'altra cabina ({diChi}): non è stato aggiunto." + (scelti is null ? " Se è quello giusto con il nome sbagliato, sceglilo con il pulsante dell'OdL nei «Dati»." : string.Empty)));
+                        continue;
+                    }
                 }
+                if (suoi.Count > 0 || altrui) suoi = scelti ?? [.. gruppi.Where(g => g.Any(l => suoi.Any(s => (s.Treno, s.Cabina) == (l.Treno, l.Cabina)))).SelectMany(g => g)];
                 if (suoi.Count > 0 && !OrdineDiLavoro.EPdf(percorso))
                 {
                     esiti.Add(new(TonoEsito.Avviso, $"«{nome}» non è un PDF, e nelle mail l'OdL lo è sempre: scansionalo in PDF e aggiungilo di nuovo."));
@@ -415,7 +429,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
                 try
                 {
-                    if (suoi.Count > 0) esiti.AddRange(await AggiungiOrdineAsync(percorso, ordine, intervento, suoi));
+                    if (suoi.Count > 0) esiti.AddRange(await AggiungiOrdineAsync(percorso, ordine, intervento, suoi, altrui));
                     else esiti.Add(await AllegaAsync(percorso, intervento));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -423,36 +437,44 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     esiti.Add(new(TonoEsito.Errore, $"«{nome}» non aggiunto: {ex.Message}"));
                 }
             }
+            _archivio.Modifica(id, i => i.ConOrdineUnico()); // di due scansioni una sola era un OdL
             if (Dettaglio?.Id == id) Esiti = esiti;
         }
+
+        /// <summary>«ETR522-017 Cab1 e Cab2».</summary>
+        private static string Di(Intervento intervento, IReadOnlyList<LavoroCabina> lavori) => $"{NomiFiorenza.Treno(intervento.Tipo, lavori[0].Treno)} {Cabine(lavori)}";
+
+        private static string Cabine(IEnumerable<LavoroCabina> lavori) => string.Join(" e ", lavori.Select(l => $"Cab{l.Cabina}"));
 
         /// <summary>
         /// Una scansione che non dice di quale treno è: se il nome dice che è un ordine di lavoro e può essere di una cabina sola, è di quella; altrimenti si
         /// chiede. Vuoto se non è un ordine di lavoro.
         /// </summary>
-        private async Task<IReadOnlyList<LavoroCabina>> DiQualeCabinaAsync(string percorso, Intervento intervento, bool ordini)
+        /// <param name="gruppi">Le cabine che hanno un ordine solo: si chiede una volta per tutte.</param>
+        private async Task<IReadOnlyList<LavoroCabina>> DiQualeCabinaAsync(string percorso, Intervento intervento, IReadOnlyList<IReadOnlyList<LavoroCabina>> gruppi, bool ordini)
         {
             string nome = Path.GetFileNameWithoutExtension(percorso);
             if (!OrdineDiLavoro.EPdf(percorso) || !(ordini || OrdineDiLavoro.PuoEssere(percorso))) return [];
             bool certo = ordini || OrdineDiLavoro.SoloOrdine(percorso);
             string[] cabine = OrdineDiLavoro.CabineNelNome(nome);
-            LavoroCabina[] possibili = [.. intervento.Lavori.Where(l => cabine.Length == 0 || cabine.Contains(l.Cabina))];
-            LavoroCabina[] stessoAvviso = [.. possibili.Where(l => OrdineDiLavoro.Avvisi(l.Avviso).Intersect(OrdineDiLavoro.Avvisi(nome)).Any())];
-            LavoroCabina[] senza = [.. possibili.Where(l => l.OrdineDiLavoro is null)];
+            IReadOnlyList<LavoroCabina>[] possibili = [.. gruppi.Where(g => cabine.Length == 0 || g.Any(l => cabine.Contains(l.Cabina)))];
+            IReadOnlyList<LavoroCabina>[] stessoAvviso = [.. possibili.Where(g => g.Any(l => OrdineDiLavoro.Avvisi(l.Avviso).Intersect(OrdineDiLavoro.Avvisi(nome)).Any()))];
+            IReadOnlyList<LavoroCabina>[] senza = [.. possibili.Where(g => g.All(l => l.OrdineDiLavoro is null))];
             if (stessoAvviso.Length > 0) possibili = stessoAvviso;
             else if (senza.Length > 0 || !certo) possibili = senza;
-            if (certo && (possibili.Length == 1 || stessoAvviso.Length > 0 || cabine.Length > 1)) return possibili;
+            if (certo && (possibili.Length == 1 || stessoAvviso.Length > 0 || cabine.Length > 1)) return [.. possibili.SelectMany(g => g)];
 
             await Task.Yield(); // la domanda non tiene fermo il programma da cui si è trascinato il file
-            foreach (var lavoro in possibili)
-                if (_dialoghi.Conferma($"«{Path.GetFileName(percorso)}» è la scansione dell'OdL di {NomiFiorenza.Treno(intervento.Tipo, lavoro.Treno)} Cab{lavoro.Cabina}?\n\nCon «Sì» entra nella cartella del treno con il nome che ha nelle mail.")) return [lavoro];
+            foreach (var gruppo in possibili)
+                if (_dialoghi.Conferma($"«{Path.GetFileName(percorso)}» è la scansione dell'OdL di {Di(intervento, gruppo)}?\n\nCon «Sì» entra nella cartella del treno con il nome che ha nelle mail.")) return gruppo;
             return [];
         }
 
-        private async Task<IReadOnlyList<VoceEsito>> AggiungiOrdineAsync(string percorso, OrdineDiLavoro? ordine, Intervento intervento, IReadOnlyList<LavoroCabina> suoi)
+        /// <param name="altrui">Il nome del file parla di un altro treno: il suo numero d'avviso non vale qui.</param>
+        private async Task<IReadOnlyList<VoceEsito>> AggiungiOrdineAsync(string percorso, OrdineDiLavoro? ordine, Intervento intervento, IReadOnlyList<LavoroCabina> suoi, bool altrui)
         {
-            string nome = Path.GetFileName(percorso), cabine = string.Join(" e ", suoi.Select(l => $"Cab{l.Cabina}"));
-            string? avviso = (ordine?.Avviso ?? OrdineDiLavoro.Unisci(OrdineDiLavoro.Avvisi(nome))) is { Length: > 0 } letto ? letto : null;
+            string nome = Path.GetFileName(percorso), cabine = Cabine(suoi);
+            string? avviso = altrui ? null : (ordine?.Avviso ?? OrdineDiLavoro.Unisci(OrdineDiLavoro.Avvisi(nome))) is { Length: > 0 } letto ? letto : null;
             // Nelle mail l'avviso e il nome dell'OdL dicono sempre lo stesso numero: se qui sono diversi, uno dei due è sbagliato.
             if (avviso is not null && suoi.FirstOrDefault(l => l.Avviso.Length > 0 && !l.Avviso.Contains(avviso, StringComparison.Ordinal)) is { } diverso)
             {
@@ -464,7 +486,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 OrdineDiLavoro = odl, Avviso = avviso is null || v.Avviso.Contains(avviso, StringComparison.Ordinal) ? v.Avviso : avviso,
             }));
-            var conQuesto = Con(intervento, nome);
+            var conQuesto = Con(intervento, altrui ? string.Empty : nome);
             string giusto = OrdiniInCartella.NomeGiusto(conQuesto, conQuesto.Lavori.First(l => (l.Treno, l.Cabina) == (suoi[0].Treno, suoi[0].Cabina))), cartella = Path.Combine(_work.Percorso, intervento.CartellaDi(suoi[0]));
             string? daParte = await Task.Run(() => FileIntervento.MettiOrdine(percorso, cartella, giusto));
             // Scelto fra i file già nella cartella, ha cambiato nome: con quello di prima non si allega più.
@@ -492,6 +514,54 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private void TogliAllegato(string nome)
         {
             if (Dettaglio is { } dettaglio) _archivio.Modifica(dettaglio.Id, i => i with { Allegati = [.. i.Allegati.Where(a => a != nome)] });
+        }
+
+        // ------------------------------------------------------------------ documenti e mail
+
+        /// <summary>
+        /// Compila i documenti che mancano e quelli che non dicono più ciò che dicono i «Dati»: lo si fa da sé lasciando quella scheda, non a ogni tasto, perché
+        /// ognuno avvia Excel. Se è già tutto a posto non si vede nulla. Uno firmato, o cambiato a mano, non si tocca.
+        ///
+        /// <para>Con le mail già preparate i documenti sono quelli spediti: si rifanno solo se i dati sono stati cambiati adesso, e si dice di rifare anche le mail.</para>
+        /// </summary>
+        internal async Task AggiornaDocumentiAsync()
+        {
+            if (Dettaglio is not { } dettaglio) return;
+            await _lavoro; // cambiati i dati mentre si compilava: si riguarda appena ha finito
+            bool Serve() => !_fermato && !InCorso && Scheda != SchedaIntervento.Dati && ReferenceEquals(dettaglio, Dettaglio);
+            if (!Serve()) return;
+            var intervento = dettaglio.Intervento;
+            try
+            {
+                if ((intervento.Concluso && !dettaglio.DocumentiCambiati) || !await Task.Run(() => _catena.DaCompilare(intervento)) || !Serve()) return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                _anomalia("IMC Fiorenza: documenti di un intervento non controllati", ex);
+                return;
+            }
+            if (CatenaIntervento.Manca(intervento) is { } manca)
+            {
+                Esiti = [new(TonoEsito.Avviso, $"Documenti non ancora compilati: lo saranno da soli quando i «Dati» sono completi. {manca}")];
+                return;
+            }
+            await EseguiAsync("compilazione dei documenti", async (id, avanzamento, annullamento) =>
+            {
+                var esiti = await _catena.DocumentiAsync(id, avanzamento, annullamento);
+                return intervento.Concluso && esiti.Any(e => e.Tono == TonoEsito.Fatto)
+                    ? [.. esiti, new(TonoEsito.Avviso, "Le mail già aperte in Outlook hanno i documenti di prima: preparale di nuovo con «Prepara mail».")] : esiti;
+            });
+        }
+
+        /// <summary>Con la DDC ancora da firmare si chiede: di solito si firma prima, ma la mail si può preparare lo stesso.</summary>
+        private async Task<IReadOnlyList<VoceEsito>> PreparaMailAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
+        {
+            var (esiti, daFirmare) = await _catena.DocumentiEMailAsync(id, avanzamento, annullamento);
+            if (daFirmare.Count == 0) return esiti;
+            if (_dialoghi.Conferma("La DDC non è ancora firmata. Preparare lo stesso la mail?\n\nCon «No» si apre la DDC: firmala e salvala con lo stesso nome, poi premi di nuovo «Prepara mail»."))
+                return [.. esiti, .. (await _catena.MailAsync(id, avanzamento, annullamento)).Except(esiti)];
+            foreach (string file in daFirmare) _dialoghi.Apri(file);
+            return [.. esiti, new(TonoEsito.Avviso, "Mail non preparata: firma la DDC e salvala con lo stesso nome, poi premi di nuovo «Prepara mail».")];
         }
 
         // ------------------------------------------------------------------ lavori

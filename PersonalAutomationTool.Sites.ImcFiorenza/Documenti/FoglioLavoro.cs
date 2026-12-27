@@ -77,7 +77,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         };
 
         internal static readonly ComponentiDocumento Apparati = new("D10",
-            [.. Enumerable.Range(40, Precompilazione.RigheApparati).Select(r => new RigaApparato($"B{r}", $"D{r}", $"H{r}", $"F{r}", $"J{r}", $"L{r}"))], NomiFiorenza.ApparatoNelFoglio);
+            [.. Enumerable.Range(40, Precompilazione.RigheApparati).Select(r => new RigaApparato($"B{r}", $"D{r}", $"H{r}", $"F{r}", $"J{r}", $"L{r}"))], NomiFiorenza.ApparatoNelFoglio) { DaiDati = true };
 
         public override string Titolo => "Foglio di lavoro";
 

@@ -32,12 +32,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 if (documenti.GetValueOrDefault(previsto.Pagina)?.Componenti is not { } dove || DocumentiIntervento.Correzioni(i, previsto) is not { Count: > 0 } correzioni) continue;
                 var valori = new Dictionary<string, string>(previsto.Dati);
                 foreach (var (campo, valore) in correzioni) valori[campo] = valore;
-                if (dove.Problema(valori, cataloghi) is { } problema) return $"{previsto.Nome}, corretto a mano: {problema.Motivo}.";
+                string rimedio = dove.DaiDati ? "aprilo con «Correggi» e salvalo, riprende gli apparati dai «Dati»" : "aprilo con «Correggi», scegli quello giusto e salvalo";
+                if (dove.Problema(valori, cataloghi) is { } problema) return $"{previsto.Nome}, corretto a mano: {problema.Motivo}.{(dove.DaiDati ? $" Per rimediare {rimedio}." : string.Empty)}";
                 foreach (var riga in dove.Righe.Where(r => previsto.Dati.ContainsKey(r.Nome)))
                 {
                     string Voce(IReadOnlyDictionary<string, string> da) => VoceComponente.Normalizza($"{da.GetValueOrDefault(riga.Nome)} {da.GetValueOrDefault(riga.Pn)}");
                     if (Voce(valori) != Voce(previsto.Dati))
-                        return $"{previsto.Nome}, corretto a mano, dice «{valori.GetValueOrDefault(riga.Nome)}» (P/N {valori.GetValueOrDefault(riga.Pn)}), l'intervento «{previsto.Dati[riga.Nome]}» (P/N {previsto.Dati.GetValueOrDefault(riga.Pn)}): aprilo con «Correggi», scegli quello giusto e salvalo.";
+                        return $"{previsto.Nome}, corretto a mano, dice «{valori.GetValueOrDefault(riga.Nome)}» (P/N {valori.GetValueOrDefault(riga.Pn)}), l'intervento «{previsto.Dati[riga.Nome]}» (P/N {previsto.Dati.GetValueOrDefault(riga.Pn)}): {rimedio}.";
                 }
             }
             return null;

@@ -85,7 +85,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         {
             _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
             var vm = Pagina();
-            Assert.Equal((true, false, false), (vm.Vuoto, vm.HaAperti, vm.CompletaCommand.CanExecute(null)));
+            Assert.Equal((true, false, false), (vm.Vuoto, vm.HaAperti, vm.MailCommand.CanExecute(null)));
 
             var nuovo = InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "", DataAvaria = "" };
             InterventoDiProva.SuDisco(nuovo, _c.Work.Percorso);
@@ -102,20 +102,26 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.False(vm.Dettaglio.HaVuoti);
             Assert.Equal("Da completare", vm.Elenco[0].Stato);
 
-            await EseguiAsync(vm, vm.CompletaCommand);
-            Assert.Equal([Path.Combine(_c.Treno(nuovo), "DDC ETR522-017 Cab1 IMC Fiorenza 211226 Verdi M.pdf")], _aperti); // la DDC da firmare si apre da sola
+            _conferma = false; // non è ancora firmata: niente mail, e si apre
+            await EseguiAsync(vm, vm.MailCommand);
+            Assert.StartsWith("La DDC non è ancora firmata. Preparare lo stesso la mail?", Assert.Single(_domande));
+            Assert.Equal([Path.Combine(_c.Treno(nuovo), "DDC ETR522-017 Cab1 IMC Fiorenza 211226 Verdi M.pdf")], _aperti);
+            Assert.StartsWith("Mail non preparata: firma la DDC", vm.Esiti[^1].Testo);
+            Assert.Empty(_c.Posta.Aperte);
             Assert.Equal("compilata, da firmare", Riga(vm, "DDC"));
             Assert.Equal(("da creare", "ZIP da creare"), (Riga(vm, "Archivi ZIP"), vm.Dettaglio.Schede[3].Stato)); // dopo la mail
             Assert.StartsWith("Firma la DDC", vm.Dettaglio.ProssimoPasso);
-            Assert.Equal(["completamento di un intervento", "fine"], _operazioni);
+            Assert.Equal(["preparazione delle mail", "fine"], _operazioni);
 
             _c.Firma(nuovo);
             await vm.AggiornaStatoAsync(); // tornando sulla finestra
             Assert.Equal("firmata", Riga(vm, "DDC"));
-            await EseguiAsync(vm, vm.CompletaCommand);
+            Assert.Equal("Documenti pronti: premi «Prepara mail» nella scheda «Email».", vm.Dettaglio.ProssimoPasso);
+            await EseguiAsync(vm, vm.MailCommand);
             Assert.Single(_c.Posta.Aperte);
+            Assert.Single(_domande);
             Assert.Equal("bozza aperta in Outlook il 22/12 alle 02:00", Riga(vm, "Mail"));
-            Assert.Equal(("1 su 1", "da inviare", LivelloStato.Spento, true), (Riga(vm, "Archivi ZIP"), vm.Dettaglio.Schede[3].Stato, vm.Dettaglio.Schede[3].Livello, vm.Dettaglio.Schede[2].Fatto)); // la rete non è configurata: è chiuso lo stesso
+            Assert.Equal(("da creare", "ZIP da creare", LivelloStato.Spento, true), (Riga(vm, "Archivi ZIP"), vm.Dettaglio.Schede[3].Stato, vm.Dettaglio.Schede[3].Livello, vm.Dettaglio.Schede[2].Fatto)); // LOG e DUMP no: è chiuso lo stesso
             Assert.Equal(("Completato", LivelloStato.Ok, false, 0), (vm.Elenco[0].Stato, vm.Elenco[0].Livello, vm.HaAperti, _numeri[^1]));
             Assert.Equal(2, _finiti.Count);
             await vm.FermaAsync();
@@ -147,15 +153,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
             // Scelto per una cabina vale qualunque nome abbia: prende il suo, e il numero appena si scrive l'avviso.
             _scelti = [File("scansione.pdf")];
-            vm.Dettaglio!.Lavori[0].ScegliOrdineCommand.Execute(null);
-            Assert.True(await Attesa.FinoA(() => vm.Dettaglio.Lavori[0].HaOrdine));
-            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio.Lavori[0].OrdineDiLavoro);
+            vm.Dettaglio!.Ordini[0].ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => vm.Dettaglio!.Ordini[0].HaOrdine));
+            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio!.Ordini[0].OrdineDiLavoro);
             Assert.Contains(vm.Esiti, e => e.Tono == TonoEsito.Avviso && e.Testo.StartsWith("Manca il numero dell'avviso di Cab1", StringComparison.Ordinal));
-            vm.Dettaglio.Lavori[0].Avviso = "10000765432";
+            vm.Dettaglio!.Ordini[0].Avviso = "10000765432";
             await vm.AggiornaStatoAsync();
-            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio.Lavori[0].OrdineDiLavoro); // non è ancora intero
-            vm.Dettaglio.Lavori[0].Avviso = "100007654321";
-            Assert.True(await Attesa.FinoA(() => vm.Dettaglio.Lavori[0].OrdineDiLavoro == "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf"));
+            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio!.Ordini[0].OrdineDiLavoro); // non è ancora intero
+            vm.Dettaglio!.Ordini[0].Avviso = "100007654321";
+            Assert.True(await Attesa.FinoA(() => vm.Dettaglio!.Ordini[0].OrdineDiLavoro == "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf"));
             Assert.Equal("scansione.pdf", System.IO.File.ReadAllText(Path.Combine(_c.Treno(i), "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf")));
             Assert.DoesNotContain("OdL ETR 522 (521-S1)-017 CAB1.pdf", _c.File(i));
             Assert.Empty(_domande);
@@ -217,20 +223,172 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.AggiungiFileAsync([File("OdL N°=100007654321 ETR 522 (521-S1)-817 CAB2.pdf")]);
             Assert.Equal(("OdL N°=100007654321 ETR 522 (521-S1)-817 CAB2.pdf", "100007654321"), (Lavoro().OrdineDiLavoro, Lavoro().Avviso));
 
-            // Una copia della DDC non parte accanto a quella vera; una foto non diventa un PDF; l'OdL di un altro treno non cambia nome per entrare.
+            // Una copia della DDC non parte accanto a quella vera; una foto non diventa un PDF; l'OdL di un altro treno, senza un «Sì», non cambia nome per entrare.
             string[] prima = _c.File(i);
+            _conferma = false;
             _scelti = [File("OdL N°=100001234567 ETR 522 (521-S1)-018 CAB1.pdf")];
-            vm.Dettaglio.Lavori[0].ScegliOrdineCommand.Execute(null);
+            vm.Dettaglio!.Ordini[0].ScegliOrdineCommand.Execute(null);
             Assert.True(await Attesa.FinoA(() => vm.Esiti.Any(e => e.Testo.Contains("di un altro treno"))));
             await vm.AggiungiFileAsync([File("DDC ETR522-017 Cab2 IMC Fiorenza 211226 Verdi M (1).pdf")]);
             Assert.Contains("si allegano da soli", vm.Esiti.Single().Testo);
             _scelti = [File("foto.jpg")];
-            vm.Dettaglio.Lavori[0].ScegliOrdineCommand.Execute(null);
+            vm.Dettaglio!.Ordini[0].ScegliOrdineCommand.Execute(null);
             Assert.True(await Attesa.FinoA(() => vm.Esiti.Any(e => e.Testo.Contains("non è un PDF"))));
             Assert.Equal(prima, _c.File(i));
             Assert.Empty(_c.Anomalie);
             await vm.FermaAsync();
         });
+
+        /// <summary>
+        /// Il file scelto con il pulsante ha il nome dell'OdL di un altro treno: si chiede, e con «Sì» prende quello giusto. Il numero d'avviso dell'altro treno
+        /// non entra. Trascinato invece non si prende, e si dice come fare.
+        /// </summary>
+        [Fact]
+        public void OrdineConIlNomeDiUnAltroTreno_SceltoApposta_SiChiede() => SulThreadWpf(async () =>
+        {
+            const string Altrui = "OdL N°=100009999999 ETR 421-031 CAB1.pdf", Giusto = "OdL ETR 522 (521-S1)-017 Cab1 & Cab2.pdf";
+            var i = _c.Comincia("1", "2");
+            _c.Archivio.Modifica(i.Id, x => x with { TipoIntervento = TipiIntervento.Programmata, Lavori = [.. x.Lavori.Select(l => l with { Avviso = "" })] });
+            var vm = Pagina();
+            await vm.AggiornaStatoAsync();
+            string altrove = Path.Combine(_c.Sito, Altrui), qui = Path.Combine(_c.Treno(i), Altrui);
+            File.WriteAllText(altrove, "odl");
+            var ordine = vm.Dettaglio!.Ordini.Single();
+
+            await vm.AggiungiFileAsync([altrove]);
+            Assert.Empty(_domande);
+            Assert.Contains("(ETR421-031 Cab1): non è stato aggiunto. Se è quello giusto con il nome sbagliato, sceglilo con il pulsante", vm.Esiti.Single().Testo);
+
+            _scelti = [altrove];
+            _conferma = false;
+            ordine.ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => _domande.Count == 1 && vm.Esiti.Single().Testo.EndsWith("non è stato aggiunto.", StringComparison.Ordinal)));
+            Assert.StartsWith($"Dal nome, «{Altrui}» è l'OdL di ETR421-031 Cab1, non di ETR522-017 Cab1 e Cab2.", _domande[0]);
+            Assert.Equal((false, 0), (ordine.HaOrdine, _c.File(i).Length));
+
+            _conferma = true;
+            ordine.ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => ordine.HaOrdine));
+            Assert.All(_c.Archivio.Trova(i.Id)!.Lavori, l => Assert.Equal((Giusto, ""), (l.OrdineDiLavoro, l.Avviso)));
+            Assert.Equal([Giusto], _c.File(i));
+            Assert.True(File.Exists(altrove)); // è la cartella di un altro: non si tocca
+
+            // Già copiato a mano nella cartella del treno: cambia nome lui.
+            ordine.TogliOrdineCommand.Execute(null);
+            File.Delete(Path.Combine(_c.Treno(i), Giusto));
+            File.Move(altrove, qui);
+            _scelti = [qui];
+            ordine.ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => ordine.HaOrdine));
+            Assert.Equal([Giusto], _c.File(i));
+            Assert.Empty(_c.Anomalie);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>
+        /// Con una scadenza avviso e OdL sono gli stessi per le due cabine: una riga sola, e valgono per tutte e due le mail. Con una correttiva ognuna ha i suoi.
+        /// Se sono già diversi non se ne perde nessuno.
+        /// </summary>
+        [Fact]
+        public void Scadenza_UnOrdineSoloPerLeDueCabine() => SulThreadWpf(async () =>
+        {
+            const string Insieme = "OdL N°=100007654321 ETR 522 (521-S1)-017 Cab1 & Cab2.pdf", Seconda = "OdL N°=100001111111 ETR 522 (521-S1)-817 CAB2.pdf";
+            var i = _c.Comincia("1", "2");
+            i = _c.Archivio.Modifica(i.Id, x => x with { Avaria = "", Descrizione = "", Lavori = [.. x.Lavori.Select(l => l with { Avviso = l.Cabina == "1" ? "100007654321" : "" })] })!;
+            var vm = Pagina();
+            await vm.AggiornaStatoAsync();
+            var dettaglio = vm.Dettaglio!;
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista);
+            Intervento Salvato() => _c.Archivio.Trova(i.Id)!;
+            string File(string nome)
+            {
+                System.IO.File.WriteAllText(Path.Combine(_c.Sito, nome), nome);
+                return Path.Combine(_c.Sito, nome);
+            }
+            Assert.Equal((2, "ETR522-017 · Cab2"), (vista.ElencoOrdini.Items.Count, dettaglio.Ordini[1].Titolo));
+
+            dettaglio.AvariaCommand.Execute(dettaglio.Avarie.First(a => a.Testo == "Scadenza 12 mesi"));
+            Disponi(vista);
+            var ordine = dettaglio.Ordini.Single();
+            Assert.Equal((1, "ETR522-017 · Cab1 e Cab2", "100007654321"), (vista.ElencoOrdini.Items.Count, ordine.Titolo, ordine.Avviso));
+            Assert.Equal(["100007654321", "100007654321"], Salvato().Lavori.Select(l => l.Avviso));
+
+            _scelti = [File("OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf")]; // il nome dice una cabina sola, ma vale per il treno
+            ordine.ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => ordine.HaOrdine));
+            Assert.Equal([Insieme, Insieme], Salvato().Lavori.Select(l => l.OrdineDiLavoro));
+            Assert.Equal((0, $"OdL di Cab1 e Cab2: {Insieme} (era «OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf»)"), (_domande.Count, vm.Esiti.Single().Testo));
+            foreach (var lavoro in Salvato().Lavori)
+            {
+                var allegati = AllegatiMail.Cerca(Salvato(), lavoro, _c.Work.Percorso);
+                Assert.Contains(allegati.File, f => Path.GetFileName(f) == Insieme);
+                Assert.DoesNotContain(allegati.Avvisi, a => a.Contains("OdL"));
+            }
+
+            ordine.Avviso = "100002222222"; // si scrive una volta sola, e la riga resta la stessa
+            Assert.Same(ordine, dettaglio.Ordini.Single());
+            Assert.True(await Attesa.FinoA(() => ordine.OrdineDiLavoro == Insieme.Replace("100007654321", "100002222222")));
+            Assert.Equal(["100002222222", "100002222222"], Salvato().Lavori.Select(l => l.Avviso));
+
+            dettaglio.TipoIntervento = TipiIntervento.Correttiva;
+            Disponi(vista);
+            Assert.Equal((2, 2), (dettaglio.Ordini.Count, vista.ElencoOrdini.Items.Count));
+            Assert.Equal(dettaglio.Ordini[0].OrdineDiLavoro, dettaglio.Ordini[1].OrdineDiLavoro);
+            _scelti = [File(Seconda)];
+            dettaglio.Ordini[1].ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => dettaglio.Ordini[1].OrdineDiLavoro == Seconda));
+            Assert.Equal(("100002222222", "100001111111"), (dettaglio.Ordini[0].Avviso, dettaglio.Ordini[1].Avviso));
+
+            dettaglio.TipoIntervento = TipiIntervento.Programmata; // due avvisi e due file: si vedono tutti e due
+            Assert.Equal(["100002222222", "100001111111"], dettaglio.Ordini.Select(o => o.Avviso));
+            dettaglio.Ordini[1].Avviso = "";
+            Assert.Equal(2, dettaglio.Ordini.Count); // chi sta riscrivendo il numero non se lo vede cambiare
+            dettaglio.Ordini[1].TogliOrdineCommand.Execute(null);
+            Assert.Equal(("ETR522-017 · Cab1 e Cab2", "100002222222", true), (dettaglio.Ordini.Single().Titolo, dettaglio.Ordini[0].Avviso, dettaglio.Ordini[0].HaOrdine));
+            dettaglio.Ordini[0].TogliOrdineCommand.Execute(null);
+            Assert.All(Salvato().Lavori, l => Assert.Null(l.OrdineDiLavoro));
+            Assert.Empty(_c.Anomalie);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>In una scadenza un OdL lasciato sulla pagina vale per il treno, e di una scansione si chiede una volta sola; due insieme sono uno per cabina.</summary>
+        [Fact]
+        public void Scadenza_OrdiniTrascinati() => SulThreadWpf(async () =>
+        {
+            var i = _c.Comincia("1", "2");
+            _c.Archivio.Modifica(i.Id, x => x with { TipoIntervento = TipiIntervento.Programmata, Lavori = [.. x.Lavori.Select(l => l with { Avviso = "" })] });
+            var vm = Pagina();
+            string File(string nome)
+            {
+                System.IO.File.WriteAllText(Path.Combine(_c.Sito, nome), nome);
+                return Path.Combine(_c.Sito, nome);
+            }
+            string?[] Ordini() => [.. _c.Archivio.Trova(i.Id)!.Lavori.Select(l => l.OrdineDiLavoro)];
+
+            await vm.AggiungiFileAsync([File("Scan_0001.pdf"), File("collaudo.pdf")]);
+            Assert.StartsWith("«Scan_0001.pdf» è la scansione dell'OdL di ETR522-017 Cab1 e Cab2?", Assert.Single(_domande));
+            Assert.Equal(["OdL ETR 522 (521-S1)-017 Cab1 & Cab2.pdf", "OdL ETR 522 (521-S1)-017 Cab1 & Cab2.pdf"], Ordini());
+            Assert.Contains(vm.Esiti, e => e.Testo.StartsWith("Manca il numero dell'avviso di Cab1 e Cab2", StringComparison.Ordinal));
+
+            vm.Dettaglio!.Ordini.Single().TogliOrdineCommand.Execute(null);
+            string uno = "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf", due = "OdL N°=100001111111 ETR 522 (521-S1)-817 CAB2.pdf";
+            await vm.AggiungiFileAsync([File(uno), File(due)]);
+            Assert.Equal([uno, due], Ordini());
+            Assert.Equal(["100007654321", "100001111111"], vm.Dettaglio.Ordini.Select(o => o.Avviso));
+            Assert.Single(_domande);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Due treni in scadenza: ognuno ha il suo OdL.</summary>
+        [Fact]
+        public void Scadenza_DueTreniRestanoSeparati()
+        {
+            var i = InterventoDiProva.Crea("1", "2") with { TipoIntervento = TipiIntervento.Programmata };
+            i = i with { Lavori = [i.Lavori[0] with { Avviso = "100007654321", OrdineDiLavoro = "a.pdf" }, i.Lavori[1] with { Treno = "18", Avviso = "" }] };
+            Assert.Same(i, i.ConOrdineUnico());
+            Assert.Equal(["17", "18"], i.PerOrdine().Select(g => g.Single().Treno));
+        }
 
         /// <summary>Un OdL aperto in un altro programma non si può rinominare: resta com'è, e la mail lo dice.</summary>
         [Fact]
@@ -244,7 +402,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
                 i = _c.Archivio.Modifica(i.Id, x => x with { Lavori = [x.Lavori[0] with { OrdineDiLavoro = "scan.pdf" }] })!;
                 var vm = Pagina();
                 await vm.AggiornaStatoAsync();
-                Assert.Equal("scan.pdf", vm.Dettaglio!.Lavori[0].OrdineDiLavoro);
+                Assert.Equal("scan.pdf", vm.Dettaglio!.Ordini[0].OrdineDiLavoro);
                 Assert.Contains(AllegatiMail.Cerca(_c.Archivio.Trova(i.Id)!, _c.Archivio.Trova(i.Id)!.Lavori[0], _c.Work.Percorso).Avvisi, a => a.Contains("si chiama ancora «scan.pdf»"));
                 await vm.FermaAsync();
             }
@@ -456,7 +614,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             var vm = Pagina();
             var i = _c.Comincia("2");
             await vm.AggiornaStatoAsync();
-            var cabina = vm.Dettaglio!.Lavori.Single();
+            var cabina = vm.Dettaglio!.Ordini.Single();
             Assert.Equal((false, "Scegli il PDF…"), (cabina.HaOrdine, cabina.ScegliOrdine));
 
             string scan = Path.Combine(_c.Work.Percorso, "scan.pdf");
@@ -496,7 +654,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
                 vista.Measure(new Size(larghezza, 2200));
                 vista.Arrange(new Rect(0, 0, larghezza, 2200));
                 vista.UpdateLayout();
-                FrameworkElement[] ordine = [vista.LstImpianto, vista.ElencoLavori, vista.TestiAvaria, vista.TxtAvaria, vista.TestiDescrizione, vista.TxtDescrizione, vista.DataAvaria, vista.OraAvaria,
+                FrameworkElement[] ordine = [vista.LstImpianto, vista.ElencoOrdini, vista.TestiAvaria, vista.TxtAvaria, vista.TestiDescrizione, vista.TxtDescrizione, vista.DataAvaria, vista.OraAvaria, vista.DataGiorno, vista.TxtTecnico,
                     vista.OraInizio, vista.OraFine, vista.TempoEffettivo, vista.ChkTempo, vista.SceltaStrumenti, vista.ElencoPassi, vista.TxtAvvisoTimbro, vista.BtnCompilaReport, vista.BtnCompilaDdc, vista.ChkSostituzione];
                 Point[] posti = [.. ordine.Select(e => e.TransformToAncestor(vista.PannelloDati).Transform(new Point(0, e.ActualHeight / 2)))];
                 for (int n = 1; n < posti.Length; n++)
@@ -552,6 +710,134 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.FermaAsync();
         });
 
+        /// <summary>
+        /// Lasciando i «Dati» Report, DDC e NC si compilano da soli, tornando a cambiarli si aggiornano, e la mail li trova. Il pulsante «Completa intervento»
+        /// non c'è più.
+        /// </summary>
+        [Fact]
+        public void LasciandoIDati_IDocumentiSiAggiornanoDaSoli() => SulThreadWpf(async () =>
+        {
+            _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
+            var vm = Pagina();
+            var i = _c.Comincia("1", "2");
+            _c.Archivio.Modifica(i.Id, x => x with { Avaria = "", Descrizione = "" });
+            await vm.AggiornaStatoAsync();
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista);
+            Assert.DoesNotContain(Discendenti(vista).OfType<TextBlock>(), t => t.Text.Contains("Completa intervento", StringComparison.Ordinal));
+            (int, int, int) Fatti() => (_c.Report.Generazioni, _c.Ddc.Generazioni, _c.Nc.Generazioni);
+            string Report() => File.ReadAllText(Path.Combine(_c.Treno(i), NomiFiorenza.Report(_c.Archivio.Trova(i.Id)!, i.Lavori[0])));
+            async Task Passa(SchedaIntervento scheda) // come con un clic, e si aspetta che abbia finito
+            {
+                vm.ApriSchedaCommand.Execute(vm.Dettaglio!.Schede[(int)scheda]);
+                await vm.AggiornaDocumentiAsync();
+                Assert.True(await Attesa.FinoA(() => !vm.InCorso));
+                await vm.AggiornaStatoAsync();
+            }
+
+            await Passa(SchedaIntervento.Email); // dati a metà: nessun documento, e si dice che cosa manca
+            Assert.Equal((TonoEsito.Avviso, "Documenti non ancora compilati: lo saranno da soli quando i «Dati» sono completi. Mancano l'avaria e la descrizione dell'intervento."), (vm.Esiti.Single().Tono, vm.Esiti[0].Testo));
+            Assert.Equal((0, 0, 0), Fatti());
+            Assert.Empty(_operazioni);
+
+            await Passa(SchedaIntervento.Dati);
+            vm.Dettaglio!.AvariaCommand.Execute(TestiRicorrenti.Avarie.Single(a => a.Etichetta == "Scadenza 12 mesi"));
+            Assert.Equal((0, 0, 0), Fatti()); // scrivendo non parte niente
+            await vm.AggiornaStatoAsync();
+            Assert.Equal("Dati completi: i documenti si compilano da soli passando alla scheda dopo.", vm.Dettaglio.ProssimoPasso);
+            await Passa(SchedaIntervento.Report);
+            Assert.Equal((1, 1, 0), Fatti());
+            Assert.Equal(("compilato", "compilata, da firmare"), (Riga(vm, "Report"), Riga(vm, "DDC")));
+            Assert.Equal(["compilazione dei documenti", "fine"], _operazioni);
+
+            await Passa(SchedaIntervento.Email); // già a posto: niente, e il resoconto di prima resta
+            await Passa(SchedaIntervento.Dati);
+            await Passa(SchedaIntervento.LogDump);
+            Assert.Equal((1, 1, 0), Fatti());
+            Assert.Contains(vm.Esiti, e => e.Testo == "Report Cab1 e Cab2: compilato");
+
+            // La DDC firmata a mano resta quella; cambiati i dati si rifà il Report, con la NC del componente aggiunto.
+            _c.Firma(i);
+            await Passa(SchedaIntervento.Dati);
+            vm.Dettaglio.Descrizione = "cambiata";
+            _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[1], l => l with { Sostituzioni = [new("PIASTRA", "1", "111", "222", "3")] }));
+            await Passa(SchedaIntervento.Email);
+            Assert.Equal((2, 1, 1), Fatti());
+            Assert.Contains("B28=cambiata", Report());
+            Assert.Equal("firmata", Riga(vm, "DDC"));
+
+            // Corretto a mano, quel campo resta così: la riga del documento lo dice.
+            _c.Archivio.Modifica(i.Id, x => x with { Correzioni = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["ddc/17"] = new Dictionary<string, string> { ["convoglio"] = "018" } } });
+            await vm.AggiornaStatoAsync();
+            Assert.EndsWith(" · 1 correzione a mano vale più dei «Dati»: si cambia con «Correggi…»", Riga(vm, "DDC"));
+            _c.Archivio.Modifica(i.Id, x => x with { Correzioni = new Dictionary<string, IReadOnlyDictionary<string, string>>() });
+
+            // Cambiati senza lasciare i «Dati», ci pensa «Prepara mail»: gli allegati sono sempre quelli di adesso.
+            await Passa(SchedaIntervento.Dati);
+            vm.Dettaglio.Descrizione = "cambiata ancora";
+            vm.Scheda = SchedaIntervento.Email;
+            await EseguiAsync(vm, vm.MailCommand);
+            Assert.Contains("B28=cambiata ancora", Report());
+            Assert.Equal(2, _c.Posta.Aperte.Count);
+            Assert.Equal(["DDC", "NC", "Report"], _c.Posta.Aperte[1].Allegati.Select(a => Path.GetFileName(a).Split(' ')[0]).Order(StringComparer.Ordinal));
+            Assert.Empty(_domande);
+            Assert.Empty(_c.Anomalie);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Con le mail già preparate i documenti sono quelli spediti: passare da una scheda all'altra non li rifà. Cambiando i dati sì, e si avvisa per le mail.</summary>
+        [Fact]
+        public void InterventoChiuso_SiRifaSoloSeCambianoIDati() => SulThreadWpf(async () =>
+        {
+            _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
+            var i = _c.Comincia("1");
+            await _c.Catena.DocumentiAsync(i.Id, _ => { }, CancellationToken.None);
+            await _c.Catena.MailAsync(i.Id, _ => { }, CancellationToken.None);
+            // Come dopo una versione nuova, che scrive un campo in un altro modo: il documento risulta di altri dati.
+            _c.Archivio.Modifica(i.Id, x => x with { Generati = x.Generati.ToDictionary(g => g.Key, g => g.Value with { Dati = "di prima" }) });
+            var vm = Pagina();
+            await vm.AggiornaStatoAsync();
+            Assert.Equal("documenti da rifare", vm.Dettaglio!.Schede[0].Stato);
+            Assert.StartsWith("Le mail sono già preparate, ma i documenti non sono più quelli", vm.Dettaglio.ProssimoPasso);
+
+            vm.ApriSchedaCommand.Execute(vm.Dettaglio.Schede[2]);
+            await vm.AggiornaDocumentiAsync();
+            Assert.Equal((1, 1, 0), (_c.Report.Generazioni, _c.Ddc.Generazioni, vm.Esiti.Count));
+
+            vm.ApriSchedaCommand.Execute(vm.Dettaglio.Schede[0]);
+            vm.Dettaglio.Descrizione = "corretta dopo la mail";
+            vm.ApriSchedaCommand.Execute(vm.Dettaglio.Schede[2]);
+            await vm.AggiornaDocumentiAsync();
+            Assert.True(await Attesa.FinoA(() => !vm.InCorso && vm.Esiti.Count > 0));
+            Assert.Equal((2, 2), (_c.Report.Generazioni, _c.Ddc.Generazioni));
+            Assert.StartsWith("Le mail già aperte in Outlook hanno i documenti di prima", vm.Esiti[^1].Testo);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Cambiati i dati mentre si compilava, appena finito si ricompila: il documento non resta indietro.</summary>
+        [Fact]
+        public void CambiatiMentreSiCompila_SiRifannoSubitoDopo() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1");
+            await vm.AggiornaStatoAsync();
+            var via = new TaskCompletionSource();
+            var primo = vm.EseguiAsync("compilazione dei documenti", async (id, avanzamento, annullamento) =>
+            {
+                var esiti = await _c.Catena.DocumentiAsync(id, avanzamento, annullamento);
+                await via.Task;
+                return esiti;
+            });
+            vm.Dettaglio!.Descrizione = "cambiata intanto";
+            vm.ApriSchedaCommand.Execute(vm.Dettaglio.Schede[1]);
+            Assert.True(vm.InCorso);
+            via.SetResult();
+            await primo;
+            string report = Path.Combine(_c.Treno(i), NomiFiorenza.Report(i, i.Lavori[0]));
+            Assert.True(await Attesa.FinoA(() => !vm.InCorso && File.ReadAllText(report).Contains("B28=cambiata intanto", StringComparison.Ordinal)));
+            await vm.FermaAsync();
+        });
+
         /// <summary>LOG e DUMP sono l'ultimo passo: senza file scaricati non è mai un avviso né «il prossimo», con i file sì, ma dopo la mail.</summary>
         [Fact]
         public void LogDump_UltimoPassoEFacoltativo() => SulThreadWpf(async () =>
@@ -569,7 +855,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
             await _c.Catena.DocumentiAsync(i.Id, _ => { }, CancellationToken.None);
             _c.Firma(i);
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Archivio.Modifica(i.Id, x => x with { TicketNelReport = [.. x.Lavori.Select(l => l.Ticket)] });
             await vm.AggiornaStatoAsync();
             Assert.Equal([true, true, true, false], vm.Dettaglio.Schede.Select(s => s.Fatto));
@@ -681,7 +967,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
             Assert.Equal((Visibility.Visible, Visibility.Visible, Visibility.Collapsed), (vista.PannelloIntervento.Visibility, vista.PannelloDati.Visibility, vista.PannelloReport.Visibility));
             Assert.Equal(("ETR522-017 Cab1 e Cab2", "Eseguire ADR", Impianti.Fiorenza), (vista.TxtTitolo.Text, vista.TxtAvaria.Text, vista.LstImpianto.SelectedItem));
-            Assert.Equal((2, 4), (vista.ElencoLavori.Items.Count, vista.ElencoSchede.Items.Count));
+            Assert.Equal((2, 4), (vista.ElencoOrdini.Items.Count, vista.ElencoSchede.Items.Count));
             Assert.Equal((3, 3, 2), (vista.PassiLogDump.Items.Count, vista.ElencoPassi.Items.Count, vista.PassiEmail.Items.Count)); // cartelle, ZIP e rete; 2 documenti e NC; 2 mail
             vista.TxtDescrizione.Text = "scritta nella pagina";
             vista.LstImpianto.SelectedItem = Impianti.Camnago;
@@ -863,14 +1149,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.FermaAsync();
         });
 
-        /// <summary>Gli strumenti dell'ultimo lavoro dello stesso genere si rimettono con un clic, con la scadenza di adesso.</summary>
+        /// <summary>Gli strumenti dell'ultimo lavoro dello stesso genere si rimettono con un clic, con la scadenza di adesso e senza quelli scaduti.</summary>
         [Fact]
         public void Strumenti_ComeLUltimaVolta() => SulThreadWpf(async () =>
         {
             Strumento Chiave(int anno) => new(1, "Chiave", "ABC 123", new DateOnly(anno, 7, 16), "");
-            _strumenti = [Chiave(2028), new(2, "Generatore", "GEN 1", null, "")];
+            Strumento scaduto = new(3, "Pinza", "PIN 1", DateOnly.FromDateTime(InterventoDiProva.Giorno).AddDays(-1), "");
+            _strumenti = [Chiave(2028), new(2, "Generatore", "GEN 1", null, ""), scaduto];
             var primo = _c.Comincia("1");
-            _c.Archivio.Modifica(primo.Id, x => x with { Strumenti = [Chiave(2027), new(9, "Tolto dal database", "ZZZ", null, "")] });
+            _c.Archivio.Modifica(primo.Id, x => x with { Strumenti = [Chiave(2027), new(9, "Tolto dal database", "ZZZ", null, ""), scaduto] });
             var secondo = _c.Archivio.Aggiungi(InterventoDiProva.Crea("2") with { Id = "secondo" });
             var vm = Pagina();
             vm.Scegli(secondo.Id);

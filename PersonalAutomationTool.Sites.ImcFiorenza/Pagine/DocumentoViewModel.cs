@@ -160,8 +160,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>«Sostituzione componenti»; null se il documento non parla di apparati.</summary>
         public ApparatiDocumentoViewModel? Apparati { get; }
 
-        /// <summary>Il riquadro si vede solo sopra una pagina aperta.</summary>
-        public bool HaApparati => Apparati is not null && Pronto;
+        /// <summary>Il riquadro si vede solo sopra una pagina aperta, e se gli apparati non sono già scelti nei «Dati» di un intervento.</summary>
+        public bool HaApparati => Apparati is not null && Pronto && !ApparatiDaiDati;
+
+        private bool ApparatiDaiDati => Collegato && _documento.Componenti is { DaiDati: true };
+
+        private void AllineaApparati()
+        {
+            foreach (var campo in Campi) campo.DaiDati = campo.DalCatalogo && ApparatiDaiDati;
+            OnPropertyChanged(nameof(HaApparati));
+        }
 
         public BitmapSource? Pagina => _modello?.Pagina;
         public double LarghezzaPagina => _modello?.Formato.Width ?? 0;
@@ -245,8 +253,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             Campi = [.. modello.Campi.Select(c => new CampoViewModel(_documento, c, _profilo, OnCampoModificato) { DalCatalogo = Apparati?.DalCatalogo(c.Id) == true })];
             foreach (var campo in Campi)
                 if (scritti.TryGetValue(campo.Campo.Id, out var valore) && (campo.Campo.Tipo != TipoCampo.Scelta || campo.Campo.Scelte.Contains(valore))) campo.Valore = valore;
-            foreach (string proprieta in new[] { nameof(Campi), nameof(Pagina), nameof(LarghezzaPagina), nameof(AltezzaPagina), nameof(Pronto), nameof(HaApparati), nameof(Sottotitolo), nameof(Avvisi), nameof(HaAvvisi) })
+            foreach (string proprieta in new[] { nameof(Campi), nameof(Pagina), nameof(LarghezzaPagina), nameof(AltezzaPagina), nameof(Pronto), nameof(Sottotitolo), nameof(Avvisi), nameof(HaAvvisi) })
                 OnPropertyChanged(proprieta);
+            AllineaApparati();
             AllineaTimbro();
             if (_collegamento is not null && _collegati is null) RiempiDaIntervento();
             else Apparati?.Allinea();
@@ -299,6 +308,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             FileApribile = false;
             Mostra(string.Empty, errore: false);
             foreach (string proprieta in new[] { nameof(Collegamento), nameof(Collegato), nameof(TestoGeneraPdf) }) OnPropertyChanged(proprieta);
+            AllineaApparati();
             AllineaTimbro();
         }
 
@@ -307,7 +317,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             foreach (var campo in Campi)
             {
                 campo.DaCorreggere = false;
-                campo.Valore = _collegamento!.Correzioni.TryGetValue(campo.Campo.Id, out var corretto) && DocumentiIntervento.Ammesso(campo.Campo, corretto)
+                // Un apparato che si sceglie nei «Dati» è sempre quello: una vecchia correzione qui non si potrebbe più togliere.
+                campo.Valore = !campo.DaiDati && _collegamento!.Correzioni.TryGetValue(campo.Campo.Id, out var corretto) && DocumentiIntervento.Ammesso(campo.Campo, corretto)
                     ? corretto : DallIntervento(campo);
             }
             _collegati = Campi.ToDictionary(c => c.Campo.Id, c => c.Valore);
@@ -341,7 +352,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 foreach (var campo in Campi) campo.DaCorreggere = problema.Campi.Contains(campo.Campo.Id);
                 FileApribile = false;
-                Mostra($"Documento non generato. {problema.Motivo}.", errore: true);
+                Mostra($"Documento non generato. {problema.Motivo}.{(ApparatiDaiDati ? " Gli apparati si scelgono nei «Dati» dell'intervento." : string.Empty)}", errore: true);
                 return;
             }
 

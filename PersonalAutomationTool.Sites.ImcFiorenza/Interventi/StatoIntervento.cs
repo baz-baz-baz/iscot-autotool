@@ -64,9 +64,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         {
             ArgumentNullException.ThrowIfNull(i);
             if (CatenaIntervento.Manca(i) is { } manca) return manca;
-            if (Documenti.Any(d => d.Stato is StatoDocumento.Mancante or StatoDocumento.Superato or StatoDocumento.AltroTimbro)) return "Premi «Completa intervento»: compila i documenti e prepara le mail.";
-            if (Documenti.Any(d => d.DaFirmare)) return "Firma la DDC e salvala con lo stesso nome, poi premi «Completa intervento» per le mail.";
-            return i.Concluso ? "Controlla le mail in Outlook e inviale." : "La DDC è firmata: premi «Completa intervento» per preparare le mail.";
+            if (Documenti.Any(d => d.Stato is StatoDocumento.Mancante or StatoDocumento.Superato or StatoDocumento.AltroTimbro))
+                return i.Concluso ? "Le mail sono già preparate, ma i documenti non sono più quelli: se servono aggiornati, premi di nuovo «Prepara mail»."
+                    : "Dati completi: i documenti si compilano da soli passando alla scheda dopo.";
+            if (i.Concluso) return "Controlla le mail in Outlook e inviale.";
+            return Documenti.Any(d => d.DaFirmare) ? "Firma la DDC e salvala con lo stesso nome, poi premi «Prepara mail» nella scheda «Email»." : "Documenti pronti: premi «Prepara mail» nella scheda «Email».";
         }
     }
 }

@@ -136,19 +136,72 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         }
     }
 
-    /// <summary>Il lavoro su una cabina: avviso, ordine di lavoro, apparati sostituiti.</summary>
+    /// <summary>L'avviso e l'ordine di lavoro del cliente: di una cabina, o di tutto il treno se è una scadenza.</summary>
+    public sealed class OrdineViewModel : ViewModelBase
+    {
+        private readonly Action<Func<Intervento, Intervento>> _modifica;
+        private readonly string _tipo;
+        private IReadOnlyList<LavoroCabina> _lavori;
+
+        internal OrdineViewModel(string tipo, IReadOnlyList<LavoroCabina> lavori, Action<Func<Intervento, Intervento>> modifica, Action<OrdineViewModel> scegli)
+        {
+            (_tipo, _lavori, _modifica) = (tipo, lavori, modifica);
+            ScegliOrdineCommand = new RelayCommand(_ => scegli(this));
+            TogliOrdineCommand = new RelayCommand(_ => _modifica(i => Con(i, l => l with { OrdineDiLavoro = null }).ConOrdineUnico()));
+        }
+
+        /// <summary>Le cabine per cui vale.</summary>
+        internal IReadOnlyList<LavoroCabina> Lavori
+        {
+            get => _lavori;
+            set
+            {
+                if (_lavori.SequenceEqual(value)) return;
+                _lavori = value;
+                OnPropertyChanged(string.Empty);
+            }
+        }
+
+        public ICommand ScegliOrdineCommand { get; }
+
+        /// <summary>L'OdL non si allega più; il file resta nella cartella del treno.</summary>
+        public ICommand TogliOrdineCommand { get; }
+
+        public string Titolo => $"{NomiFiorenza.Treno(_tipo, _lavori[0].Treno)} · {string.Join(" e ", _lavori.Select(l => $"Cab{l.Cabina}"))}";
+        public string Sottotitolo => string.Join(" · ", new[]
+        {
+            string.Join(" e ", _lavori.SelectMany(l => l.AltriTicket.Prepend(l.Ticket)).Distinct().Select(t => $"SR{t}")),
+            string.Join(" e ", _lavori.Select(l => l.Software).Where(s => s.Length > 0).Distinct()),
+        }.Where(t => t.Length > 0));
+
+        public string Avviso
+        {
+            get => _lavori[0].Avviso;
+            set
+            {
+                string avviso = (value ?? string.Empty).Trim();
+                if (avviso != Avviso) _modifica(i => Con(i, l => l with { Avviso = avviso }));
+            }
+        }
+
+        public string OrdineDiLavoro => _lavori[0].OrdineDiLavoro ?? "Nessuno: trascina qui il PDF, o sceglilo";
+        public bool HaOrdine => _lavori[0].OrdineDiLavoro is not null;
+        public string ScegliOrdine => HaOrdine ? "Sostituisci…" : "Scegli il PDF…";
+
+        private Intervento Con(Intervento i, Func<LavoroCabina, LavoroCabina> modifica) => _lavori.Aggregate(i, (attuale, l) => attuale.Con(l, modifica));
+    }
+
+    /// <summary>Il lavoro su una cabina: gli apparati sostituiti.</summary>
     public sealed class LavoroViewModel : ViewModelBase
     {
         private readonly Action<Func<Intervento, Intervento>> _modifica;
         private readonly string _tipo;
         private LavoroCabina _lavoro;
 
-        internal LavoroViewModel(string tipo, LavoroCabina lavoro, Action<Func<Intervento, Intervento>> modifica, Action<LavoroViewModel> scegliOrdine, Func<FamigliaTreni, CatalogoComponenti?> cataloghi)
+        internal LavoroViewModel(string tipo, LavoroCabina lavoro, Action<Func<Intervento, Intervento>> modifica, Func<FamigliaTreni, CatalogoComponenti?> cataloghi)
         {
             (_tipo, _lavoro, _modifica, Cataloghi) = (tipo, lavoro, modifica, cataloghi);
             Famiglia = Famiglie.Di(tipo);
-            ScegliOrdineCommand = new RelayCommand(_ => scegliOrdine(this));
-            TogliOrdineCommand = new RelayCommand(_ => Modifica(l => l with { OrdineDiLavoro = null }));
             AltroApparatoCommand = new RelayCommand(_ => Modifica(l => l with { Sostituzioni = [.. l.Sostituzioni, TestiRicorrenti.Prossimo(l, Famiglia is { } famiglia ? cataloghi(famiglia) : null)] }));
             Sostituzioni = Viste();
         }
@@ -187,20 +240,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             }
         }
 
-        public ICommand ScegliOrdineCommand { get; }
-
-        /// <summary>L'OdL non si allega più; il file resta nella cartella del treno.</summary>
-        public ICommand TogliOrdineCommand { get; }
         public ICommand AltroApparatoCommand { get; }
 
         public string Titolo => $"{NomiFiorenza.Treno(_tipo, _lavoro.Treno)} · Cab{_lavoro.Cabina}";
-        public string Sottotitolo => string.Join(" · ", new[] { string.Join(" e ", _lavoro.AltriTicket.Prepend(_lavoro.Ticket).Select(t => $"SR{t}")), _lavoro.Software }.Where(t => t.Length > 0));
-
-        public string Avviso { get => _lavoro.Avviso; set => Modifica(l => l with { Avviso = (value ?? string.Empty).Trim() }); }
-
-        public string OrdineDiLavoro => _lavoro.OrdineDiLavoro ?? "Nessuno: trascina qui il PDF, o sceglilo";
-        public bool HaOrdine => _lavoro.OrdineDiLavoro is not null;
-        public string ScegliOrdine => HaOrdine ? "Sostituisci…" : "Scegli il PDF…";
 
         public bool SenzaComponenti => _lavoro.Sostituzioni.Count == 0;
 
@@ -228,20 +270,24 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private readonly ArchivioInterventi _archivio;
         private readonly ProfiloFiorenza _profilo;
         private readonly Func<FamigliaTreni, CatalogoComponenti?> _cataloghi;
+        private readonly Intervento _aperto;
         private Intervento _intervento;
         private StatoIntervento? _stato;
         private readonly Func<string, bool> _conferma;
+        private readonly Action<OrdineViewModel> _scegliOrdine;
         private bool _componenti;
 
-        internal DettaglioInterventoViewModel(ArchivioInterventi archivio, Intervento intervento, Action<LavoroViewModel> scegliOrdine, Action<string> togliAllegato, SceltaStrumentiViewModel strumenti,
+        internal DettaglioInterventoViewModel(ArchivioInterventi archivio, Intervento intervento, Action<OrdineViewModel> scegliOrdine, Action<string> togliAllegato, SceltaStrumentiViewModel strumenti,
                                               Func<FamigliaTreni, CatalogoComponenti?> cataloghi, ProfiloFiorenza profilo, Func<string, bool> conferma)
         {
-            (_archivio, _intervento, Strumenti, _cataloghi, _profilo, _conferma) = (archivio, intervento, strumenti, cataloghi, profilo, conferma);
+            (_archivio, _intervento, Strumenti, _cataloghi, _profilo, _conferma, _scegliOrdine) = (archivio, intervento, strumenti, cataloghi, profilo, conferma, scegliOrdine);
+            _aperto = intervento;
             _componenti = HaComponenti(intervento);
             AllineaStrumenti(sempre: true);
             strumenti.Cambiata += () => Modifica(i => i with { Strumenti = strumenti.Usati });
             AllineaPassi();
-            Lavori = [.. intervento.Lavori.Select(l => new LavoroViewModel(intervento.Tipo, l, Modifica, scegliOrdine, cataloghi))];
+            Lavori = [.. intervento.Lavori.Select(l => new LavoroViewModel(intervento.Tipo, l, Modifica, cataloghi))];
+            AllineaOrdini();
             AvariaCommand = new RelayCommand(t => { if (t is TestoRicorrente testo) Applica(testo); });
             DescrizioneCommand = new RelayCommand(t => { if (t is TestoRicorrente testo) Descrizione = testo.Testo; });
             AvariaOggiCommand = new RelayCommand(_ => DataAvaria = DateTime.Today);
@@ -252,6 +298,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         internal Intervento Intervento => _intervento;
 
+        /// <summary>Da quando è a video è cambiato qualcosa che si legge nei documenti, nome dei file compreso.</summary>
+        internal bool DocumentiCambiati
+        {
+            get
+            {
+                IEnumerable<string> Impronte(Intervento i) => DocumentiIntervento.Previsti(i, _profilo).Select(d => $"{string.Join('|', d.File)} {DocumentiIntervento.ImprontaDati(i, d, _profilo)}");
+                return !Impronte(_aperto).SequenceEqual(Impronte(_intervento));
+            }
+        }
+
         /// <summary>L'intervento è cambiato, qui o altrove.</summary>
         internal void Aggiorna(Intervento intervento)
         {
@@ -259,6 +315,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             _intervento = intervento;
             _componenti |= HaComponenti(intervento); // aggiunti dalla pagina della NC; tolto l'ultimo, la sezione resta aperta
             foreach (var (vista, lavoro) in Lavori.Zip(intervento.Lavori)) vista.Lavoro = lavoro;
+            AllineaOrdini();
             AllineaStrumenti(sempre: false);
             AllineaPassi();
             OnPropertyChanged(string.Empty);
@@ -267,6 +324,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private void Modifica(Func<Intervento, Intervento> modifica)
         {
             if (_archivio.Modifica(Id, modifica) is { } nuovo) Aggiorna(nuovo);
+        }
+
+        /// <summary>Le righe si rifanno solo quando cambiano le cabine di una: chi scrive l'avviso non perde il cursore.</summary>
+        private void AllineaOrdini()
+        {
+            IReadOnlyList<LavoroCabina>[] gruppi = [.. _intervento.PerOrdine()];
+            static IEnumerable<string> Cabine(IEnumerable<IReadOnlyList<LavoroCabina>> gruppi) => gruppi.Select(g => string.Join("|", g.Select(l => $"{l.Treno} {l.Cabina}")));
+            if (!Cabine(gruppi).SequenceEqual(Cabine(Ordini.Select(o => o.Lavori)))) Ordini = [.. gruppi.Select(g => new OrdineViewModel(_intervento.Tipo, g, Modifica, _scegliOrdine))];
+            else foreach (var (vista, lavori) in Ordini.Zip(gruppi)) vista.Lavori = lavori;
         }
 
         private CatalogoComponenti? Catalogo => Famiglie.Di(_intervento.Tipo) is { } famiglia ? _cataloghi(famiglia) : null;
@@ -302,18 +368,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         public ICommand DescrizioneCommand { get; }
 
         /// <summary>Con l'avaria arrivano il tipo di intervento e, per i lavori sempre uguali, la descrizione.</summary>
-        public string Avaria { get => _intervento.Avaria; set { if (value != Avaria) Modifica(i => TestiRicorrenti.Applica(i, value ?? string.Empty)); } }
+        public string Avaria { get => _intervento.Avaria; set { if (value != Avaria) Modifica(i => TestiRicorrenti.Applica(i, value ?? string.Empty).ConOrdineUnico()); } }
         public string Descrizione { get => _intervento.Descrizione; set { if (value != Descrizione) Modifica(i => i with { Descrizione = value ?? string.Empty }); } }
 
         private void Applica(TestoRicorrente avaria)
         {
             bool sostituisci = !TestiRicorrenti.DescrizioneSua(_intervento) ||
                 _conferma($"Sostituire la descrizione che hai scritto con quella di «{avaria.Etichetta}»?\n\n{TestiRicorrenti.Proponi(avaria.Testo).Descrizione}\n\nCon «No» resta la tua.");
-            Modifica(i => TestiRicorrenti.Applica(i, avaria, sostituisci));
+            Modifica(i => TestiRicorrenti.Applica(i, avaria, sostituisci).ConOrdineUnico());
         }
 
         public IReadOnlyList<string> Tipi => TipiIntervento.Tutti;
-        public string TipoIntervento { get => _intervento.TipoIntervento; set { if (value is not null && value != TipoIntervento) Modifica(i => i with { TipoIntervento = value }); } }
+        public string TipoIntervento { get => _intervento.TipoIntervento; set { if (value is not null && value != TipoIntervento) Modifica(i => (i with { TipoIntervento = value }).ConOrdineUnico()); } }
 
         // ------------------------------------------------------------------ date e orari
 
@@ -356,6 +422,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private static string TempoScritto(Intervento i) => Precompilazione.Durata(i) is { } durata ? DataOra.Testo(durata) : string.Empty;
 
         // ------------------------------------------------------------------ cabine e componenti
+
+        /// <summary>Avviso e ordine di lavoro: una riga per cabina, una sola per tutto il treno se è una scadenza.</summary>
+        public IReadOnlyList<OrdineViewModel> Ordini { get; private set; } = [];
 
         public IReadOnlyList<LavoroViewModel> Lavori { get; }
         public bool PiuLavori => Lavori.Count > 1;
@@ -504,6 +573,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     StatoDocumento.Firmato => (LivelloStato.Ok, r.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc ? "firmata" : "modificato a mano"),
                     _ => (LivelloStato.Errore, "firmato, ma poi l'intervento è cambiato"),
                 };
+                if (DocumentiIntervento.SopraIDati(_intervento, r.Documento) is > 0 and int aMano)
+                    testo += $" · {(aMano == 1 ? "1 correzione a mano vale" : $"{aMano} correzioni a mano valgono")} più dei «Dati»: si cambia con «Correggi…»";
                 string file = Path.Combine(work, r.Documento.File[0]);
                 return new RigaPasso(SchedaIntervento.Dati, livello, r.Documento.Nome, testo, r.Stato == StatoDocumento.Mancante ? null : new RelayCommand(_ => apri(file)), new RelayCommand(_ => correggi(r.Documento)));
             }));

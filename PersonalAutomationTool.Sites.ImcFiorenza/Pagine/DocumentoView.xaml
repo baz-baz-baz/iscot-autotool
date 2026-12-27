@@ -239,7 +239,7 @@
             <!-- ===== La pagina ===== -->
             <ScrollViewer x:Name="Scorrimento" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <StackPanel>
-                <!-- Gli apparati: gli stessi campi di ricerca dell'intervento, che scrivono nelle celle della pagina. -->
+                <!-- Gli apparati: gli stessi campi di ricerca dell'intervento, che scrivono nelle celle della pagina. Il Report di un intervento li ha già dai «Dati». -->
                 <Border x:Name="RiquadroComponenti" Style="{StaticResource TemaCard}" MaxWidth="1100" Margin="28,0,28,12" HorizontalAlignment="Stretch"
                         Visibility="{Binding HaApparati, Converter={StaticResource VisibileSeVero}}">
                     <StackPanel>

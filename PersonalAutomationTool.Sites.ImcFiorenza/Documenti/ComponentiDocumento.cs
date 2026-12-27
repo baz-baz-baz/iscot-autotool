@@ -23,6 +23,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
     /// <param name="Scrivi">Il nome del catalogo come lo vuole questo documento; null se è lo stesso.</param>
     public sealed record ComponentiDocumento(string Treno, IReadOnlyList<RigaApparato> Righe, Func<string, string>? Scrivi = null)
     {
+        /// <summary>Aperto da un intervento, nome e PN si leggono soltanto: si scelgono nei suoi «Dati», e sopra la pagina non c'è il riquadro per cercarli.</summary>
+        public bool DaiDati { get; init; }
+
         internal string NomeScritto(string nome) => Scrivi?.Invoke(nome) ?? nome;
 
         /// <summary>Il primo apparato che in questo documento non può stare: perché, e in quali campi. Null se vanno bene tutti.</summary>

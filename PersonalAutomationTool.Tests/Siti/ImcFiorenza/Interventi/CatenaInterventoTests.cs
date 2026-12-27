@@ -15,7 +15,7 @@ using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 {
-    /// <summary>«Completa intervento»: dai dati scritti una volta a documenti, archivi, rete e mail, senza rifare né rovinare ciò che c'è già.</summary>
+    /// <summary>Dai dati scritti una volta a documenti, mail, archivi e rete, senza rifare né rovinare ciò che c'è già.</summary>
     public sealed class CatenaInterventoTests : IDisposable
     {
         private readonly CantiereDiProva _c = new();
@@ -32,12 +32,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             var giorno = DateOnly.FromDateTime(i.Giorno);
             _c.Archivio.Modifica(i.Id, x => x with { Strumenti = [new(1, "Multimetro", "PROVA-1", giorno.AddDays(-1), ""), new(2, "Tester", "PROVA-2", giorno, "")] });
 
-            var (esiti, _) = await _c.Completa(i);
+            var (esiti, _) = await _c.PreparaMail(i);
             Assert.Contains("Multimetro PROVA-1", Assert.Single(esiti, e => e.Testo.Contains("Taratura già scaduta")).Testo);
             Assert.DoesNotContain(esiti, e => e.Testo.Contains("PROVA-2"));
 
             _c.Firma(i);
-            (esiti, _) = await _c.Completa(i);
+            (esiti, _) = await _c.PreparaMail(i);
             Assert.Single(_c.Posta.Aperte);
             Assert.Single(esiti, e => e.Testo.Contains("Taratura già scaduta"));
             Assert.Contains(await _c.Catena.MailAsync(i.Id, _ => { }, System.Threading.CancellationToken.None), e => e.Tono == TonoEsito.Avviso && e.Testo.Contains("PROVA-1"));
@@ -55,7 +55,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             string interventi = ReportDiProva.SuDisco(_c.Work.Percorso);
             byte[] comEra = File.ReadAllBytes(interventi);
 
-            var (esiti, daFirmare) = await _c.Completa(i);
+            var (esiti, daFirmare) = await _c.PreparaMail(i);
 
             // Un documento per treno, con il nome di ogni cabina.
             Assert.Equal((1, 1, 0), (_c.Report.Generazioni, _c.Ddc.Generazioni, _c.Nc.Generazioni));
@@ -63,11 +63,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             [
                 "Fatto: Report Cab1 e Cab2: compilato", "Fatto: DDC Cab1 e Cab2: compilato",
                 "Avviso: Firma PNG non configurata: nel riquadro «Timbro e Firma» va solo il CID. Si carica in Impostazioni, «Timbro e Firma (ISCOT)».",
-                "Avviso: Firma la DDC e salvala con lo stesso nome, poi premi di nuovo «Completa intervento»: si apriranno le mail.",
             ], Testi(esiti));
             Assert.Equal([Path.Combine(_c.Treno(i), "DDC ETR522-017 Cab1 IMC Fiorenza 211226 Verdi M.pdf")], daFirmare);
             Assert.Empty(_c.Posta.Aperte); // senza firma nessuna mail
-            Assert.Empty(_c.Server.Richieste); // LOG e DUMP vengono dopo le mail
             string report = File.ReadAllText(Path.Combine(_c.Treno(i), "Report ETR522-017 Cab2 IMC Fiorenza 211226 Verdi M.pdf"));
             Assert.Contains("J2=TK Cab 1 = 1250031\nTK Cab 2 = 1250032", report);
             Assert.Contains($"D13={_c.Profilo.Manutentore}", report);
@@ -75,14 +73,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
             // Si firma una volta sola: la copia dell'altra cabina si allinea da sé.
             _c.Firma(i);
-            (esiti, daFirmare) = await _c.Completa(i);
+            (esiti, daFirmare) = await _c.PreparaMail(i);
 
             Assert.Empty(daFirmare);
-            Assert.Equal(
-            [
-                "Fatto: I documenti erano già pronti", "Fatto: 2 mail pronte in Outlook, una per cabina: controllale e inviale",
-                "Fatto: Creati 2 archivi ZIP", "Fatto: In rete: inviati 2 archivi",
-            ], Testi(esiti));
+            Assert.Equal(["Fatto: I documenti erano già pronti", "Fatto: 2 mail pronte in Outlook, una per cabina: controllale e inviale"], Testi(esiti));
+            Assert.True(_c.Archivio.Trova(i.Id)!.Concluso);
+            Assert.Empty(_c.Server.Richieste); // LOG e DUMP si mandano dalla loro scheda, se servono
+            Assert.Equal(["Fatto: Creati 2 archivi ZIP"], Testi(await _c.Catena.ArchiviAsync(i.Id, _ => { }, CancellationToken.None)));
+            Assert.Equal(["Fatto: In rete: inviati 2 archivi"], Testi(await _c.Catena.ReteAsync(i.Id, _ => { }, CancellationToken.None)));
             Assert.Equal((1, 1), (_c.Report.Generazioni, _c.Ddc.Generazioni));
             Assert.Equal(["DDC & Report ETR522 - Cab1 017 IMC Fiorenza 211226 Verdi M", "DDC & Report ETR522 - Cab2 017 IMC Fiorenza 211226 Verdi M"], _c.Posta.Aperte.Select(b => b.Oggetto));
             foreach (var (bozza, cabina) in _c.Posta.Aperte.Zip(["Cab1", "Cab2"]))
@@ -116,16 +114,17 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         {
             _c.Posta.Ultimi = new DestinatariMail(["uno@example.com"], []);
             var i = _c.Comincia("1");
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Firma(i);
 
-            var (esiti, _) = await _c.Completa(i);
+            var (esiti, _) = await _c.PreparaMail(i);
 
-            Assert.Contains("Avviso: In rete: la connessione al server non è configurata", Testi(esiti));
             Assert.Contains("Avviso: Manca l'OdL di Cab1", Testi(esiti));
             Assert.Contains(esiti, e => e.Testo.StartsWith("Destinatari presi dalla tua ultima mail"));
             Assert.Equal(["uno@example.com"], _c.Destinatari.Attuali.A); // da ora valgono
-            Assert.Equal(["Fatto: Mail pronta in Outlook: controllala e inviala", "Fatto: Creato 1 archivio ZIP", "Avviso: In rete: la connessione al server non è configurata"], Testi(esiti)[^3..]);
+            Assert.Equal("Fatto: Mail pronta in Outlook: controllala e inviala", Testi(esiti)[^1]);
+            Assert.Equal(["Fatto: Creato 1 archivio ZIP"], Testi(await _c.Catena.ArchiviAsync(i.Id, _ => { }, CancellationToken.None)));
+            Assert.Equal(["Avviso: In rete: la connessione al server non è configurata"], Testi(await _c.Catena.ReteAsync(i.Id, _ => { }, CancellationToken.None)));
             Assert.Null(_c.Archivio.Trova(i.Id)!.InRete);
             Assert.Empty(_c.Server.Richieste);
         }
@@ -136,11 +135,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             var i = _c.Comincia("1");
             _c.Archivio.Modifica(i.Id, x => x with { Avaria = " ", Descrizione = "" });
 
-            var (esiti, daFirmare) = await _c.Completa(i);
+            var (esiti, daFirmare) = await _c.PreparaMail(i);
 
             Assert.Empty(daFirmare);
-            Assert.Equal("Errore: Documenti non compilati. Mancano l'avaria e la descrizione dell'intervento.", Testi(esiti)[0]);
-            Assert.Contains("Fatto: Creato 1 archivio ZIP", Testi(esiti));
+            Assert.Equal(["Errore: Documenti non compilati. Mancano l'avaria e la descrizione dell'intervento.", "Avviso: Mail non preparata: prima vanno sistemati i documenti."], Testi(esiti));
+            Assert.Equal(["Fatto: Creato 1 archivio ZIP"], Testi(await _c.Catena.ArchiviAsync(i.Id, _ => { }, CancellationToken.None)));
             Assert.Empty(_c.Posta.Aperte);
             Assert.Single(_c.File(i));
         }
@@ -150,7 +149,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public async Task CambiatoDopo_SiRifaSoloCioCheNonEFirmato()
         {
             var i = _c.Comincia("1");
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Firma(i);
             _c.Archivio.Modifica(i.Id, x => x with { Lavori = [x.Lavori[0] with { Avviso = "100007654321" }], Descrizione = "altra", Giorno = x.Giorno });
             // La dichiarazione riporta l'avviso solo nel modulo vero: qui basta cambiare il treno scritto a mano.
@@ -169,7 +168,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public async Task CambiaImpianto_INomiDiPrimaSiTolgono_TranneQuelliFirmati()
         {
             var i = _c.Comincia("1");
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Firma(i);
             _c.Archivio.Modifica(i.Id, x => x with { Impianto = Impianti.Camnago });
 
@@ -180,6 +179,22 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
                 "DDC ETR522-017 Cab1 IMC Camnago 211226 Verdi M.pdf", "DDC ETR522-017 Cab1 IMC Fiorenza 211226 Verdi M.pdf", "Report ETR522-017 Cab1 IMC Camnago 211226 Verdi M.pdf",
             ], _c.File(i));
             Assert.Contains(esiti, e => e.Testo.Contains("ha il nome di prima ed è firmato"));
+        }
+
+        /// <summary>Un software che non si conosce non ha un sottosistema: si dice, finché non lo sceglie il tecnico.</summary>
+        [Fact]
+        public async Task SoftwareSconosciuto_IlSottosistemaSiScegliaAMano()
+        {
+            var i = _c.Comincia("1");
+            Assert.DoesNotContain(CatenaIntervento.Vuoti(i), v => v.Contains("Sottosistema", StringComparison.Ordinal));
+
+            i = _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[0], l => l with { Software = "ELO 1" }))!;
+            var esiti = await _c.Catena.DocumentiAsync(i.Id, ImcFiorenzaSiteModule.ChiaveFoglio, _ => { }, CancellationToken.None);
+            Assert.Contains(Testi(esiti), t => t.StartsWith("Avviso: Nei documenti è rimasto vuoto: il Sottosistema SSB (il software «ELO 1» non è fra quelli conosciuti: si sceglie con «Correggi»)", StringComparison.Ordinal));
+            Assert.DoesNotContain(CatenaIntervento.Vuoti(i, ImcFiorenzaSiteModule.ChiaveDdc), v => v.Contains("Sottosistema", StringComparison.Ordinal));
+
+            i = _c.Archivio.Modifica(i.Id, x => x with { Correzioni = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["report/17"] = new Dictionary<string, string> { ["B18"] = "ELO SCMT SSC" } } })!;
+            Assert.DoesNotContain(CatenaIntervento.Vuoti(i), v => v.Contains("Sottosistema", StringComparison.Ordinal));
         }
 
         [Fact]
@@ -203,7 +218,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             _c.Report.Errore = new DocumentoException("Il testo non entra nel riquadro.");
             var i = _c.Comincia("1");
 
-            var (esiti, _) = await _c.Completa(i);
+            var (esiti, _) = await _c.PreparaMail(i);
             Assert.Contains("Errore: Report Cab1: Il testo non entra nel riquadro.", Testi(esiti));
             Assert.Contains("Fatto: DDC Cab1: compilato", Testi(esiti));
             Assert.Empty(_c.Posta.Aperte);
@@ -217,11 +232,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         {
             _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
             var i = _c.Comincia("1");
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Firma(i);
             _c.Posta.Errore = "Outlook non ha risposto.";
 
-            var (esiti, _) = await _c.Completa(i);
+            var (esiti, _) = await _c.PreparaMail(i);
 
             Assert.Contains("Errore: Mail non preparata. Outlook non ha risposto.", Testi(esiti));
             Assert.False(_c.Archivio.Trova(i.Id)!.Concluso);
@@ -245,6 +260,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Contains("B49=nota a mano", report);
             Assert.Contains("B28=altra", report);
 
+            // Una correzione su un dato dell'intervento vale ancora quando il dato cambia: il documento non lo segue, e la sua riga lo dice.
+            Assert.Equal(0, DocumentiIntervento.SopraIDati(_c.Archivio.Trova(i.Id)!, previsto)); // la nota non copre nessun dato
+            _c.Catena.Salva(i.Id, previsto, new DocumentoGenerato([1], Excel: null), improntaDati: null, new Dictionary<string, string> { ["B28"] = "corretta a mano" });
+            _c.Archivio.Modifica(i.Id, x => x with { Descrizione = "cambiata dopo", OraFine = "3:00" });
+            await _c.Catena.DocumentiAsync(i.Id, _ => { }, CancellationToken.None);
+            Assert.Contains("B28=corretta a mano", File.ReadAllText(Path.Combine(_c.Treno(i), NomiFiorenza.Report(i, i.Lavori[0]))));
+            salvato = _c.Archivio.Trova(i.Id)!;
+            Assert.Equal([1, 0], DocumentiIntervento.Previsti(salvato, _c.Profilo).Select(d => DocumentiIntervento.SopraIDati(salvato, d)));
+
             _c.Catena.Salva(i.Id, previsto, new DocumentoGenerato([1], Excel: null), improntaDati: null, new Dictionary<string, string>());
             Assert.Empty(_c.Archivio.Trova(i.Id)!.Correzioni);
         }
@@ -255,7 +279,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             var i = _c.Comincia("1");
             using var annullamento = new CancellationTokenSource();
             annullamento.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _c.Catena.TuttoAsync(i.Id, _ => { }, annullamento.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _c.Catena.DocumentiEMailAsync(i.Id, _ => { }, annullamento.Token));
             Assert.Empty(_c.File(i));
         }
 
@@ -369,7 +393,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
         // ------------------------------------------------------------------ LOG e DUMP: per ultimi, e solo se richiesti
 
-        /// <summary>Senza niente di scaricato l'intervento si chiude lo stesso: nessun avviso, nessun collegamento, e nelle consegne non resta niente da fare.</summary>
+        /// <summary>L'intervento si chiude con le mail: senza niente di scaricato nessun avviso, nessun collegamento, e nelle consegne non resta niente da fare.</summary>
         [Fact]
         public async Task LogDumpNonRichiesti_LInterventoSiChiude()
         {
@@ -377,46 +401,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
             var i = _c.Comincia("1");
             foreach (string cartella in i.CartelleLogDump()) File.Delete(Path.Combine(_c.Work.Percorso, cartella, "scaricato.log"));
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Firma(i);
 
-            var (esiti, _) = await _c.Completa(i);
+            var (esiti, _) = await _c.PreparaMail(i);
 
-            Assert.Equal("Fatto: LOG e DUMP: nessun file scaricato, niente da inviare", Testi(esiti)[^1]);
+            Assert.Equal("Fatto: Mail pronta in Outlook: controllala e inviala", Testi(esiti)[^1]);
+            Assert.DoesNotContain(esiti, e => e.Testo.Contains("LOG", StringComparison.Ordinal));
             Assert.Single(_c.Posta.Aperte);
             Assert.Empty(_c.Server.Richieste);
             var finito = _c.Archivio.Trova(i.Id)!;
             Assert.Equal((true, "Completato", null), (finito.Concluso, FaseIntervento.Di(finito).Testo, finito.InRete));
             Assert.DoesNotContain("LOG", PassaggioConsegne.Riga(finito));
-
-            // Tolte anche le cartelle non cambia niente.
-            foreach (string cartella in i.CartelleLogDump()) Directory.Delete(Path.Combine(_c.Work.Percorso, cartella));
-            Assert.Equal(esiti[^1], (await _c.Completa(i)).Esiti[^1]);
-        }
-
-        /// <summary>LOG e DUMP interrotti, o che non riescono, non cancellano ciò che è già successo: la mail è aperta e l'intervento chiuso.</summary>
-        [Theory]
-        [InlineData(true, "Avviso: LOG e DUMP: interrotti. Se servono, si riprendono dalla loro scheda")]
-        [InlineData(false, "Errore: LOG e DUMP: imprevisto")]
-        public async Task LogDumpNonRiescono_LInterventoEGiaChiuso(bool interrotti, string atteso)
-        {
-            _c.Destinatari.SalvaQui(new DestinatariMail(["uno@example.com"], []));
-            var i = _c.Comincia("1");
-            await _c.Completa(i);
-            _c.Firma(i);
-
-            using var annullamento = new CancellationTokenSource();
-            var (esiti, _) = await _c.Catena.TuttoAsync(i.Id, testo =>
-            {
-                if (!testo.StartsWith("Comprimo", StringComparison.Ordinal)) return;
-                Assert.True(_c.Archivio.Trova(i.Id)!.Concluso); // la mail non li ha aspettati
-                if (!interrotti) throw new InvalidOperationException("imprevisto");
-                annullamento.Cancel();
-                annullamento.Token.ThrowIfCancellationRequested();
-            }, annullamento.Token);
-
-            Assert.Equal(["Fatto: Mail pronta in Outlook: controllala e inviala", atteso], Testi(esiti)[^2..]);
-            Assert.True(_c.Archivio.Trova(i.Id)!.Concluso);
         }
     }
 }

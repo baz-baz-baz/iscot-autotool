@@ -137,7 +137,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         /// <summary>Il tecnico firma la dichiarazione: il file cambia.</summary>
         public void Firma(Intervento i, int lavoro = 0) => System.IO.File.AppendAllText(Path.Combine(Treno(i), NomiFiorenza.Ddc(Archivio.Trova(i.Id)!, i.Lavori[lavoro])), "\nfirma");
 
-        public Task<(IReadOnlyList<VoceEsito> Esiti, IReadOnlyList<string> DaFirmare)> Completa(Intervento i) => Catena.TuttoAsync(i.Id, Avanzamenti.Add, CancellationToken.None);
+        public Task<(IReadOnlyList<VoceEsito> Esiti, IReadOnlyList<string> DaFirmare)> PreparaMail(Intervento i) => Catena.DocumentiEMailAsync(i.Id, Avanzamenti.Add, CancellationToken.None);
 
         public void Dispose()
         {

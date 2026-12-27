@@ -34,7 +34,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>Che cosa non va nel nome dell'ordine di quel lavoro, prima di allegarlo; null se è a posto.</summary>
         public static string? Problema(Intervento i, LavoroCabina lavoro)
         {
-            string cabina = $"Cab{lavoro.Cabina}";
+            // In una scadenza avviso e ordine sono gli stessi per le due cabine: si dice di tutte e due.
+            string cabina = string.Join(" e ", i.Lavori.Where(l => (l.Treno, l.Avviso, l.OrdineDiLavoro) == (lavoro.Treno, lavoro.Avviso, lavoro.OrdineDiLavoro)).Select(l => $"Cab{l.Cabina}").Order(StringComparer.Ordinal));
             if (lavoro.Avviso.Trim().Length == 0) return $"Manca il numero dell'avviso di {cabina}: scrivilo, e l'OdL prende da solo il nome completo";
             if (OrdineDiLavoro.Avvisi(lavoro.Avviso).Count == 0) return $"L'avviso di {cabina} non è di 12 cifre che cominciano per 1000: controllalo, è anche nel nome dell'OdL";
             string giusto = NomeGiusto(i, lavoro);

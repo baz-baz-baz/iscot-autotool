@@ -50,7 +50,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
 
             Assert.Equal("TK Cab 1 = 1250031\nTK Cab 2 = 1250032", campi["J2"]);
             Assert.Equal("ETR522 (521-S1) - 017 - Cab1 & Cab2", campi["D10"]);
-            Assert.Equal(("IMC Fiorenza", "MAN. CORRETTIVA", "18/12/2026 - 08:27", "ELO SCMT"), (campi["H13"], campi["H18"], campi["K18"], campi["B18"]));
+            Assert.Equal(("IMC Fiorenza", "MAN. CORRETTIVA", "18/12/2026 - 08:27", "ELO ERTMS SCMT"), (campi["H13"], campi["H18"], campi["K18"], campi["B18"]));
             Assert.Equal("Avviso N°=100001234567 Eseguire ADR", campi["B21"]); // lo stesso avviso per due cabine si scrive una volta
             Assert.Equal("100001234567", campi["E24"]);
             Assert.Equal(("21/12/2026", "22/12/2026", "2", "2 H - 45 M"), (campi["G28"], campi["I28"], campi["K28"], campi["K30"])); // passata la mezzanotte: due giorni
@@ -152,12 +152,27 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.False(Precompilazione.Foglio(nessuna, nessuna.Lavori, "").ContainsKey("B40"));
         }
 
+        /// <summary>«ELO SCMT» solo per lo 0009. Un software che non si conosce lascia il menu vuoto, non la voce con cui parte il modello.</summary>
+        [Theory]
+        [InlineData("ELO 00.00.0009", "ELO SCMT")]
+        [InlineData(" elo 00.00.0009 ", "ELO SCMT")]
+        [InlineData("ELO_ERTMS_BL3_02.02.B06 CR2", "ELO ERTMS SCMT")]
+        [InlineData("STB 08.00.0015", "SCMT")]
+        [InlineData("ELO 00.00.0011", "")]
+        [InlineData("08.00.0015", "")]
+        [InlineData("", "")]
+        public void Foglio_SottosistemaDalSoftware(string software, string atteso)
+        {
+            var i = InterventoDiProva.Crea("1");
+            Assert.Equal(atteso, Precompilazione.Foglio(i, [i.Lavori[0] with { Software = software }], "")["B18"]);
+        }
+
         [Fact]
         public void Foglio_Stb_HaIlSuoManuale()
         {
             var i = InterventoDiProva.Crea("1") with { Tipo = "ETR521" };
             var campi = Precompilazione.Foglio(i, [i.Lavori[0] with { Software = "STB 08.00.0015" }], "");
-            Assert.Equal((@"SCMT\STB", "SSB STB ROCK MANUALE", "2.01"), (campi["B18"], campi["H10"], campi["K10"]));
+            Assert.Equal(("SCMT", "SSB STB ROCK MANUALE", "2.01"), (campi["B18"], campi["H10"], campi["K10"]));
             Assert.False(campi.ContainsKey("G31"));
         }
 

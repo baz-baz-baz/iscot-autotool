@@ -8274,7 +8274,7 @@ LOG con DUMP, cartella eliminata a mano, giro con il tasto Tab, tema chiaro e sc
 **Richiesta.** Un flusso di lavoro di Fiorenza che nasca dalle sue mail «DDC & Report», non da Milano, il più automatico possibile.
 
 **Il principio.** I dati si scrivono una volta sola, nell'intervento. Da lì escono cartelle, Report, DDC, NC, ZIP, invio in rete e mail.
-Il pulsante è uno, «Completa intervento», e si può ripremere sempre: fa solo ciò che manca.
+I documenti si compilano da soli lasciando i «Dati» e la mail li aggiorna prima di partire (§6.1-nonagies-sexdecies); il pulsante unico «Completa intervento» non c'è più.
 
 | Passo | Classe | Regola |
 |---|---|---|
@@ -8285,7 +8285,7 @@ Il pulsante è uno, «Completa intervento», e si può ripremere sempre: fa solo
 | Gli archivi | `ArchiviatoreLogDump` | Solo cartelle `SR… LOG` e `SR… DUMP`, lettura con `FileShare.ReadWrite`; l'originale resta |
 | La rete | `InvioInRete`, `ClientSoloAggiunta` | Vedi sotto |
 | Le mail | `ComposizioneMail`, `Outlook` | Una per cabina, aperte come **bozza**. Il programma non invia mai |
-| L'ordine | `CatenaIntervento` | Con la DDC ancora da firmare si ferma prima delle mail e la apre |
+| L'ordine | `CatenaIntervento` | Con la DDC ancora da firmare si ferma prima delle mail: chiede se prepararle lo stesso, altrimenti la apre |
 
 **Come si chiamano le cose** (`NomiFiorenza`, un punto solo). Dalle mail del cantiere:
 - L'ETR521-S1 in mail, Report e DDC è un **ETR522**; nelle cartelle e nella NC resta ETR521…FNM.
@@ -8398,8 +8398,10 @@ per mail (il **Foglio di lavoro**), mai nel Report Interventi, che a Fiorenza de
   propone. Vince la scadenza più recente fra quelle confermate da più Report; quelle isolate si scartano e si elencano, perché di solito sono
   errori di battitura. Nulla si salva senza conferma.
 - Gli strumenti del cliente che compaiono in alcuni Report non si registrano: non sono del cantiere.
-- A Fiorenza si scelgono con un clic nella scheda **Documenti** dell'intervento e finiscono nel Foglio di lavoro, con seriale e scadenza. Il modello
+- A Fiorenza si scelgono con un clic nei **Dati** dell'intervento e finiscono nel Foglio di lavoro, con seriale e scadenza. Il modello
   ha due righe: dal terzo in poi la pagina lo dice, e valgono i primi due.
+- **Gli scaduti non si propongono** (27/12/2026, `SceltaStrumentiViewModel`): né nell'elenco, né cercandoli, né con «Come l'ultima volta». Conta il giorno dell'intervento, non oggi.
+  Senza scadenza nota si propongono, col punto grigio. Uno già scelto che risulta scaduto perché è cambiato il giorno resta, con l'avviso rosso: toglierlo di nascosto cambierebbe il Report.
 - A Milano c'è solo il database, in Sviluppo › Strumentazioni: il suo report non è cambiato.
 
 **Report Interventi di Fiorenza** (`ReportInterventi/`). È un file Excel che passa di mano: finché è in `work` i colleghi non lo vedono.
@@ -8508,8 +8510,8 @@ Gli altri allegati (collaudi, checklist, test report) non hanno una forma comune
 - **Il nome segue l'avviso dell'intervento**: nelle mail i due numeri coincidono sempre. Scritto o corretto l'avviso, il file si rinomina da solo; si ricontrolla prima
   di ogni mail. Un avviso ha 12 cifre e comincia per 1000: finché non è intero non si rinomina nulla.
 - **Una scansione con il nome dello scanner** si può lasciare sulla pagina: se non è chiaro di quale cabina è, si chiede. Anche da «Nuovo intervento».
-- **Se l'OdL dice un altro avviso** decide il tecnico: intervento e nome non si contraddicono mai. L'OdL di un altro treno si rifiuta anche scegliendolo a mano,
-  perché rinominandolo l'errore non si vedrebbe più.
+- **Se l'OdL dice un altro avviso** decide il tecnico: intervento e nome non si contraddicono mai. L'OdL di un altro treno, trascinato, si rifiuta; scelto con
+  il pulsante, si chiede (§6.1-nonagies-quindecies).
 - **Una scansione rifatta** prende il posto di quella di prima, che resta accanto come `… - precedente.pdf` e non si allega.
 - **Non si aggiungono** copie di Report, DDC e NC (partirebbero due DDC) né un OdL che non è un PDF.
 
@@ -8571,7 +8573,7 @@ cui ogni parola ne inizia una («piastra r» propone subito la R). Un testo fuor
 - *Interventi, «Dati»*: ogni apparato ha il suo riquadro, nome e PN su una riga tutta loro. Stretto, il nome si tagliava proprio sulla N o sulla R finale.
 - *Mail*: una riga per apparato dentro DESCRIZIONE INTERVENTO («Componente sostituito: NOME - P/N … - S/N rimosso … - S/N installato … - Rev. …»). **Senza sostituzioni la mail
   è identica a prima.** «Email» mostra l'anteprima, dalla stessa funzione che compone la mail (`ComposizioneMail.Tabella`).
-- *NC e foglio di lavoro*: «Sostituzione componenti» sopra la pagina; le celle di nome e PN si scrivono solo da lì.
+- *NC e foglio di lavoro*: «Sostituzione componenti» sopra la pagina; le celle di nome e PN si scrivono solo da lì. Nel foglio di un intervento non c'è più (§6.1-nonagies-quaterdecies).
 - **La fonte è una sola, l'intervento.** Una correzione degli apparati fatta sulla NC o sul foglio torna lì (`ApparatiIntervento.Riporta`), e da lì nella mail e negli altri
   documenti. Prima di documenti e mail `CatenaIntervento.Ferma` controlla che ogni apparato sia nel catalogo del treno e che i documenti corretti a mano dicano lo stesso.
 - *Cambio di treno* nella pagina di un documento: gli apparati che il catalogo nuovo non ha si tolgono solo dopo una conferma; con «No» torna il treno di prima.
@@ -8688,8 +8690,8 @@ scaricata da GitHub si è riaperta come 2.0.20 dopo 7 s. ⚠️ **Non verificati
 
 **Richiesta.** Un ordine preciso dei dati, le sole macro che servono, orari che non si possono sbagliare, componenti solo se richiesti.
 
-**L'ordine** (`InterventiView.xaml`, lo controlla `Dati_NellOrdineGiusto`): cantiere → avviso e OdL per cabina → avaria (con il tipo di intervento sotto) → descrizione →
-data e ora dell'avaria, inizio, fine, tempo effettivo → strumenti e documenti (§6.1-nonagies-duodecies) → «Sostituzione componente». Giorno e tecnico, che la richiesta non nominava, stanno in un riquadro sotto.
+**L'ordine** (`InterventiView.xaml`, lo controlla `Dati_NellOrdineGiusto`): cantiere → avviso e OdL (per cabina, o uno per il treno se è una scadenza: §6.1-nonagies-quindecies) → avaria (con il tipo di intervento sotto) → descrizione →
+data e ora dell'avaria, giorno dell'intervento e tecnico, inizio, fine, tempo effettivo → strumenti e documenti (§6.1-nonagies-duodecies) → «Sostituzione componente».
 
 **Le macro** (`TestiRicorrenti`). Tutte quelle dell'avaria scrivono avaria, descrizione e **Programmata**, piastre comprese (prima erano correttive).
 
@@ -8729,7 +8731,7 @@ Report Interventi, Email. Non ci sono pulsanti Avanti/Indietro, si va cliccando 
 **Dove.** Il riquadro «Strumenti e documenti» (`PannelloDocumenti` in `InterventiView.xaml`) sta dopo data e orari e subito prima della spunta «Sostituzione componente»: gli orari vanno nel
 Report, e si scrivono prima di compilarlo. `Dati_NellOrdineGiusto` controlla l'ordine. «Compila NC» si vede solo con la spunta.
 
-**Un documento alla volta** (`CatenaIntervento.DocumentiAsync(id, pagina, …)`; senza pagina li fa tutti, come «Completa intervento»). Ogni pulsante fa il suo documento per **tutte le cabine**
+**Un documento alla volta** (`CatenaIntervento.DocumentiAsync(id, pagina, …)`; senza pagina li fa tutti, come lasciando i «Dati»). Ogni pulsante fa il suo documento per **tutte le cabine**
 e non tocca gli altri, nemmeno per togliere un file col nome di prima (`NomiFiorenza.Pagina` dice di chi è un file). Si riparte sempre dal modello, quindi CID e firma non si raddoppiano.
 
 | Pulsante | Si ferma se |
@@ -8738,7 +8740,7 @@ e non tocca gli altri, nemmeno per togliere un file col nome di prima (`NomiFior
 | Compila DDC | mai per dati mancanti: non parla di avaria né di componenti. Un avviso vuoto si segnala |
 | Compila NC | manca l'avaria; un componente manca, è incompleto o è fuori catalogo |
 
-Mail e «Completa intervento» controllano tutto, come prima. Aggiunto un componente dopo il Report, il Report risulta «da rifare»: ha una riga in più.
+La mail e i documenti che si compilano da soli controllano tutto. Aggiunto un componente dopo il Report, il Report risulta «da rifare»: ha una riga in più.
 
 **Lo stato.** «Dati» è fatto solo quando i documenti sono pronti e la DDC è firmata (`StatoDati`). Nell'elenco «Mail da preparare» compare quando ci sono **tutti** i file attesi
 (`NomiFiorenza.FileDeiDocumenti`): prima bastava il primo, e con un pulsante per documento sarebbe stato sbagliato. La mail cerca gli allegati per nome nella cartella del treno: non sa da dove
@@ -8752,13 +8754,67 @@ con il componente; CID e firma una volta sola e solo nel riquadro di ISCOT, mode
 **Richiesta.** LOG e DUMP dopo la mail, ultimi della lista, e mai d'impedimento alla chiusura: non sono sempre richiesti. Le schede sono Dati, Report Interventi, Email, LOG e DUMP.
 
 - **Chiuso** (`Intervento.Concluso`) vuol dire, come prima, che le mail sono state preparate. LOG e DUMP non contano.
-- **«Completa intervento»** (`CatenaIntervento.TuttoAsync`): documenti, mail, poi ZIP e invio in rete (`LogDumpAsync`). Prima ZIP e rete stavano davanti alle mail e le facevano aspettare. Con la
-  DDC da firmare ci si ferma subito, e LOG e DUMP partono al secondo giro, dopo le mail. Ciò che va storto lì, interruzione compresa, è una riga del resoconto: le mail sono già aperte.
+- **ZIP e invio in rete** hanno solo i loro pulsanti, nella loro scheda: prima li faceva anche «Completa intervento», tolto (§6.1-nonagies-sexdecies).
 - **Senza file scaricati** (`StatoIntervento.DaMandare`) si saltano, senza avvisi e senza collegarsi. La scheda dice «solo se richiesti» e non è mai «il prossimo passo»; con dei file nelle cartelle
   lo diventa, dopo la mail. Una cartella LOG piena e una DUMP vuota vanno bene: basta lo ZIP di quella piena (`Compressi`).
 - **Passaggio consegne**: «LOG e DUMP in rete» resta da fare solo se c'è qualcosa di scaricato e non inviato, ed è l'ultima voce.
 
 ⚠️ «Scarico dati» nel Report Interventi è «Si» se nelle cartelle c'è già un file quando si scrive la riga. Il Report ora viene prima: se i file si copiano dopo, il campo va messo a mano.
+
+### 6.1-nonagies-quaterdecies Il Report di Fiorenza: apparati solo dai «Dati», Sottosistema SSB dal software (27/12/2026) ⭐⭐
+
+**Apparati.** Aperto da un intervento, il foglio di lavoro non ha più il riquadro «Sostituzione componenti» sopra la pagina: si scelgono nei «Dati», e lì era un doppione
+(`ComponentiDocumento.DaiDati`, `DocumentoViewModel.HaApparati`). Nome e PN si leggono soltanto, seriali e revisione si correggono ancora. Il riquadro resta nella NC, che la richiesta non
+nominava, e nel foglio aperto da solo dalla ricerca del menu: lì è l'unico modo di riempire quelle celle.
+Una vecchia correzione su nome e PN fatta da quella pagina non conta più quando si riapre: senza riquadro non si potrebbe togliere.
+
+**Sottosistema SSB** (`Precompilazione.Sottosistema`), regola del committente:
+
+| Software | Voce |
+|---|---|
+| `ELO 00.00.0009` | ELO SCMT |
+| BL3 (`ELO_ERTMS_BL3_…`) | ELO ERTMS SCMT |
+| STB Regional, solo ETR521 | SCMT (prima `SCMT\STB`) |
+| altro, o mancante | vuoto, e «Compila Report» lo dice: il modello parte da «ELO SCMT», che lì sarebbe inventato |
+
+- Una voce scelta a mano vince sempre. Doc. di riferimento e revisione dell'STB non cambiano.
+- `ModelliVeri_SePresenti…` controlla che le voci siano nel menu vero: una scritta diversamente verrebbe scartata in silenzio e resterebbe quella del modello.
+- ⚠️ Il PDF ha **sotto** il menu il testo della cella B18 del modello, sempre «ELO SCMT»: non si vede, ma si trova cercando o copiando. È così anche compilando da Excel. Per controllare la voce
+  si guarda la pagina, non il testo estratto.
+- I Report BL3 e STB già compilati risultano «da rifare», anche negli interventi chiusi: i loro dati sono cambiati. Nessuno si tocca finché non lo si ricompila.
+
+**Verifica.** Suite 2551/2551. Con una copia del modello vero ed Excel vero: le tre voci e il caso sconosciuto, guardati nel PDF; originali identici a prima.
+
+### 6.1-nonagies-quindecies L'OdL di Fiorenza: uno solo per le scadenze, e il file con il nome di un altro treno (27/12/2026) ⭐⭐
+
+**Una scadenza ha un avviso e un OdL per tutto il treno**, una correttiva uno per cabina: lo decide «Tipo di intervento» (`Intervento.PerOrdine`, `OrdineViewModel`, una riga per gruppo).
+- Passando a «Programmata», ciò che ha una cabina vale anche per l'altra che non ce l'ha (`Intervento.ConOrdineUnico`). Se avvisi o file sono già diversi le righe restano due: quale tenere
+  lo decide il tecnico, svuotando l'avviso e togliendo l'OdL di una. Tornando a «Correttiva» ognuna tiene quello che aveva.
+- L'OdL vale per il treno anche se il suo nome dice una cabina sola: diventa `… Cab1 & Cab2.pdf` e si allega a tutte e due le mail. **Due** file lasciati insieme invece sono uno per cabina:
+  il secondo prenderebbe il posto del primo. Due treni hanno sempre ognuno il suo.
+- Si allinea solo cambiando avaria o tipo, o aggiungendo e togliendo un file, mai a ogni tasto: chi riscrive un numero non se lo vede cambiare sotto le mani.
+
+**«Non mi fa caricare l'OdL».** Il PDF scelto aveva il nome dell'OdL di un altro treno (glielo aveva dato il programma in un altro intervento) e si rifiutava con una riga sola nel resoconto,
+facile da non vedere. Ora, se è scelto con il pulsante, si chiede dicendo i due treni, con «No» già pronto: può essere il file giusto con il nome sbagliato. Con «Sì» prende il nome di questo
+treno, ma **non il numero d'avviso** che ha nel nome. Trascinato si rifiuta ancora, e il messaggio dice come fare. Un errore imprevisto nella scelta di un file ora si vede: prima si perdeva.
+
+**Verifica.** Suite 2555/2555 (4 nuovi); pagina disegnata nei due casi.
+
+### 6.1-nonagies-sexdecies I documenti di Fiorenza si compilano da soli, via «Completa intervento» (27/12/2026) ⭐⭐⭐
+
+**Richiesta.** Report e DDC generati passando alla pagina dopo, aggiornati se cambiano i dati, ancora correggibili a mano; tolto il pulsante in alto, che confondeva.
+
+- **Lasciando i «Dati»** (`ApriSchedaCommand` → `InterventiViewModel.AggiornaDocumentiAsync`) si compila ciò che manca o non dice più ciò che dicono i dati (`CatenaIntervento.DaCompilare`), **NC comprese**:
+  le faceva il pulsante tolto, e la mail senza partirebbe con un avviso soltanto. Se è tutto a posto non si vede nulla. Non a ogni tasto: ogni documento avvia Excel. Cambiati i dati mentre si
+  compila, si riguarda appena finito. Con dati a metà non si compila niente e si dice che cosa manca.
+- **«Prepara mail»** (`DocumentiEMailAsync`) aggiorna prima i documenti: gli allegati sono sempre quelli di adesso, anche se i dati sono cambiati da un'altra scheda (un OdL porta l'avviso).
+  DDC senza firma: si chiede se preparare lo stesso la mail; con «No», la risposta già pronta, si apre la DDC.
+- **Non si toccano mai** i file firmati o cambiati a mano. Un intervento **chiuso** si rifà da sé solo se i dati sono cambiati da quando è a video (`DocumentiCambiati`): guardarlo dopo una
+  versione nuova non deve cambiare documenti già spediti. Se si rifà, si avvisa di preparare di nuovo le mail. «Prepara mail» invece aggiorna sempre: lo chiede il tecnico.
+- **«Correggi…» vale più dei «Dati»**, come prima: se poi cambia il dato, quel campo non lo segue e il documento non risulta nemmeno da rifare. Ora la riga del documento lo dice (`SopraIDati`).
+- Restano «Compila Report», «Compila DDC» e «Compila NC», per averli subito. ZIP e invio in rete si fanno solo dalla scheda «LOG e DUMP».
+
+**Verifica.** Suite 2556/2556; pagina disegnata prima e dopo. I documenti nascono da `DocumentiAsync`, come con i pulsanti: con Excel vero questo giro automatico non è stato provato.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

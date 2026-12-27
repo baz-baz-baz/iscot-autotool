@@ -226,7 +226,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             if (file.Count == 0) return;
 
             var schema = filtro == "*.xlsx" ? NcManuale.Schema : FoglioLavoro.Schema;
-            Assert.Single(file, f => schema.Differenza(new CartellaExcel(f.Contenuto)) is null);
+            var modello = Assert.Single(file, f => schema.Differenza(new CartellaExcel(f.Contenuto)) is null);
+            if (schema != FoglioLavoro.Schema) return;
+
+            // Una voce scritta diversamente dal menu non si potrebbe scegliere, e nel Report resterebbe quella del modello.
+            var menu = new CartellaExcel(modello.Contenuto).MenuATendina(schema.Foglio).Single(m => m.Cella == "B18").Voci.Select(v => v.Trim());
+            Assert.Empty(new[] { "ELO 00.00.0009", "ELO_ERTMS_BL3_02.02.B06 CR2", "STB 08.00.0015", "" }.Select(Precompilazione.Sottosistema).Except(menu));
         }
     }
 }

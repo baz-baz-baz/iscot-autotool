@@ -12,7 +12,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
     /// <summary>
     /// Gli strumenti usati in un intervento: un clic su uno dell'elenco lo aggiunge, un altro lo toglie; l'ordine è quello con cui finiscono nel
-    /// foglio di lavoro. La taratura si guarda nel giorno dell'intervento, non in quello in cui si compila. Dal thread UI.
+    /// foglio di lavoro. La taratura si guarda nel giorno dell'intervento, non in quello in cui si compila: chi era già scaduto non si propone. Dal thread UI.
     /// </summary>
     public sealed class SceltaStrumentiViewModel : ViewModelBase
     {
@@ -20,6 +20,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private readonly Action<string, Exception?> _anomalia;
         private IReadOnlyList<Strumento> _tutti = [];
         private DateOnly _giorno = DateOnly.FromDateTime(DateTime.Now);
+
+        /// <summary>Qualche strumento che ci sarebbe stato manca perché scaduto: se non ne resta nessuno, la pagina dice il motivo.</summary>
+        private bool _scadutiNascosti;
 
         internal SceltaStrumentiViewModel(Func<IReadOnlyList<Strumento>> leggi, Action<string, Exception?> anomalia)
         {
@@ -40,7 +43,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Aggiunge in un colpo gli strumenti dell'ultimo lavoro dello stesso genere.</summary>
         public ICommand UltimiCommand { get; }
 
-        /// <summary>Gli strumenti che si possono ancora aggiungere, filtrati dalla ricerca.</summary>
+        /// <summary>Gli strumenti che si possono ancora aggiungere, filtrati dalla ricerca. Quelli scaduti non ci sono.</summary>
         public ObservableCollection<StrumentoInElenco> Disponibili { get; } = [];
 
         /// <summary>Quelli usati, nell'ordine in cui finiscono nei documenti.</summary>
@@ -63,6 +66,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         public bool HaScelti => Scelti.Count > 0;
         public bool NessunoDisponibile => Disponibili.Count == 0;
         public string TestoNessuno => !HaStrumenti ? "Nel database non c'è ancora nessuno strumento: si aggiungono in Sviluppo › Strumentazioni."
+            : _scadutiNascosti ? $"{(Ricerca.Trim().Length > 0 ? "Quelli che corrispondono alla ricerca" : "Gli altri")} avevano la taratura già scaduta il giorno dell'intervento."
             : Ricerca.Trim().Length > 0 ? "Nessun altro strumento corrisponde alla ricerca." : "Li hai già aggiunti tutti.";
 
         /// <summary>Che cosa non va nelle tarature degli strumenti scelti; vuoto se sono tutte in regola.</summary>
@@ -74,8 +78,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         private IReadOnlyList<string> _chiaviUltimi = [];
 
-        /// <summary>Gli strumenti dell'ultimo lavoro dello stesso genere, con la scadenza di adesso; chi non è più nel database non c'è.</summary>
-        private IReadOnlyList<Strumento> Ultimi => [.. _chiaviUltimi.Select(c => _tutti.FirstOrDefault(s => s.Chiave == c)).OfType<Strumento>()];
+        /// <summary>Gli strumenti dell'ultimo lavoro dello stesso genere, con la scadenza di adesso; chi non è più nel database, o è scaduto, non c'è.</summary>
+        private IReadOnlyList<Strumento> Ultimi => [.. _chiaviUltimi.Select(c => _tutti.FirstOrDefault(s => s.Chiave == c && !Scaduto(s))).OfType<Strumento>()];
         public bool HaUltimi => Scelti.Count == 0 && Ultimi.Count > 0;
         public string TestoUltimi => $"Come l'ultima volta: {string.Join(" + ", Ultimi.Select(s => s.Seriale))}";
 
@@ -137,11 +141,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             CommandManager.InvalidateRequerySuggested();
         }
 
+        private bool Scaduto(Strumento strumento) => strumento.Stato(_giorno) == StatoTaratura.Scaduta;
+
         private void Filtra()
         {
             var scelti = Scelti.Select(s => s.Strumento.Chiave).ToHashSet(StringComparer.Ordinal);
+            var trovati = _tutti.Where(s => !scelti.Contains(s.Chiave)).Select(s => new StrumentoInElenco(s, _giorno, intervento: true)).Where(s => s.Corrisponde(Ricerca)).ToList();
+            _scadutiNascosti = trovati.RemoveAll(s => Scaduto(s.Strumento)) > 0;
             Disponibili.Clear();
-            foreach (var s in _tutti.Where(s => !scelti.Contains(s.Chiave)).Select(s => new StrumentoInElenco(s, _giorno, intervento: true)).Where(s => s.Corrisponde(Ricerca))) Disponibili.Add(s);
+            foreach (var s in trovati) Disponibili.Add(s);
             OnPropertyChanged(nameof(NessunoDisponibile));
             OnPropertyChanged(nameof(TestoNessuno));
         }

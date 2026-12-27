@@ -96,6 +96,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         public static IReadOnlyDictionary<string, string> Correzioni(Intervento i, DocumentoPrevisto d) =>
             i.Correzioni.GetValueOrDefault(d.Chiave) ?? new Dictionary<string, string>();
 
+        /// <summary>
+        /// Quante correzioni del tecnico coprono un dato diverso dell'intervento. Lì il documento non segue più i «Dati»: cambiandoli non si rifà nemmeno, e
+        /// va detto dove lo si guarda.
+        /// </summary>
+        internal static int SopraIDati(Intervento i, DocumentoPrevisto d) => Correzioni(i, d).Count(c => d.Dati.GetValueOrDefault(c.Key)?.Trim() is { Length: > 0 } dato && dato != c.Value.Trim());
+
         /// <summary>L'impronta di tutto ciò che si scrive nel documento: cambia se cambia un dato, una correzione o il tecnico.</summary>
         public static string ImprontaDati(Intervento i, DocumentoPrevisto d, ProfiloFiorenza profilo)
         {

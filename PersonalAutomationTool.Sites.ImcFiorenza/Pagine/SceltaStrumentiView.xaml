@@ -99,9 +99,6 @@
                         <DataTrigger Binding="{Binding Stato}" Value="InScadenza">
                             <Setter TargetName="Punto" Property="Fill" Value="{DynamicResource BrushPuntoAttenzione}"/>
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding Stato}" Value="Scaduta">
-                            <Setter TargetName="Punto" Property="Fill" Value="{DynamicResource BrushPuntoErrore}"/>
-                        </DataTrigger>
                         <DataTrigger Binding="{Binding Stato}" Value="SenzaScadenza">
                             <Setter TargetName="Punto" Property="Fill" Value="{DynamicResource BrushPuntoSpento}"/>
                         </DataTrigger>

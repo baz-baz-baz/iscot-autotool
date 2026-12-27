@@ -92,6 +92,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             [
                 .. i.Lavori.Select(l => (pagina != ImcFiorenzaSiteModule.ChiaveNc && l.Avviso.Length == 0, $"l'avviso di Cab{l.Cabina}")),
                 (foglio && i.TipoIntervento == TipiIntervento.Correttiva && MomentoAvaria.Leggi(i.DataAvaria) is { Giorno: null, Libero: "" }, "la data dell'avaria"),
+                .. i.PerTreno().Select(t => (foglio && Precompilazione.Sottosistema(t[0].Software).Length == 0 && !Scritto(i, t[0], "B18"), $"il Sottosistema SSB ({(t[0].Software.Trim() is { Length: > 0 } sw ? $"il software «{sw}» non è fra quelli conosciuti" : "manca il software")}: si sceglie con «Correggi»)")),
                 (foglio && Precompilazione.DagliOrari(i) is null, "l'ora di inizio e di fine"),
                 (pagina == ImcFiorenzaSiteModule.ChiaveNc ? Precompilazione.Durata(i) is null : foglio && i.TempoManuale is not null && Precompilazione.Durata(i) is null, "il tempo effettivo"),
                 .. i.Lavori.Select(l => ((foglio || nc) && l.Sostituzioni.Any(s => s.Scritta && s.Revisione.Trim().Length == 0), $"la revisione dell'apparato di Cab{l.Cabina}")),
@@ -102,6 +103,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             ];
             return [.. vuoti.Where(v => v.Vale).Select(v => v.Nome)];
         }
+
+        /// <summary>Il tecnico ha già scritto a mano quel campo del foglio di lavoro.</summary>
+        private static bool Scritto(Intervento i, LavoroCabina lavoro, string campo) =>
+            (i.Correzioni.GetValueOrDefault(DocumentiIntervento.ChiaveReport(lavoro))?.GetValueOrDefault(campo) ?? string.Empty).Trim().Length > 0;
 
         /// <summary>
         /// Gli strumenti già scaduti il giorno dell'intervento; null se nessuno. I documenti si fanno lo stesso, perché dicono ciò che si è usato
@@ -117,54 +122,26 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         }
 
         /// <summary>
-        /// Documenti, mail e per ultimi LOG e DUMP, che non sono sempre richiesti: le mail non li aspettano. Con la dichiarazione ancora da firmare ci si
-        /// ferma prima delle mail.
+        /// Prima i documenti, così una mail non prende mai quelli di prima, poi le bozze. Con la dichiarazione ancora da firmare ci si ferma: se preparare lo
+        /// stesso le mail (<see cref="MailAsync"/>) lo decide il tecnico. LOG e DUMP non sono sempre richiesti, e hanno i loro pulsanti.
         /// </summary>
         /// <returns>Il resoconto, e i documenti da firmare: percorsi completi, vuoto se non ce n'è.</returns>
-        public async Task<(IReadOnlyList<VoceEsito> Esiti, IReadOnlyList<string> DaFirmare)> TuttoAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
+        public async Task<(IReadOnlyList<VoceEsito> Esiti, IReadOnlyList<string> DaFirmare)> DocumentiEMailAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
         {
             var esiti = new List<VoceEsito>(await DocumentiAsync(id, avanzamento, annullamento).ConfigureAwait(false));
-            if (esiti.All(e => e.Tono != TonoEsito.Errore) && _archivio.Trova(id) is { } intervento)
-            {
-                await Task.Run(() => Allinea(intervento), annullamento).ConfigureAwait(false);
-                var daFirmare = await Task.Run(() => DaFirmare(intervento), annullamento).ConfigureAwait(false);
-                if (daFirmare.Count > 0)
-                {
-                    esiti.Add(new(TonoEsito.Avviso, "Firma la DDC e salvala con lo stesso nome, poi premi di nuovo «Completa intervento»: si apriranno le mail."));
-                    return (esiti, daFirmare);
-                }
-                esiti.AddRange((await MailAsync(id, avanzamento, annullamento).ConfigureAwait(false)).Except(esiti)); // la stessa cosa non si dice due volte
-            }
-            esiti.AddRange(await LogDumpAsync(id, avanzamento, annullamento).ConfigureAwait(false));
+            if (_archivio.Trova(id) is not { } intervento) return (esiti, []);
+            if (esiti.Any(e => e.Tono == TonoEsito.Errore)) return ([.. esiti, new(TonoEsito.Avviso, "Mail non preparata: prima vanno sistemati i documenti.")], []);
+
+            await Task.Run(() => Allinea(intervento), annullamento).ConfigureAwait(false);
+            var daFirmare = await Task.Run(() => DaFirmare(intervento), annullamento).ConfigureAwait(false);
+            if (daFirmare.Count > 0) return (esiti, daFirmare);
+            esiti.AddRange((await MailAsync(id, avanzamento, annullamento).ConfigureAwait(false)).Except(esiti)); // la stessa cosa non si dice due volte
             return (esiti, []);
         }
 
-        /// <summary>
-        /// ZIP e invio in rete, se c'è qualcosa di scaricato. Le mail a questo punto sono già aperte: qualunque cosa succeda qui, interruzione compresa,
-        /// diventa una riga del resoconto e non lo cancella.
-        /// </summary>
-        private async Task<IReadOnlyList<VoceEsito>> LogDumpAsync(string id, Action<string> avanzamento, CancellationToken annullamento)
-        {
-            if (_archivio.Trova(id) is not { } intervento) return [];
-            var esiti = new List<VoceEsito>();
-            try
-            {
-                var stato = await Task.Run(() => StatoIntervento.Leggi(intervento, _profilo, _work.Percorso), annullamento).ConfigureAwait(false);
-                if (!stato.DaMandare) return [new(TonoEsito.Fatto, "LOG e DUMP: nessun file scaricato, niente da inviare")];
-                esiti.AddRange(await ArchiviAsync(id, avanzamento, annullamento).ConfigureAwait(false));
-                esiti.AddRange(await ReteAsync(id, avanzamento, annullamento).ConfigureAwait(false));
-            }
-            catch (OperationCanceledException)
-            {
-                esiti.Add(new(TonoEsito.Avviso, "LOG e DUMP: interrotti. Se servono, si riprendono dalla loro scheda"));
-            }
-            catch (Exception ex)
-            {
-                _anomalia("IMC Fiorenza: LOG e DUMP non completati", ex);
-                esiti.Add(new(TonoEsito.Errore, $"LOG e DUMP: {ex.Message}"));
-            }
-            return esiti;
-        }
+        /// <summary>C'è un documento da fare, o che non dice più ciò che dice l'intervento. Uno firmato non conta: non si rifà. Tocca il disco: fuori dal thread UI.</summary>
+        internal bool DaCompilare(Intervento i) => Previsti(i, pagina: null).Any(d =>
+            DocumentiIntervento.Stato(i, d, _work.Percorso, DocumentiIntervento.ImprontaDati(i, d, _profilo)) is StatoDocumento.Mancante or StatoDocumento.Superato or StatoDocumento.AltroTimbro);
 
         private List<string> DaFirmare(Intervento i) =>
         [

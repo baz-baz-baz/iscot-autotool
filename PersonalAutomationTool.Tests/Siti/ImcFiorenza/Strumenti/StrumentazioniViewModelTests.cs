@@ -166,8 +166,17 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Strumenti
             scelta.TogliCommand.Execute(scelta.Scelti[1]);
 
             Assert.False(scelta.HaAvviso);
-            Assert.Equal(["ABC003", "ABC005"], scelta.Disponibili.Select(s => s.Seriale));
-            Assert.Equal(4, cambiata);
+            Assert.Equal(["ABC003"], scelta.Disponibili.Select(s => s.Seriale)); // tolto, uno scaduto non si ripropone
+            scelta.Ricerca = "005";
+            Assert.Equal((true, "Quelli che corrispondono alla ricerca avevano la taratura già scaduta il giorno dell'intervento."), (scelta.NessunoDisponibile, scelta.TestoNessuno));
+            scelta.Ricerca = "niente";
+            Assert.Equal("Nessun altro strumento corrisponde alla ricerca.", scelta.TestoNessuno);
+            scelta.Ricerca = "";
+            scelta.AggiungiCommand.Execute(scelta.Disponibili[0]);
+            Assert.Equal("Gli altri avevano la taratura già scaduta il giorno dell'intervento.", scelta.TestoNessuno);
+            scelta.Mostra(scelta.Usati, new DateOnly(2026, 11, 3)); // cambiato il giorno, quel giorno era ancora buono
+            Assert.Equal("ABC005", Assert.Single(scelta.Disponibili).Seriale);
+            Assert.Equal(5, cambiata);
         }
 
         /// <summary>Uno strumento tolto dal database dopo l'intervento resta fra quelli usati.</summary>
@@ -175,6 +184,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Strumenti
         public void Scelta_LElencoCambia_GliUsatiRestano()
         {
             var scelta = new SceltaStrumentiViewModel(_archivio.Leggi, (_, _) => { });
+            scelta.Mostra([], Oggi);
             scelta.AggiungiCommand.Execute(scelta.Disponibili[0]);
 
             foreach (var s in _archivio.Leggi()) _archivio.Elimina(s.Id);
@@ -200,7 +210,9 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Strumenti
                 Assert.Equal(vm.Riepilogo, scheda.TxtRiepilogo.Text);
 
                 var scelta = new SceltaStrumentiViewModel(_archivio.Leggi, (_, _) => { });
+                scelta.Mostra([], new DateOnly(2026, 11, 3));
                 scelta.AggiungiCommand.Execute(scelta.Disponibili.Single(s => s.Seriale == "ABC005"));
+                scelta.Mostra(scelta.Usati, Oggi); // scelto quando era buono, poi il giorno è cambiato: resta, con l'avviso
                 var riquadro = new SceltaStrumentiView { DataContext = scelta };
                 riquadro.Measure(new Size(900, 600));
                 riquadro.Arrange(new Rect(0, 0, 900, 600));

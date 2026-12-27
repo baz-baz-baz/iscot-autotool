@@ -11,7 +11,7 @@ using Xunit;
 
 namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
 {
-    /// <summary>«Completa intervento» con CID e firma nelle Impostazioni: Report e DDC escono firmati, e la mail non aspetta più.</summary>
+    /// <summary>«Prepara mail» con CID e firma nelle Impostazioni: Report e DDC escono firmati, e la mail non aspetta più.</summary>
     public sealed class InterventoFirmatoTests : IDisposable
     {
         private readonly CantiereDiProva _c = new();
@@ -40,7 +40,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
             CaricaFirma();
             var i = _c.Comincia("1");
 
-            var (esiti, daFirmare) = await _c.Completa(i);
+            var (esiti, daFirmare) = await _c.PreparaMail(i);
 
             Assert.EndsWith("ISCOT=AB1234 [firma]", Testo(i, "Report"));
             Assert.EndsWith("ISCOT=AB1234 [firma]", Testo(i, "DDC"));
@@ -56,7 +56,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
         public async Task SoloCid_SiAvvisa_ELaDdcRestaDaFirmare()
         {
             var i = _c.Comincia("1");
-            var (esiti, daFirmare) = await _c.Completa(i);
+            var (esiti, daFirmare) = await _c.PreparaMail(i);
 
             Assert.EndsWith("ISCOT=AB1234", Testo(i, "DDC"));
             Assert.Single(daFirmare);
@@ -69,7 +69,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
         {
             _c.Profilo.Salva("Mario", "Verdi", "");
             var i = _c.Comincia("1");
-            var (esiti, daFirmare) = await _c.Completa(i);
+            var (esiti, daFirmare) = await _c.PreparaMail(i);
 
             Assert.DoesNotContain("ISCOT", Testo(i, "Report") + Testo(i, "DDC"));
             Assert.Single(daFirmare);
@@ -82,7 +82,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
         public async Task FirmaCaricataDopo_SiRifannoDaCapo_QuelloFirmatoAManoNo()
         {
             var i = _c.Comincia("1");
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Firma(i); // la DDC a mano
             string firmataAMano = Testo(i, "DDC");
             CaricaFirma();
@@ -110,7 +110,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
         {
             CaricaFirma();
             var i = _c.Comincia("1");
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             Assert.True(_c.Archivio.Trova(i.Id)!.Concluso);
 
             CaricaFirma(larghezza: 400);
@@ -139,7 +139,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
             _c.Ddc.ProblemaTimbro = "CID e firma non inseriti: il riquadro è di Hitachi.";
             var i = _c.Comincia("1");
 
-            var (esiti, daFirmare) = await _c.Completa(i);
+            var (esiti, daFirmare) = await _c.PreparaMail(i);
 
             Assert.EndsWith("ISCOT=AB1234 [firma]", Testo(i, "Report"));
             Assert.DoesNotContain("ISCOT", Testo(i, "DDC"));

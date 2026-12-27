@@ -247,6 +247,49 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.Equal(("Catalogo attivo: ETR 421/522", true), (vm.Apparati.Catalogo, vm.Apparati.Righe[0].Abilitato));
         }
 
+        private CollegamentoDocumento Collegamento(Dictionary<string, string> dati, Dictionary<string, string>? correzioni = null, Action<IReadOnlyDictionary<string, string>>? salva = null) =>
+            new("Report", dati, correzioni ?? [], Path.Combine(_radice.FullName, "report.pdf"), () => false, (_, scritte) => salva?.Invoke(scritte), () => { });
+
+        /// <summary>
+        /// Il Report di un intervento ha gli apparati dai «Dati»: niente riquadro sopra la pagina, e una vecchia correzione su nome e PN non conta più, perché
+        /// da qui non si potrebbe togliere. Seriali e revisione si correggono ancora. Da solo il foglio ha il riquadro, e la NC sempre.
+        /// </summary>
+        [Fact]
+        public async Task Foglio_DiUnIntervento_GliApparatiVengonoDaiDati()
+        {
+            var (vm, documento) = await Apri(FoglioLavoro.Apparati);
+            Assert.True(vm.HaApparati);
+            Assert.Contains("qui sopra", Campo(vm, "B40").Suggerimento);
+
+            IReadOnlyDictionary<string, string>? salvate = null;
+            Dictionary<string, string> dati = new() { ["D10"] = "ETR522 (521-S1) - 017 - Cab1", ["B40"] = "Scheda ALFA", ["D40"] = "AL.100", ["H40"] = "AL.100", ["F40"] = "111" };
+            var cambiate = new List<string?>();
+            vm.PropertyChanged += (_, e) => cambiate.Add(e.PropertyName);
+            await vm.CollegaAsync(Collegamento(dati, new() { ["B40"] = "", ["D40"] = "2/563062", ["F40"] = "999" }, c => salvate = c));
+            Assert.False(vm.HaApparati);
+            Assert.Contains(nameof(vm.HaApparati), cambiate);
+            Assert.Equal("Scheda ALFA|AL.100|999", Valori(vm, "B40", "D40", "F40"));
+            Assert.Equal("B40: si sceglie nei «Dati» dell'intervento", Campo(vm, "B40").Suggerimento);
+            Assert.Null(vm.ModificheNonSalvate);
+
+            await vm.GeneraAsync(".pdf");
+            Assert.False(vm.Errore, vm.Messaggio);
+            Assert.Equal("Scheda ALFA", documento.Valori!["B40"]);
+            Assert.Equal(["F40"], salvate!.Keys); // le vecchie correzioni sugli apparati se ne vanno salvando
+
+            _cataloghi = _ => CataloghiDiProva.Crea(FamigliaTreni.Etr421522, ("MODULO BETA", "BE.200"));
+            await vm.GeneraAsync(".pdf");
+            Assert.EndsWith("Gli apparati si scelgono nei «Dati» dell'intervento.", vm.Messaggio);
+
+            vm.ScollegaCommand.Execute(null);
+            Assert.True(vm.HaApparati);
+            Assert.Contains("qui sopra", Campo(vm, "B40").Suggerimento);
+
+            var (nc, _) = await Nc();
+            await nc.CollegaAsync(Collegamento(new() { ["E3"] = Treno522 }));
+            Assert.True(nc.HaApparati);
+        }
+
         /// <summary>La pagina vera: il riquadro sta sopra il documento, e le celle che riempie non si scrivono a mano.</summary>
         [Fact]
         public void Vista_RiquadroEBadge() => AmbienteWpfTest.Esegui(() =>
@@ -262,6 +305,14 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             var picker = Discendenti(vista).OfType<ComponentSearchPicker>().Single();
             Assert.True(picker.TxtNome.ActualWidth > 250 && picker.TxtPn.ActualWidth > 150);
             Assert.Equal(["B11", "C11"], Discendenti(vista).OfType<TextBox>().Where(t => t.IsReadOnly && t.DataContext is CampoViewModel).Select(t => ((CampoViewModel)t.DataContext).Campo.Id));
+
+            var foglio = Apri(FoglioLavoro.Apparati).GetAwaiter().GetResult().Vm;
+            vista.DataContext = foglio;
+            vista.UpdateLayout();
+            Assert.Equal(Visibility.Visible, vista.RiquadroComponenti.Visibility);
+            Assert.True(foglio.CollegaAsync(Collegamento(new() { ["D10"] = "ETR522 (521-S1) - 017 - Cab1" })).GetAwaiter().GetResult());
+            vista.UpdateLayout();
+            Assert.Equal(Visibility.Collapsed, vista.RiquadroComponenti.Visibility);
         });
 
         private static IEnumerable<DependencyObject> Discendenti(DependencyObject padre)

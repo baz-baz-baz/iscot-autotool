@@ -43,7 +43,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public async Task MailFoglioENc_StessoApparato()
         {
             var i = Comincia(Alfa);
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             Assert.Contains("B11=SCHEDA ALFA\nC11=AL.100\nD11=111\nE11=222\nF11=03", Testo(i, "NC"));
             Assert.Contains("B40=Scheda ALFA\nD40=AL.100\nF40=111\nH40=AL.100\nJ40=222\nL40=03", Testo(i, "Report"));
             _c.Firma(i);
@@ -146,6 +146,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             var esito = (await _c.Catena.MailAsync(i.Id, _ => { }, CancellationToken.None)).Single();
             Assert.Contains("corretto a mano, dice «» (P/N ), l'intervento «SCHEDA ALFA» (P/N AL.100)", esito.Testo);
 
+            Assert.EndsWith("aprilo con «Correggi», scegli quello giusto e salvalo.", esito.Testo);
+            Correggi(i, ImcFiorenzaSiteModule.ChiaveNc, []);
+            Correggi(i, ImcFiorenzaSiteModule.ChiaveFoglio, new() { ["B40"] = "", ["D40"] = "" }); // il P/N installato è rimasto
+            const string Rimedio = "aprilo con «Correggi» e salvalo, riprende gli apparati dai «Dati».";
+            Assert.EndsWith($"sceglilo dall'elenco. Per rimediare {Rimedio}", (await _c.Catena.MailAsync(i.Id, _ => { }, CancellationToken.None)).Single().Testo);
+            Correggi(i, ImcFiorenzaSiteModule.ChiaveFoglio, new() { ["B40"] = "", ["D40"] = "", ["H40"] = "" });
+            Assert.EndsWith($"l'intervento «Scheda ALFA» (P/N AL.100): {Rimedio}", (await _c.Catena.MailAsync(i.Id, _ => { }, CancellationToken.None)).Single().Testo);
+            Correggi(i, ImcFiorenzaSiteModule.ChiaveFoglio, []);
+
             Correggi(i, ImcFiorenzaSiteModule.ChiaveNc, new() { ["E3"] = "ETR521CAB1TN" });
             esito = (await _c.Catena.MailAsync(i.Id, _ => { }, CancellationToken.None)).Single();
             Assert.Contains("«SCHEDA ALFA» (P/N AL.100) non è nel catalogo ETR 521", esito.Testo);
@@ -156,7 +165,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public async Task ApparatoCambiatoDopoIDocumenti_LaMailAvvisa()
         {
             var i = Comincia(Alfa);
-            await _c.Completa(i);
+            await _c.PreparaMail(i);
             _c.Firma(i);
             _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[0], l => l with { Sostituzioni = [Alfa with { SerialInstallato = "333" }] }));
             var esiti = await _c.Catena.MailAsync(i.Id, _ => { }, CancellationToken.None);
