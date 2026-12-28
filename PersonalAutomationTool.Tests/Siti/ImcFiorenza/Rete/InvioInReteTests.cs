@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -8,6 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using FluentFTP.Exceptions;
 using PersonalAutomationTool.Sites.ImcFiorenza.Rete;
 using Xunit;
 
@@ -186,7 +188,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
         public async Task ConnessioneNonRiuscita_EAnnullamento_ChiudonoSempre()
         {
             _server.ErroreConnessione = new IOException("rifiutata");
-            Assert.Equal("rifiutata", (await Invia(Crea("a.zip"))).Connessione);
+            Assert.Equal("Il server non risponde. Controlla rete, indirizzo, protocollo e porta.", (await Invia(Crea("a.zip"))).Connessione);
+            Assert.Contains("CONNESSIONE NON RIUSCITA: rifiutata", Log);
             Assert.Equal(0, _server.Aperte);
 
             _server.ErroreConnessione = null;
@@ -206,8 +209,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
             Assert.Equal((1, null), await Invio().ProvaAsync(Connessione, _ => true));
             Assert.Equal(["connetti", "elenca", "chiudi"], _server.Richieste);
 
-            _server.ErroreConnessione = new IOException("password sbagliata");
-            Assert.Equal((0, "password sbagliata"), await Invio().ProvaAsync(Connessione, _ => true));
+            _server.ErroreConnessione = new IOException("rifiutata");
+            Assert.Equal((0, "Il server non risponde. Controlla rete, indirizzo, protocollo e porta."), await Invio().ProvaAsync(Connessione, _ => true));
             Assert.Equal(0, _server.Aperte);
         }
 
@@ -228,7 +231,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
             _server.Impronta = "seconda";
             risposta = false;
             var esito = await rete.InviaAsync(rete.Connessione(out _)!, Crea("c.zip"), null, CancellationToken.None);
-            Assert.Equal("identità del server non approvata", esito.Connessione);
+            Assert.Equal("L'identità del server non è stata approvata.", esito.Connessione);
             Assert.Equal((true, "prima"), (domande[1].Cambiata, domande[1].Approvata));
             Assert.Equal("prima", rete.Connessione(out _)!.Impronta);
             Assert.False(_server.File.ContainsKey("c.zip"));
@@ -273,9 +276,230 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
             Assert.Equal(3, server.Salutate);
 
             var sbagliata = await invio.InviaAsync(connessione with { Password = "altra" }, Crea("d.zip"), _ => false, null, CancellationToken.None);
-            Assert.NotNull(sbagliata.Connessione);
+            Assert.Equal("Il server non accetta questo utente o questa password. Controllali in «Connessione al server».", sbagliata.Connessione);
+            Assert.Contains("CONNESSIONE NON RIUSCITA: Code: 530 Message: Login incorrect", Log);
             Assert.Equal(4, server.File.Count);
         }
+
+        /// <summary>FTPS e SFTP con le librerie vere: aggiungono ciò che manca, saltano ciò che c'è, e alla fine salutano.</summary>
+        [Theory]
+        [InlineData(ProtocolloRete.Ftps)]
+        [InlineData(ProtocolloRete.Sftp)]
+        public async Task Protetti_AggiungonoESaltano(ProtocolloRete protocollo)
+        {
+            using var ftp = new ServerFtpDiProva();
+            using var sftp = new ServerSftpDiProva();
+            string[] file = Crea("a.zip", "b.zip");
+            byte[] grande = new byte[3_000_000];
+            new Random(1).NextBytes(grande);
+            File.WriteAllBytes(file[0], grande);
+            ftp.File[$"{ServerFtpDiProva.Arrivo}/b.zip"] = sftp.File["b.zip"] = Encoding.UTF8.GetBytes("CONTENUTO DI b.zip");
+            var percentuali = new List<int>();
+
+            var esito = await new InvioInRete(_sito.FullName).InviaAsync(Verso(protocollo, ftp, sftp), file, _ => true, new Diretto(a => percentuali.Add(a.Percento)), CancellationToken.None);
+
+            Assert.Equal((null, "a.zip", "b.zip"), (esito.Connessione, Assert.Single(esito.Inviati), Assert.Single(esito.GiaPresenti)));
+            Assert.Equal(grande, protocollo == ProtocolloRete.Sftp ? sftp.File["a.zip"] : ftp.File[$"{ServerFtpDiProva.Arrivo}/a.zip"]);
+            Assert.Equal([0, 0, 100], percentuali.Where(p => p is 0 or 100).Order());
+            Assert.True(percentuali.Count > 5);
+            Assert.DoesNotContain("CHIUSURA", Log);
+        }
+
+        /// <summary>Le librerie parlano inglese e a volte rimandano a un'eccezione interna: al tecnico si dice che cosa fare, il resto sta nel registro.</summary>
+        [Fact]
+        public async Task Problemi_DettiInItaliano_IlDettaglioNelRegistro()
+        {
+            const string nonRisponde = "Il server non risponde. Controlla rete, indirizzo, protocollo e porta.", password = "Il server non accetta questo utente o questa password. Controllali in «Connessione al server».";
+            using var ftp = new ServerFtpDiProva();
+            using var sftp = new ServerSftpDiProva();
+            var invio = new InvioInRete(_sito.FullName);
+            string file = Crea("a.zip")[0];
+            async Task<string?> Collega(ConfigurazioneRete connessione, bool approva = true) => (await invio.InviaAsync(connessione, [file], _ => approva, null, CancellationToken.None)).Connessione;
+            var (versoFtp, versoFtps, versoSftp) = (Verso(ProtocolloRete.Ftp, ftp, sftp), Verso(ProtocolloRete.Ftps, ftp, sftp), Verso(ProtocolloRete.Sftp, ftp, sftp));
+
+            Assert.Equal(password, await Collega(versoFtps with { Password = "altra" }));
+            Assert.Equal(password, await Collega(versoSftp with { Password = "altra" }));
+            Assert.Equal((0, password), await invio.ProvaAsync(versoSftp with { Password = "altra" }, _ => true));
+            foreach (var spento in new[] { versoFtp, versoSftp }) Assert.Equal(nonRisponde, await Collega(spento with { Porta = "1" }));
+            foreach (var mai in new[] { versoFtps, versoSftp }) Assert.Equal("L'identità del server non è stata approvata.", await Collega(mai, approva: false));
+            // Certi server rifiutano la password con 430: non passa aspettando. 421 invece vuol dire che è pieno.
+            Assert.Equal(password, ErroreDiRete.Spiega(new FtpAuthenticationException("430", "Invalid username or password"), collegato: false));
+            Assert.Equal("Il server in questo momento non può. Riprova fra qualche minuto.", ErroreDiRete.Spiega(new FtpAuthenticationException("421", "Too many users"), collegato: false));
+            // Caduta la linea, la libreria a volte dice solo che la richiesta non è riuscita.
+            foreach (var generico in new Exception[] { new FtpException("Error while uploading the file"), new Renci.SshNet.Common.SftpException(Renci.SshNet.Sftp.StatusCode.Failure, "Failure") })
+            {
+                Assert.StartsWith("Il server ha rifiutato la richiesta.", ErroreDiRete.Spiega(generico, collegato: true));
+                Assert.Equal("Il collegamento con il server è caduto. Controlla la rete e riprova.", ErroreDiRete.Spiega(generico, collegato: true, caduto: true));
+            }
+            ftp.SenzaTls = true;
+            Assert.Equal("Con questo server la connessione protetta FTPS non riesce. Controlla protocollo e porta.", await Collega(versoFtps));
+
+            async Task<string> Motivo(ConfigurazioneRete connessione) => Assert.Single((await invio.InviaAsync(connessione, [file], _ => true, null, CancellationToken.None)).NonInviati).Motivo;
+            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Assert.Equal("«a.zip» è in uso in un altro programma. Chiudilo e riprova.", await Motivo(versoFtp));
+            File.Delete(file);
+            Assert.Equal("«a.zip» è sparito nel frattempo.", await Motivo(versoSftp));
+            Assert.Empty(ftp.File);
+            Assert.Empty(sftp.File);
+
+            // La linea cade a metà di un file: nel registro la causa vera, non «See InnerException for more info».
+            File.WriteAllBytes(file, new byte[30_000_000]);
+            File.Delete(Path.Combine(_sito.FullName, "logs", InvioInRete.NomeLog));
+            ftp.MutoA = "dati";
+            sftp.MutoA = "scrivi";
+            foreach (var (verso, muto, server) in new (ConfigurazioneRete, ManualResetEventSlim, IDisposable)[] { (versoFtp, ftp.Muto, ftp), (versoSftp, sftp.Muto, sftp) })
+            {
+                var motivo = Motivo(verso);
+                Assert.True(await Task.Run(() => muto.Wait(TimeSpan.FromSeconds(10))));
+                server.Dispose();
+                Assert.Equal("Il collegamento con il server è caduto. Controlla la rete e riprova.", await motivo.WaitAsync(TimeSpan.FromSeconds(30)));
+            }
+            // Se la linea cade fra un blocco e l'altro la libreria FTP non lancia: dice soltanto che il file non è passato.
+            Assert.Matches("See InnerException for more info\\. <- |Il server non ha accettato il file\\.", Log);
+        }
+
+        /// <summary>Un server che non accetta il file, e poi risponde così a chi chiede se è rimasto.</summary>
+        private sealed class NonAccetta(Exception nega, Exception poi) : IClientSoloAggiunta
+        {
+            private bool _provato;
+            public void Connetti() { }
+            public IReadOnlyList<string> Elenca() => [];
+            public bool Esiste(string nome) => _provato ? throw poi : false;
+            public long? Dimensione(string nome) => null;
+            public bool Aggiungi(Stream contenuto, string nome, Action<long> inviati)
+            {
+                _provato = true;
+                throw nega;
+            }
+            public void Dispose() { }
+        }
+
+        public static TheoryData<Exception, Exception, string> Rifiuti() => new()
+        {
+            { new FtpException("no"), new IOException("linea"), "Il collegamento con il server è caduto." },
+            { new Renci.SshNet.Common.SftpException(Renci.SshNet.Sftp.StatusCode.Failure, "no"), new Renci.SshNet.Common.SshConnectionException("linea"), "Il collegamento con il server è caduto." },
+            { new Renci.SshNet.Common.SftpPermissionDeniedException("no"), new Renci.SshNet.Common.SftpPermissionDeniedException("no"), "Il server ha rifiutato la richiesta." },
+            { new FtpCommandException("550", "no"), new FtpException("no", new FtpCommandException("550", "no")), "Il server ha rifiutato la richiesta." },
+        };
+
+        /// <summary>Se dopo il rifiuto il server risponde ancora, anche solo per dire di no, il collegamento non è caduto: manca un permesso.</summary>
+        [Theory]
+        [MemberData(nameof(Rifiuti), DisableDiscoveryEnumeration = true)]
+        public async Task ServerCheRifiuta_NonEUnCollegamentoCaduto(Exception nega, Exception poi, string motivo)
+        {
+            var esito = await new InvioInRete(_sito.FullName, (_, _, _) => new NonAccetta(nega, poi)).InviaAsync(
+                new ConfigurazioneRete { Host = "server.example", Utente = "tecnico", Password = "x" }, [Crea("a.zip")[0]], _ => true, null, CancellationToken.None);
+            Assert.StartsWith(motivo, Assert.Single(esito.NonInviati).Motivo);
+        }
+
+        /// <summary>
+        /// Il server resta collegato ma non risponde più: con «Annulla» si smette di aspettarlo entro pochi secondi, ovunque si sia fermato. Chi preme
+        /// è il thread dell'interfaccia: non deve né bloccarsi né ricevere un'eccezione. Il file rimasto a metà non risulta mai inviato.
+        /// </summary>
+        [Theory]
+        [InlineData(ProtocolloRete.Ftp, "saluto")]
+        [InlineData(ProtocolloRete.Ftp, "PASS")]
+        [InlineData(ProtocolloRete.Ftp, "SIZE")]
+        [InlineData(ProtocolloRete.Ftp, "STOR")]
+        [InlineData(ProtocolloRete.Ftp, "dati")]
+        [InlineData(ProtocolloRete.Ftps, "tls")]
+        [InlineData(ProtocolloRete.Ftps, "PASS")]
+        [InlineData(ProtocolloRete.Ftps, "dati")]
+        [InlineData(ProtocolloRete.Sftp, "chiavi")]
+        [InlineData(ProtocolloRete.Sftp, "ingresso")]
+        [InlineData(ProtocolloRete.Sftp, "guarda")]
+        [InlineData(ProtocolloRete.Sftp, "apri")]
+        [InlineData(ProtocolloRete.Sftp, "scrivi")]
+        [InlineData(ProtocolloRete.Sftp, "legge")]
+        public async Task ServerMuto_AnnullaNonAspetta(ProtocolloRete protocollo, string dove)
+        {
+            using var ftp = new ServerFtpDiProva { MutoA = dove };
+            using var sftp = new ServerSftpDiProva { MutoA = dove };
+            string[] file = Crea("a.zip", "b.zip");
+            File.WriteAllBytes(file[0], new byte[30_000_000]);
+            using var annullamento = new CancellationTokenSource();
+            var invio = new InvioInRete(_sito.FullName).InviaAsync(Verso(protocollo, ftp, sftp), file, _ => true, null, annullamento.Token);
+            Assert.True(await Task.Run(() => (protocollo == ProtocolloRete.Sftp ? sftp.Muto : ftp.Muto).Wait(TimeSpan.FromSeconds(10))));
+            await Task.Delay(300); // il tempo di riempire ciò che c'è fra i due
+            Assert.False(invio.IsCompleted);
+
+            var orologio = Stopwatch.StartNew();
+            annullamento.Cancel();
+            Assert.InRange(orologio.ElapsedMilliseconds, 0, 500);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => invio.WaitAsync(TimeSpan.FromSeconds(8)));
+
+            Assert.Contains("INTERROTTO", Log);
+            Assert.DoesNotContain("INVIATO", Log);
+            Assert.DoesNotContain("CONNESSIONE NON RIUSCITA", Log);
+        }
+
+        /// <summary>
+        /// «Testa connessione» non si può annullare: se il server tace mentre si prepara la cifratura deve finire da sola, e così un invio che nessuno
+        /// annulla. Chi legge la domanda sul certificato, invece, ha tutto il tempo che vuole.
+        /// </summary>
+        [Theory]
+        [InlineData("tls", false)]
+        [InlineData("tls dati", true)]
+        public async Task ServerMuto_NellaCifratura_FinisceDaSolo(string dove, bool collegato)
+        {
+            using var ftp = new ServerFtpDiProva { MutoA = dove };
+            using var sftp = new ServerSftpDiProva();
+            var invio = new InvioInRete(_sito.FullName, (c, approva, annullamento) => new ClientFtp(c, approva, annullamento) { Silenzio = TimeSpan.FromSeconds(1) });
+            var verso = Verso(ProtocolloRete.Ftps, ftp, sftp);
+            string atteso = collegato ? "Il collegamento con il server è caduto. Controlla la rete e riprova." : "Il server non risponde. Controlla rete, indirizzo, protocollo e porta.";
+            bool Approva(IdentitaServer _)
+            {
+                Thread.Sleep(2000);
+                return true;
+            }
+
+            Assert.Equal((0, atteso), await invio.ProvaAsync(verso, Approva).WaitAsync(TimeSpan.FromSeconds(20)));
+            var esito = await invio.InviaAsync(verso, Crea("a.zip"), Approva, null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.StartsWith(atteso, collegato ? Assert.Single(esito.NonInviati).Motivo : esito.Connessione);
+        }
+
+        /// <summary>«Annulla» mentre il file sta passando: la libreria SFTP avvisa dei progressi da altri thread, dove un'eccezione chiuderebbe il programma.</summary>
+        [Theory]
+        [InlineData(ProtocolloRete.Ftp)]
+        [InlineData(ProtocolloRete.Ftps)]
+        [InlineData(ProtocolloRete.Sftp)]
+        public async Task Annulla_AMetaDiUnFile(ProtocolloRete protocollo)
+        {
+            using var ftp = new ServerFtpDiProva();
+            using var sftp = new ServerSftpDiProva();
+            string[] file = Crea("a.zip", "b.zip");
+            File.WriteAllBytes(file[0], new byte[30_000_000]);
+            using var annullamento = new CancellationTokenSource();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new InvioInRete(_sito.FullName).InviaAsync(Verso(protocollo, ftp, sftp), file, _ => true,
+                new Diretto(a => { if (a.Percento == 5) annullamento.Cancel(); }), annullamento.Token).WaitAsync(TimeSpan.FromSeconds(8)));
+
+            Assert.Contains("INTERROTTO durante l'invio di a.zip", Log);
+            Assert.DoesNotContain("INVIATO", Log);
+        }
+
+        /// <summary>Una libreria che non si lascia interrompere: non la si aspetta, ciò che fa dopo non conta, e si può inviare di nuovo.</summary>
+        [Fact]
+        public async Task ClientCheNonSiFerma_LoSiLascia()
+        {
+            using var annullamento = new CancellationTokenSource();
+            using var sbloccato = new ManualResetEventSlim();
+            _server.DuranteLaRicezione = _ => { annullamento.Cancel(); sbloccato.Wait(); };
+            var invio = Invio();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => invio.InviaAsync(Connessione, Crea("a.zip", "b.zip"), _ => true, null, annullamento.Token).WaitAsync(TimeSpan.FromSeconds(8)));
+            Assert.Equal(1, _server.Aperte);
+
+            _server.DuranteLaRicezione = null;
+            Assert.True((await invio.InviaAsync(Connessione, Crea("c.zip"), _ => true, null, CancellationToken.None)).Completo);
+            sbloccato.Set();
+            Assert.True(await Attesa.FinoA(() => _server.Aperte == 0));
+            Assert.True(await Attesa.FinoA(() => Log.Contains("INTERROTTO durante l'invio di a.zip")));
+            Assert.DoesNotContain("INVIATO: a.zip", Log);
+            Assert.DoesNotContain("esiste b.zip", _server.Richieste);
+        }
+
+        private static ConfigurazioneRete Verso(ProtocolloRete protocollo, ServerFtpDiProva ftp, ServerSftpDiProva sftp) =>
+            Connessione with { Protocollo = protocollo, Host = "localhost", Porta = protocollo == ProtocolloRete.Sftp ? sftp.Porta : ftp.Porta };
 
         // ------------------------------------------------------------------ il codice
 
@@ -301,7 +525,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
         {
             foreach (var proprieta in typeof(ConfigurazioneRete).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.PropertyType == typeof(string)))
                 Assert.Equal(string.Empty, proprieta.GetValue(new ConfigurazioneRete()));
-            foreach (string file in new[] { "ConfigurazioneRete.cs", "ClientSftp.cs", "ClientFtp.cs", "InvioInRete.cs", "LogDumpInRete.cs", "ClientSoloAggiunta.cs" })
+            foreach (string file in new[] { "ConfigurazioneRete.cs", "ClientSftp.cs", "ClientFtp.cs", "InvioInRete.cs", "LogDumpInRete.cs", "ClientSoloAggiunta.cs", "ErroreDiRete.cs" })
                 Assert.DoesNotMatch(@"\b\d{1,3}(\.\d{1,3}){3}\b", Sorgente(file));
         }
 

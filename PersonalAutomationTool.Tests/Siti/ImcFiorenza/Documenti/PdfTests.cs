@@ -80,6 +80,36 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.False(ConfrontoPagine.Contiene(lettere, new Rect(98, 325, 130, 25), Testo + " e altro"));
         }
 
+        /// <summary>
+        /// Un'emoji Excel la scrive con un altro carattere, più alto: nella NC la riga cresce e il resto del modulo si sposta. Nessun documento sbagliato, ma si
+        /// deve capire che cosa togliere.
+        /// </summary>
+        [Fact]
+        public void Controllo_EmojiCheSpostaIlModulo_SiDiceQualeCampo()
+        {
+            var (originale, indice, libero) = ModelliFinti.Pdf();
+            var pdf = new AggiuntaPdf(originale, libero);
+            int scritta = pdf.Riserva(), unicode = pdf.Riserva();
+            pdf.Stream(scritta, Encoding.ASCII.GetBytes("BT /FNuovo 12 Tf 100 500 Td (ok A) Tj ET 0 g 400 300 9 9 re f")); // il quadrato è ciò che si è spostato
+            pdf.Stream(unicode, Encoding.ASCII.GetBytes("/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange 3 beginbfchar <41> <D83DDC4D> <6B> <006B> <6F> <006F> endbfchar endcmap end end"));
+            pdf.Oggetto(3, $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.32 841.92]/Contents[4 0 R {scritta} 0 R]/Resources<</Font<</FNuovo<</Type/Font/Subtype/Type1/BaseFont/Helvetica/ToUnicode {unicode} 0 R>>>>>>>>");
+            byte[] compilato = pdf.Chiudi(indice, "/Root 1 0 R", "00");
+
+            var (pagina, formato, _) = ImmaginePdf.Disegna(originale, ConfrontoPagine.Larghezza);
+            CampoDocumento[] campi = [new("A7", "Descrizione", TipoCampo.TestoLungo, new Rect(98, 325, 130, 25)), new("D3", "Ticket", TipoCampo.Testo, new Rect(10, 10, 50, 20))];
+            var modello = new ModelloAperto("nc.xlsx", originale, "", pagina, formato, campi);
+            DocumentoException Errore(string descrizione, byte[] file) =>
+                Assert.Throws<DocumentoException>(() => ModuloExcel.Controlla(modello, new Dictionary<string, string> { ["A7"] = descrizione, ["D3"] = "" }, null, file));
+
+            foreach (var errore in new[] { Errore("ok \U0001F44D", compilato), Errore("ok \U0001F44D", originale) }) // si sposta il modulo, o il testo non si rilegge
+            {
+                Assert.StartsWith("Togli l'emoji da «Descrizione» e riprova", errore.Message);
+                Assert.Equal(["A7"], errore.Campi);
+            }
+            Assert.Contains("punti diversi", Errore("", compilato).Message);
+            Assert.Contains("non entra tutto nel riquadro: Descrizione", Errore("ok", originale).Message);
+        }
+
         [Fact]
         public void NonUnPdf_ErroreSpiegato() => Assert.Throws<DocumentoException>(() => ImmaginePdf.Disegna([1, 2, 3], 100));
 
@@ -98,6 +128,16 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             foreach (var a in campi)
                 foreach (var b in campi.Where(b => b != a))
                     Assert.True(Rect.Intersect(a.Riquadro, b.Riquadro) is { IsEmpty: true } or { Width: < 0.5 } or { Height: < 0.5 }, $"{a.Id} e {b.Id} si sovrappongono");
+        }
+
+        /// <summary>Incollati da Word, l'a capo manuale (Maiusc+Invio) e la tabulazione non si vedono: su una riga sola sono uno spazio, non un carattere vietato.</summary>
+        [Fact]
+        public void Ddc_TestoIncollato_ACapoETabulazioneSonoSpazi()
+        {
+            byte[] modello = Encoding.ASCII.GetBytes("\r128 0 obj<</Contents 203 0 R/Resources<</Font<<>>>>>>endobj");
+            byte[] Compila(string nota) => DichiarazioneConformita.Compila(modello, new Dictionary<string, string> { ["note1"] = nota });
+            Assert.Equal(Compila("uno due tre"), Compila("uno\vdue\ttre"));
+            Assert.Contains("non può contenere", Assert.Throws<DocumentoException>(() => Compila("ok \U0001F44D")).Message);
         }
 
         [Theory]

@@ -379,7 +379,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
         private bool _firmato;
 
         private CollegamentoDocumento Collegamento(Dictionary<string, string> dati, Dictionary<string, string>? correzioni = null, Action? torna = null) =>
-            new("Report Cab1 · SR1250031", dati, correzioni ?? [], Path.Combine(_work.Percorso, "ETR", "Report.pdf"), () => _firmato, (generato, scritte) => _salvati.Add((generato.Pdf, scritte)), torna ?? (() => { }));
+            new("Report Cab1 · SR1250031", dati, correzioni ?? [], Path.Combine(_work.Percorso, "ETR", "Report.pdf"), () => _firmato ? ["«Report.pdf» è stato modificato dopo averlo generato: di solito è la firma."] : [], (generato, scritte, _) => _salvati.Add((generato.Pdf, scritte)), torna ?? (() => { })) { DiAdesso = () => Collegamento(dati, correzioni, torna) };
 
         /// <summary>I dati dell'intervento riempiono la pagina; ciò che si corregge torna all'intervento, e solo quello.</summary>
         [Fact]

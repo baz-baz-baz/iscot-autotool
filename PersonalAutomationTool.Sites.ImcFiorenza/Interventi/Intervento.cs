@@ -61,6 +61,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 
         /// <summary>Quando la bozza della mail è stata aperta in Outlook l'ultima volta.</summary>
         public DateTime? Bozza { get; init; }
+
+        /// <summary>Gli allegati di quella bozza, per nome (<see cref="AllegatiMail.Impronte"/>); null negli archivi di prima.</summary>
+        public IReadOnlyDictionary<string, string>? NellaBozza { get; init; }
+
+        /// <summary>L'impronta di ciò che dice quella bozza (<see cref="ComposizioneMail.Impronta"/>); null negli archivi di prima.</summary>
+        public string? TestoBozza { get; init; }
+
+        /// <summary>Dopo la bozza i dati o i documenti sono cambiati: se la mail non è partita, va preparata di nuovo.</summary>
+        public bool BozzaIndietro { get; init; }
     }
 
     /// <summary>Un documento generato dal programma.</summary>
@@ -68,7 +77,54 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     /// <param name="Dati">L'impronta dei dati da cui è nato: se adesso è un'altra, l'intervento è cambiato dopo.</param>
     /// <param name="Timbro">L'impronta di CID e firma delle Impostazioni quando è nato: se adesso è un'altra, si può rifare. Vuota se non ce n'erano.</param>
     /// <param name="Firmato">Il programma ci ha messo davvero la firma del tecnico: non va più firmato a mano.</param>
-    public sealed record DocumentoFatto(string Impronta, string Dati, string Timbro = "", bool Firmato = false);
+    /// <param name="Lasciato">L'intervento ha cambiato giorno, impianto o tecnico quando il file era già firmato: è rimasto con il nome di prima, e lo si è già detto.</param>
+    public sealed record DocumentoFatto(string Impronta, string Dati, string Timbro = "", bool Firmato = false, bool Lasciato = false)
+    {
+        /// <summary>Non l'ha scritto il programma: era già nella cartella, di solito una scansione firmata, e l'intervento l'ha preso com'era. <see cref="Impronta"/> è quella di allora.</summary>
+        public bool AMano { get; init; }
+
+        /// <summary>Con quel nome adesso c'è il file di un altro intervento. Lo si ricorda: rimesso al suo posto, questo è ancora di qui.</summary>
+        public bool Passato { get; init; }
+
+        /// <summary>L'impronta della versione firmata, com'era l'ultima volta che si sono preparati i documenti o la mail; null se non lo era.</summary>
+        public string? Firma { get; init; }
+
+        /// <summary>
+        /// L'impronta di ciò che si è visto al suo posto da allora: di solito è la firma, ma può essere la scansione di un altro lavoro, e finché non si è sicuri resta qui e
+        /// non in <see cref="Firma"/>. Null se non è cambiato.
+        /// </summary>
+        public string? Vista { get; init; }
+
+        /// <summary>Le versioni di prima con lo stesso nome, dalla più recente. Una rimessa nella cartella si riconosce: può essere senza firma, o con dati che poi sono cambiati.</summary>
+        public IReadOnlyList<DocumentoFatto> Prima { get; init; } = [];
+
+        private const int Ricordate = 60;
+
+        /// <summary>Il file con quell'impronta è questo: com'è uscito dal programma, com'era quando l'intervento l'ha preso, o firmato.</summary>
+        internal bool E(string impronta) => impronta == Impronta || impronta == Firma;
+
+        /// <summary>Questa, e quelle di prima.</summary>
+        internal IEnumerable<DocumentoFatto> Versioni => Prima.Prepend(this);
+
+        /// <summary>
+        /// L'annotazione, adesso che nella cartella c'è quel contenuto: questa, una di prima che è tornata, o questa con al suo posto qualcosa che non si era mai visto. Chi poi
+        /// lavora su quel file, di solito per firmarlo, lavora su quella versione.
+        /// </summary>
+        internal DocumentoFatto ConQuello(string impronta) => Versioni.FirstOrDefault(v => v.E(impronta) || v.Vista == impronta) is not { } nota ? (this with { Vista = impronta }).AlPostoDi(this)
+            : ReferenceEquals(nota, this) ? this : nota.AlPostoDi(this);
+
+        /// <summary>Questa versione al posto di quella annotata finora, che resta fra quelle di prima.</summary>
+        internal DocumentoFatto AlPostoDi(DocumentoFatto? quella)
+        {
+            if (quella is null || this == quella) return this;
+            bool Compresa(DocumentoFatto v) => v.Impronta == Impronta && (v.Firma is null || v.Firma == Firma) && (v.Vista is null || v.Vista == Vista || v.Vista == Firma);
+            return this with
+            {
+                Prima = [.. quella.Versioni.Concat(Prima).Where(v => !Compresa(v)).Select(v => v with { Prima = [], Passato = false, Lasciato = false })
+                    .DistinctBy(v => (v.Impronta, v.Firma, v.Vista)).Take(Ricordate)],
+            };
+        }
+    }
 
     /// <summary>
     /// Un intervento a IMC Fiorenza: i dati si scrivono una volta sola, qui, e ne escono cartelle, documenti, archivi e mail. Immutabile:
@@ -129,6 +185,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>I documenti generati, per percorso dentro «work».</summary>
         public IReadOnlyDictionary<string, DocumentoFatto> Generati { get; init; } = new Dictionary<string, DocumentoFatto>();
 
+        /// <summary>Tolto dall'elenco: ne resta solo quali documenti in «work» sono i suoi (<see cref="ArchivioInterventi.ConTolti"/>).</summary>
+        public bool Tolto { get; init; }
+
         /// <summary>I ticket per cui si è premuto «Scrivi nel report».</summary>
         public IReadOnlyList<string> TicketNelReport { get; init; } = [];
 
@@ -151,6 +210,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// <summary>Di ogni lavoro è già stata preparata la mail. LOG e DUMP vengono dopo e qui non contano: non sono sempre richiesti. Si calcola ogni volta.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool Concluso => Lavori.Count > 0 && Lavori.All(l => l.Bozza is not null);
+
+        /// <summary>Nei messaggi: «Cab1», o «ETR522-017 Cab1» se i treni sono due.</summary>
+        internal string Cabina(LavoroCabina lavoro) => (Lavori.Any(l => l.Treno != lavoro.Treno) ? $"{NomiFiorenza.Treno(Tipo, lavoro.Treno)} " : string.Empty) + $"Cab{lavoro.Cabina}";
 
         /// <summary>Per titoli e notifiche: «ETR522-017 Cab1 e Cab2».</summary>
         [System.Text.Json.Serialization.JsonIgnore]

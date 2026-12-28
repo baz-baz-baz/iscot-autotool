@@ -217,10 +217,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             var (vm, _) = await Nc();
             var dati = new Dictionary<string, string> { ["E3"] = Treno522, ["B11"] = "SCHEDA ALFA", ["C11"] = "AL.100", ["D11"] = "111" };
             IReadOnlyDictionary<string, string>? salvate = null;
-            Assert.True(await vm.CollegaAsync(new CollegamentoDocumento("NC", dati, new Dictionary<string, string>(), Path.Combine(_radice.FullName, "nc.pdf"), () => false, (_, correzioni) => salvate = correzioni, () => { })
+            var collegamento = new CollegamentoDocumento("NC", dati, new Dictionary<string, string>(), Path.Combine(_radice.FullName, "nc.pdf"), () => [], (_, correzioni, _) => salvate = correzioni, () => { }) { DiAdesso = () => null };
+            collegamento = collegamento with
             {
-                DatiDiAdesso = () => new Dictionary<string, string>(dati) { ["B11"] = "PIASTRA", ["C11"] = "1" },
-            }));
+                DiAdesso = () => salvate is null ? collegamento : collegamento with { Dati = new Dictionary<string, string>(dati) { ["B11"] = "PIASTRA", ["C11"] = "1" } },
+            };
+            Assert.True(await vm.CollegaAsync(collegamento));
             var riga = vm.Apparati!.Righe[0];
             Assert.Equal(("SCHEDA ALFA", "AL.100"), (riga.Nome, riga.Pn));
             riga.Pn = "1";
@@ -248,7 +250,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
         }
 
         private CollegamentoDocumento Collegamento(Dictionary<string, string> dati, Dictionary<string, string>? correzioni = null, Action<IReadOnlyDictionary<string, string>>? salva = null) =>
-            new("Report", dati, correzioni ?? [], Path.Combine(_radice.FullName, "report.pdf"), () => false, (_, scritte) => salva?.Invoke(scritte), () => { });
+            new("Report", dati, correzioni ?? [], Path.Combine(_radice.FullName, "report.pdf"), () => [], (_, scritte, _) => salva?.Invoke(scritte), () => { }) { DiAdesso = () => Collegamento(dati, correzioni, salva) };
 
         /// <summary>
         /// Il Report di un intervento ha gli apparati dai «Dati»: niente riquadro sopra la pagina, e una vecchia correzione su nome e PN non conta più, perché

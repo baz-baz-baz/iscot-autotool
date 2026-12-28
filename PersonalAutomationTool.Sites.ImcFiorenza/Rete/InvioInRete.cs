@@ -33,8 +33,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
     /// </para>
     ///
     /// <para>
-    /// Tutto fuori dal thread dell'interfaccia, un invio alla volta; la sessione si chiude sempre, anche dopo un errore. Ogni passo va in
-    /// <c>logs\network_upload.log</c>, senza host, utente e password.
+    /// Tutto fuori dal thread dell'interfaccia, un invio alla volta; la sessione si chiude sempre, anche dopo un errore. Con «Annulla» un server che
+    /// tace si aspetta al massimo per <see cref="Pazienza"/>. Ogni passo va in <c>logs\network_upload.log</c>, senza host, utente e password.
     /// </para>
     /// </summary>
     public sealed class InvioInRete
@@ -45,7 +45,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
         internal const string NomeLog = "network_upload.log";
         private const long GrandezzaMassimaLog = 1024 * 1024;
 
-        private readonly Func<ConfigurazioneRete, Func<IdentitaServer, bool>, IClientSoloAggiunta> _crea;
+        /// <summary>Quanto si aspetta, dopo «Annulla», che la libreria di rete si fermi.</summary>
+        private static readonly TimeSpan Pazienza = TimeSpan.FromSeconds(3);
+
+        private readonly Func<ConfigurazioneRete, Func<IdentitaServer, bool>, CancellationToken, IClientSoloAggiunta> _crea;
         private readonly string _log;
         private readonly SemaphoreSlim _turno = new(1, 1);
 
@@ -53,15 +56,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
         {
         }
 
-        internal InvioInRete(string cartellaSito, Func<ConfigurazioneRete, Func<IdentitaServer, bool>, IClientSoloAggiunta> crea)
+        internal InvioInRete(string cartellaSito, Func<ConfigurazioneRete, Func<IdentitaServer, bool>, CancellationToken, IClientSoloAggiunta> crea)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(cartellaSito);
             _crea = crea ?? throw new ArgumentNullException(nameof(crea));
             _log = Path.Combine(cartellaSito, "logs", NomeLog);
         }
 
-        internal static IClientSoloAggiunta CreaClient(ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva) =>
-            configurazione.Protocollo == ProtocolloRete.Sftp ? new ClientSftp(configurazione, approva) : new ClientFtp(configurazione, approva);
+        internal static IClientSoloAggiunta CreaClient(ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva, CancellationToken annullamento) =>
+            configurazione.Protocollo == ProtocolloRete.Sftp ? new ClientSftp(configurazione, approva, annullamento) : new ClientFtp(configurazione, approva, annullamento);
 
         /// <summary>I <c>.zip</c> che stanno direttamente in <paramref name="cartella"/>. Tutto il resto, sottocartelle comprese, si ignora.</summary>
         /// <exception cref="IOException">La cartella non si legge.</exception>
@@ -80,9 +83,31 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             ArgumentNullException.ThrowIfNull(configurazione);
             ArgumentNullException.ThrowIfNull(file);
             await _turno.WaitAsync(annullamento).ConfigureAwait(false);
-            try { return await Task.Run(() => Invia(configurazione, file, approva, avanzamento, annullamento), CancellationToken.None).ConfigureAwait(false); }
+            try
+            {
+                // «Annulla» arriva dal thread dell'interfaccia: le librerie si avvisano da un altro, perché lì non si fermino e non lancino. La libreria
+                // SFTP in certi momenti non si lascia interrompere: finirà per conto suo, e il suo esito non lo guarda più nessuno.
+                var ferma = new CancellationTokenSource();
+                using var basta = new CancellationTokenSource();
+                using var premuto = annullamento.Register(() =>
+                {
+                    Lascia(ferma.CancelAsync());
+                    basta.CancelAfter(Pazienza);
+                });
+                var lavoro = Task.Run(() => Invia(configurazione, file, approva, avanzamento, ferma.Token), CancellationToken.None);
+                Lascia(lavoro);
+                try { return await lavoro.WaitAsync(basta.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (annullamento.IsCancellationRequested)
+                {
+                    if (!lavoro.IsCompleted) Registra(configurazione, "INTERROTTO: il server non risponde, la sessione si chiuderà da sola");
+                    throw new OperationCanceledException(annullamento);
+                }
+            }
             finally { _turno.Release(); }
         }
+
+        /// <summary>L'errore di un compito che forse nessuno aspetterà: non deve finire fra quelli non gestiti del programma.</summary>
+        private static void Lascia(Task compito) => compito.ContinueWith(c => c.Exception, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
         private EsitoInvio Invia(ConfigurazioneRete configurazione, IReadOnlyList<string> file, Func<IdentitaServer, bool> approva,
                                  IProgress<AvanzamentoInvio>? avanzamento, CancellationToken annullamento)
@@ -97,17 +122,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             Registra(configurazione, $"INIZIO {configurazione}, {validi.Count} file");
             IClientSoloAggiunta? client = null;
             string? inInvio = null;
+            var guardia = new Guardia(approva, annullamento);
             try
             {
                 try
                 {
-                    client = _crea(configurazione, approva);
+                    client = _crea(configurazione, guardia.Approva, annullamento);
                     client.Connetti();
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (!annullamento.IsCancellationRequested)
                 {
-                    Registra(configurazione, $"CONNESSIONE NON RIUSCITA: {ex.Message}");
-                    return new EsitoInvio(inviati, presenti, problemi, ex.Message);
+                    Registra(configurazione, $"CONNESSIONE NON RIUSCITA: {ErroreDiRete.Dettaglio(ex)}");
+                    return new EsitoInvio(inviati, presenti, problemi, guardia.Spiega(ex, collegato: false));
                 }
 
                 for (int i = 0; i < validi.Count; i++)
@@ -123,6 +149,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
                         {
                             inInvio = nome;
                             aggiunto = Aggiungi(client, validi[i], nome, p => avanzamento?.Report(new AvanzamentoInvio(nome, numero, validi.Count, p)), annullamento);
+                            annullamento.ThrowIfCancellationRequested();
                             inInvio = null;
                         }
                         if (Differenza(client, nome, new FileInfo(validi[i]).Length, aggiunto) is { } differenza)
@@ -143,11 +170,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
                     }
                     catch (Exception ex) when (!annullamento.IsCancellationRequested)
                     {
-                        bool resta = RestaSulServer(client, nome);
-                        string motivo = ex.Message + (resta ? " Sul server ora c'è un file con questo nome, forse incompleto: va controllato a mano, il programma non lo tocca." : string.Empty);
+                        bool? rimasto = RestaSulServer(client, nome);
+                        bool resta = rimasto == true;
+                        string motivo = guardia.Spiega(ex, collegato: true, caduto: rimasto is null) + (resta ? " Sul server ora c'è un file con questo nome, forse incompleto: va controllato a mano, il programma non lo tocca." : string.Empty);
                         problemi.Add(new NonInviato(nome, motivo, resta));
                         inInvio = null;
-                        Registra(configurazione, $"NON INVIATO: {nome}: {motivo}");
+                        Registra(configurazione, $"NON INVIATO: {nome}: {motivo} ({ErroreDiRete.Dettaglio(ex)})");
                     }
                 }
                 return new EsitoInvio(inviati, presenti, problemi);
@@ -171,9 +199,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             int ultimo = 0;
             return client.Aggiungi(contenuto, nome, inviati =>
             {
-                annullamento.ThrowIfCancellationRequested();
                 int adesso = totale == 0 ? 100 : (int)Math.Min(100, inviati * 100 / totale);
-                if (adesso == ultimo) return;
+                if (adesso == ultimo || annullamento.IsCancellationRequested) return;
                 percento(ultimo = adesso);
             });
         }
@@ -193,11 +220,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
 
         private static string Byte(long quanti) => $"{quanti.ToString("N0", CultureInfo.GetCultureInfo("it-IT"))} byte";
 
-        /// <summary>Dopo un errore un file può essere rimasto a metà sul server. Il programma non lo elimina: lo dice.</summary>
-        private static bool RestaSulServer(IClientSoloAggiunta client, string nome)
+        /// <summary>Dopo un errore un file può essere rimasto a metà sul server. Il programma non lo elimina: lo dice. Null se il server non risponde più.</summary>
+        private static bool? RestaSulServer(IClientSoloAggiunta client, string nome)
         {
             try { return client.Esiste(nome); }
-            catch (Exception) { return false; } // la connessione è caduta: al prossimo invio lo dirà la grandezza
+            catch (Exception ex) when (ErroreDiRete.HaRisposto(ex)) { return false; } // non lo lascia guardare, ma il collegamento c'è
+            catch (Exception) { return null; } // la connessione è caduta: al prossimo invio lo dirà la grandezza
         }
 
         /// <summary>«Testa connessione»: entra, guarda la cartella iniziale, esce. Non scrive nulla sul server.</summary>
@@ -211,18 +239,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
                 return await Task.Run<(int, string?)>(() =>
                 {
                     IClientSoloAggiunta? client = null;
+                    var guardia = new Guardia(approva, CancellationToken.None);
+                    bool collegato = false;
                     try
                     {
-                        client = _crea(configurazione, approva);
+                        client = _crea(configurazione, guardia.Approva, CancellationToken.None);
                         client.Connetti();
+                        collegato = true;
                         int elementi = client.Elenca().Count;
                         Registra(configurazione, $"PROVA RIUSCITA {configurazione}");
                         return (elementi, null);
                     }
                     catch (Exception ex)
                     {
-                        Registra(configurazione, $"PROVA NON RIUSCITA {configurazione}: {ex.Message}");
-                        return (0, ex.Message);
+                        Registra(configurazione, $"PROVA NON RIUSCITA {configurazione}: {ErroreDiRete.Dettaglio(ex)}");
+                        return (0, guardia.Spiega(ex, collegato));
                     }
                     finally
                     {
@@ -231,6 +262,24 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
                 }).ConfigureAwait(false);
             }
             finally { _turno.Release(); }
+        }
+
+        /// <summary>
+        /// Chiede se fidarsi del server e ricorda il no: la libreria poi direbbe soltanto che la connessione è fallita. Dopo «Annulla» non chiede più.
+        /// </summary>
+        private sealed class Guardia(Func<IdentitaServer, bool> approva, CancellationToken annullamento)
+        {
+            private bool _rifiutata;
+
+            public bool Approva(IdentitaServer identita)
+            {
+                if (annullamento.IsCancellationRequested) return false;
+                bool fidata = approva(identita);
+                _rifiutata = !fidata;
+                return fidata;
+            }
+
+            public string Spiega(Exception errore, bool collegato, bool caduto = false) => _rifiutata ? "L'identità del server non è stata approvata." : ErroreDiRete.Spiega(errore, collegato, caduto);
         }
 
         private void Chiudi(IClientSoloAggiunta? client, ConfigurazioneRete configurazione)

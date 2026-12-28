@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 {
@@ -6,5 +7,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     public partial class SchedaReportView : UserControl
     {
         public SchedaReportView() => InitializeComponent();
+
+        /// <summary>A scorrere è il riquadro della pagina «Interventi» in cui sta la scheda.</summary>
+        private void OnRotellaSuMenu(object sender, MouseWheelEventArgs e) => RotellaSuMenu.Scorri(sender, e, Parent as ScrollViewer);
     }
 }

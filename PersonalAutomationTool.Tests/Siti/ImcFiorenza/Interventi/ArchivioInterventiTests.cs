@@ -37,17 +37,17 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             {
                 Impianto = Impianti.Novate,
                 Correzioni = new Dictionary<string, IReadOnlyDictionary<string, string>> { ["report/17"] = new Dictionary<string, string> { ["B49"] = "nota" } },
-                Generati = new Dictionary<string, DocumentoFatto> { [@"ETR\a.pdf"] = new("1", "2") },
+                Generati = new Dictionary<string, DocumentoFatto> { [@"ETR\a.pdf"] = new("1", "2") { Firma = "3", Prima = [new("0", "2") { Firma = "4", Vista = "5" }] } },
             });
-            archivio.Modifica(primo.Id, i => i.Con(i.Lavori[1], l => l with { Sostituzioni = [new("PIASTRA", "1", "2", "3", "4")], Bozza = new DateTime(2026, 12, 21, 23, 0, 0) }));
+            archivio.Modifica(primo.Id, i => i.Con(i.Lavori[1], l => l with { Sostituzioni = [new("PIASTRA", "1", "2", "3", "4")], Bozza = new DateTime(2026, 12, 21, 23, 0, 0), NellaBozza = new Dictionary<string, string> { ["DDC.pdf"] = "3" }, BozzaIndietro = true }));
             await archivio.FermaAsync();
 
             Assert.Equal([primo.Id, secondo.Id, primo.Id, primo.Id], annunci);
             var riaperto = Apri();
             Assert.Equal([secondo.Id, primo.Id], riaperto.Tutti.Select(i => i.Id));
             var letto = riaperto.Trova(primo.Id)!;
-            Assert.Equal((Impianti.Novate, "nota", new DocumentoFatto("1", "2")), (letto.Impianto, letto.Correzioni["report/17"]["B49"], letto.Generati[@"ETR\a.pdf"]));
-            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(archivio.Trova(primo.Id)!.Lavori), System.Text.Json.JsonSerializer.Serialize(letto.Lavori)); // negli elenchi conta il contenuto
+            Assert.Equal((Impianti.Novate, "nota"), (letto.Impianto, letto.Correzioni["report/17"]["B49"]));
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(archivio.Trova(primo.Id)), System.Text.Json.JsonSerializer.Serialize(letto)); // negli elenchi conta il contenuto
             Assert.False(letto.Concluso);
             Assert.Empty(_anomalie);
         }
@@ -57,14 +57,16 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public async Task StessoLavoroDiNuovo_RestaQuelloDiPrima_ConLaCartellaInPiu()
         {
             var archivio = Apri();
-            var primo = archivio.Aggiungi(InterventoDiProva.Crea("1") with { Descrizione = "già scritta", Impianto = Impianti.Camnago, Lavori = [.. InterventoDiProva.Crea("1").Lavori.Select(l => l with { Avviso = "" })] });
-            var ancora = InterventoDiProva.Crea("1") with { Descrizione = "" };
+            var primo = archivio.Aggiungi(InterventoDiProva.Crea("1") with { Descrizione = "già scritta", Impianto = Impianti.Camnago, Allegati = ["foto.jpg"], Lavori = [.. InterventoDiProva.Crea("1").Lavori.Select(l => l with { Avviso = "" })] });
+            var ancora = InterventoDiProva.Crea("1") with { Descrizione = "", Allegati = ["altro.pdf", "FOTO.jpg"], Lavori = [.. InterventoDiProva.Crea("1").Lavori.Select(l => l with { OrdineDiLavoro = "OdL.pdf" })] };
             ancora = ancora with { Cartelle = [ancora.Cartelle[0] with { Sottocartelle = [.. ancora.Cartelle[0].Sottocartelle, "SR1250031 DUMP x"] }] };
 
             var unito = archivio.Aggiungi(ancora);
 
             Assert.Equal((primo.Id, "già scritta", Impianti.Camnago, "100001234567"), (unito.Id, unito.Descrizione, unito.Impianto, unito.Lavori[0].Avviso));
             Assert.Equal(2, unito.CartelleLogDump().Count());
+            Assert.Equal(("OdL.pdf", "foto.jpg, altro.pdf"), (unito.Lavori[0].OrdineDiLavoro, string.Join(", ", unito.Allegati))); // l'OdL trascinato questa volta
+            Assert.Equal("OdL.pdf", archivio.Aggiungi(ancora with { Lavori = [.. ancora.Lavori.Select(l => l with { OrdineDiLavoro = "un altro.pdf" })] }).Lavori[0].OrdineDiLavoro);
             Assert.Single(archivio.Tutti);
             await archivio.FermaAsync();
         }

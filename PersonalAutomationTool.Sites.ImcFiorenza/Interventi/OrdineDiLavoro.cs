@@ -47,7 +47,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         }
 
         /// <summary>Il nome che deve avere nella mail di quei lavori.</summary>
-        public string NomeGiusto(IReadOnlyList<LavoroCabina> suoi) => NomiFiorenza.Ordine(Tipo, Treno, CabinaScritta ? Cabine : suoi.Select(l => l.Cabina), Avviso);
+        public string NomeGiusto(IReadOnlyList<LavoroCabina> suoi) => NomiFiorenza.Ordine(Tipo, Treno, CabinaScritta ? Cabine : suoi.Select(l => l.Cabina), Avviso, suoi.Select(l => l.Ticket).FirstOrDefault() ?? string.Empty);
 
         // ------------------------------------------------------------------ nomi che non dicono tutto
 

@@ -347,9 +347,10 @@
                                                     </TextBlock>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="170"/>
+                                                            <!-- 170, un po' meno con la finestra stretta: il nome dell'OdL ha più bisogno di spazio. -->
+                                                            <ColumnDefinition Width="3*" MaxWidth="170"/>
                                                             <ColumnDefinition Width="16"/>
-                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="4*"/>
                                                         </Grid.ColumnDefinitions>
                                                         <StackPanel>
                                                             <TextBlock Text="N° Avviso" Style="{StaticResource TemaEtichettaCampo}"/>
@@ -357,12 +358,7 @@
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2">
                                                             <TextBlock Text="Ordine di lavoro (OdL)" Style="{StaticResource TemaEtichettaCampo}"/>
-                                                            <DockPanel MinHeight="34">
-                                                                <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteIcona}" Command="{Binding TogliOrdineCommand}" Content="&#xE711;" FontSize="12" Margin="4,0,0,0"
-                                                                        ToolTip="Togli l'OdL: non si allega più, ma il file resta nella cartella del treno" AutomationProperties.Name="Togli l'ordine di lavoro"
-                                                                        Visibility="{Binding HaOrdine, Converter={StaticResource VisibileSeVero}}"/>
-                                                                <Button DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding ScegliOrdineCommand}" Content="{Binding ScegliOrdine}" Margin="10,0,0,0"
-                                                                        ToolTip="Si apre la cartella work" VerticalAlignment="Center"/>
+                                                            <pagine:AccantoOSotto MinHeight="34">
                                                                 <TextBlock Text="{Binding OrdineDiLavoro}" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap">
                                                                     <TextBlock.Style>
                                                                         <Style TargetType="TextBlock">
@@ -376,7 +372,13 @@
                                                                         </Style>
                                                                     </TextBlock.Style>
                                                                 </TextBlock>
-                                                            </DockPanel>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Style="{StaticResource TemaPulsante}" Command="{Binding ScegliOrdineCommand}" Content="{Binding ScegliOrdine}" ToolTip="Si apre la cartella work" VerticalAlignment="Center"/>
+                                                                    <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding TogliOrdineCommand}" Content="&#xE711;" FontSize="12" Margin="4,0,0,0"
+                                                                            ToolTip="Togli l'OdL: non si allega più, ma il file resta nella cartella del treno" AutomationProperties.Name="Togli l'ordine di lavoro"
+                                                                            Visibility="{Binding HaOrdine, Converter={StaticResource VisibileSeVero}}"/>
+                                                                </StackPanel>
+                                                            </pagine:AccantoOSotto>
                                                         </StackPanel>
                                                     </Grid>
                                                 </StackPanel>

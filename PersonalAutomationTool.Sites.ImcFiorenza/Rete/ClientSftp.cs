@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Renci.SshNet;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
@@ -15,10 +16,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
         private readonly PasswordAuthenticationMethod _password;
         private readonly KeyboardInteractiveAuthenticationMethod _domande;
         private readonly SftpClient _client;
+        private readonly CancellationToken _annullamento;
 
         /// <param name="approva">Chiamata, dal thread di rete, per un'identità mai approvata o cambiata.</param>
-        public ClientSftp(ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva)
+        public ClientSftp(ConfigurazioneRete configurazione, Func<IdentitaServer, bool> approva, CancellationToken annullamento)
         {
+            _annullamento = annullamento;
             string utente = configurazione.Utente.Trim();
             _password = new PasswordAuthenticationMethod(utente, configurazione.Password);
             // Certi server non accettano la password diretta: la chiedono come una domanda.
@@ -42,17 +45,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
             };
         }
 
-        public void Connetti() => _client.Connect();
+        public void Connetti() => _client.ConnectAsync(_annullamento).GetAwaiter().GetResult();
 
         public IReadOnlyList<string> Elenca() => [.. _client.ListDirectory(".").Select(v => v.Name).Where(n => n is not ("." or ".."))];
 
-        public bool Esiste(string nome) => _client.Exists(NomeRemoto.Verifica(nome));
+        public bool Esiste(string nome) => _client.ExistsAsync(NomeRemoto.Verifica(nome), _annullamento).GetAwaiter().GetResult();
 
-        public long? Dimensione(string nome) => _client.GetAttributes(NomeRemoto.Verifica(nome)).Size;
+        public long? Dimensione(string nome) => _client.GetAttributesAsync(NomeRemoto.Verifica(nome), _annullamento).GetAwaiter().GetResult().Size;
 
         public bool Aggiungi(Stream contenuto, string nome, Action<long> inviati)
         {
-            _client.UploadFile(contenuto, NomeRemoto.Verifica(nome), canOverride: false, n => inviati((long)n));
+            _client.UploadFileAsync(contenuto, NomeRemoto.Verifica(nome), canOverride: false,
+                new Progresso<UploadFileProgressReport>(a => inviati((long)a.TotalBytesUploaded)), _annullamento).GetAwaiter().GetResult();
             return true;
         }
 

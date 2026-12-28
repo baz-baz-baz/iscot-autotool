@@ -19,6 +19,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
     {
         /// <summary>CID e firma per il riquadro di ISCOT: di chi usa il programma, e solo se l'intervento è suo.</summary>
         public TimbroIscot Timbro { get; init; } = TimbroIscot.Vuoto;
+
+        /// <summary>«o» per il Report, «a» per la DDC e la NC: «compilato», «compilata».</summary>
+        internal char Finale => Pagina == ImcFiorenzaSiteModule.ChiaveFoglio ? 'o' : 'a';
     }
 
     public enum StatoDocumento
@@ -39,6 +42,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 
         /// <summary>Firmato, e poi l'intervento è cambiato: decide il tecnico.</summary>
         FirmatoSuperato,
+
+        /// <summary>Con quel nome c'è il documento di un altro intervento (<see cref="FileDocumento"/>): non si allega e non si tocca.</summary>
+        DiUnAltro,
+
+        /// <summary>Un altro programma non lo lascia nemmeno leggere: non si sa se è firmato.</summary>
+        InUso,
     }
 
     /// <summary>I documenti di un intervento: quali servono e a che punto sono.</summary>
@@ -102,6 +111,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// </summary>
         internal static int SopraIDati(Intervento i, DocumentoPrevisto d) => Correzioni(i, d).Count(c => d.Dati.GetValueOrDefault(c.Key)?.Trim() is { Length: > 0 } dato && dato != c.Value.Trim());
 
+        internal static bool StessiDati(IReadOnlyDictionary<string, string> uni, IReadOnlyDictionary<string, string> altri) =>
+            uni.Count == altri.Count && uni.All(v => altri.TryGetValue(v.Key, out string? altro) && altro == v.Value);
+
         /// <summary>L'impronta di tutto ciò che si scrive nel documento: cambia se cambia un dato, una correzione o il tecnico.</summary>
         public static string ImprontaDati(Intervento i, DocumentoPrevisto d, ProfiloFiorenza profilo)
         {
@@ -112,31 +124,49 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         }
 
         /// <summary>Tocca il disco: fuori dal thread UI.</summary>
-        public static StatoDocumento Stato(Intervento i, DocumentoPrevisto d, string work, string improntaDati)
+        /// <param name="archivio">Come in <see cref="FileDocumento.Guarda(Intervento, string, string, IReadOnlyList{Intervento})"/>.</param>
+        public static StatoDocumento Stato(Intervento i, DocumentoPrevisto d, string work, string improntaDati, IReadOnlyList<Intervento> archivio) =>
+            Stato(i, d, FileDocumento.Guarda(i, d, work, archivio), improntaDati);
+
+        internal static StatoDocumento Stato(Intervento i, DocumentoPrevisto d, IReadOnlyList<FileDocumento> file, string improntaDati)
         {
-            bool superato = false, firmato = false, altroTimbro = false;
-            foreach (string relativo in d.File)
-            {
-                if (!File.Exists(Path.Combine(work, relativo))) return StatoDocumento.Mancante;
-                var fatto = i.Generati.FirstOrDefault(g => string.Equals(g.Key, relativo, StringComparison.OrdinalIgnoreCase)).Value;
-                // Un file che non è nato qui, messo a mano con il nome giusto, vale come uno firmato.
-                if (fatto is null || fatto.Impronta != AllegatiMail.Impronta(Path.Combine(work, relativo))) firmato = true;
-                if (fatto is not null && fatto.Dati != improntaDati) superato = true;
-                // Con le mail già preparate i documenti sono quelli: una firma nuova vale dal prossimo intervento.
-                if (fatto is not null && !i.Concluso && fatto.Timbro != d.Timbro.Impronta) altroTimbro = true;
-            }
-            return (firmato, superato) switch
-            {
-                (true, true) => StatoDocumento.FirmatoSuperato,
-                (true, false) => StatoDocumento.Firmato,
-                (false, true) => StatoDocumento.Superato,
-                _ => altroTimbro ? StatoDocumento.AltroTimbro : StatoDocumento.Pronto,
-            };
+            if (file.Any(f => f.Origine == Origine.DiUnAltro)) return StatoDocumento.DiUnAltro;
+            if (file.Any(f => f.Origine == Origine.InUso)) return StatoDocumento.InUso;
+            if (file.Any(f => f.Origine == Origine.Assente)) return StatoDocumento.Mancante; // si fa solo quello che manca: gli altri li protegge chi scrive
+
+            if (DaRifare(file, improntaDati)) return StatoDocumento.Superato;
+            FileDocumento[] firmati = [.. file.Where(f => f.Origine == Origine.Firmato)], altri = [.. file.Where(f => f.Origine == Origine.Programma)];
+            if (firmati.Length > 0) return firmati.Any(f => DiPrima(f, improntaDati)) ? StatoDocumento.FirmatoSuperato : StatoDocumento.Firmato;
+            // Con le mail già preparate i documenti sono quelli: una firma nuova vale dal prossimo intervento.
+            return !i.Concluso && altri.Any(f => f.Fatto!.Timbro != d.Timbro.Impronta) ? StatoDocumento.AltroTimbro : StatoDocumento.Pronto;
         }
 
-        /// <summary>È com'è uscito dal programma e la firma non c'è: la deve ancora mettere il tecnico. Tocca il disco.</summary>
-        internal static bool SenzaFirma(Intervento i, string relativo, string work) =>
-            i.Generati.FirstOrDefault(g => string.Equals(g.Key, relativo, StringComparison.OrdinalIgnoreCase)).Value is { Firmato: false } fatto && fatto.Impronta == AllegatiMail.Impronta(Path.Combine(work, relativo));
+        /// <summary>
+        /// Fra i file che ci sono, uno è com'è uscito dal programma ma con altri dati. Di due cabine una sola è firmata: l'altra ne prenderà una copia, se sono nate dagli stessi
+        /// dati; altrimenti è un documento a sé, e si può rifare.
+        /// </summary>
+        internal static bool DaRifare(IReadOnlyList<FileDocumento> file, string improntaDati)
+        {
+            FileDocumento[] firmati = [.. file.Where(f => f.Origine == Origine.Firmato)];
+            return file.Any(f => f.Origine == Origine.Programma && f.Fatto!.Dati != improntaDati && (firmati.Length == 0 || !SeguiranoIl(firmati, [f])));
+        }
+
+        /// <summary>Firmato, e poi i dati sono cambiati. Di uno messo a mano non si sa con quali dati è nato: vale com'è.</summary>
+        internal static bool DiPrima(FileDocumento file, string improntaDati) => file is { Origine: Origine.Firmato, Fatto: { } fatto } && fatto.Dati != improntaDati;
+
+        /// <summary>I file di un documento che nessuno ha firmato e che non saranno la copia di quello firmato: la firma la deve ancora mettere il tecnico.</summary>
+        internal static IReadOnlyList<FileDocumento> DaFirmare(IReadOnlyList<FileDocumento> file)
+        {
+            FileDocumento[] firmati = [.. file.Where(f => f.Origine == Origine.Firmato)], senza = [.. file.Where(f => f.SenzaFirma)];
+            return SeguiranoIl(firmati, senza) ? [] : senza;
+        }
+
+        /// <summary>
+        /// Firmato un file, gli altri dello stesso documento ne diventano una copia: solo se sono ancora com'erano usciti dal programma, dagli stessi dati, e se quello firmato è
+        /// certo di questo intervento.
+        /// </summary>
+        internal static bool SeguiranoIl(IReadOnlyList<FileDocumento> firmati, IReadOnlyList<FileDocumento> altri) =>
+            firmati is [{ Fatto: { } firmato, GiaDi: null }] && altri.All(f => f.Fatto?.Dati == firmato.Dati);
 
         /// <summary>Tutti i campi del modello: ciò che c'è scritto di suo, poi i dati dell'intervento, poi le correzioni del tecnico.</summary>
         public static IReadOnlyDictionary<string, string> Valori(ModelloAperto modello, Intervento i, DocumentoPrevisto d, ProfiloFiorenza profilo)

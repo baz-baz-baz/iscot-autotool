@@ -86,7 +86,7 @@
     <!-- La taratura di uno strumento: verde se vale, ambra se sta per scadere, rosso se è scaduta. Il contenuto ha Stato e DescrizioneStato. -->
     <DataTemplate x:Key="BadgeTaratura">
         <Border x:Name="Fondo" Style="{StaticResource TemaBadge}" CornerRadius="9" Background="{DynamicResource BrushSuccessoTenue}" BorderBrush="{DynamicResource BrushSuccessoBordo}" HorizontalAlignment="Left">
-            <TextBlock x:Name="Scritta" Text="{Binding DescrizioneStato}" Style="{StaticResource TemaTestoBadge}" Foreground="{DynamicResource BrushSuccesso}"/>
+            <TextBlock x:Name="Scritta" Text="{Binding DescrizioneStato}" Style="{StaticResource TemaTestoBadge}" TextWrapping="Wrap" Foreground="{DynamicResource BrushSuccesso}"/>
         </Border>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Stato}" Value="{x:Static strumenti:StatoTaratura.InScadenza}">

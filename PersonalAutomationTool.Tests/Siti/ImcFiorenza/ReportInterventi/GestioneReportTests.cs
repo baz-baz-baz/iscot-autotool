@@ -94,6 +94,26 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.ReportInterventi
             Assert.Equal([1, 2, 3], File.ReadAllBytes(InWork));
         }
 
+        /// <summary>Gli errori di Windows sono in inglese e nominano file provvisori: al tecnico si dice quale report, e in italiano.</summary>
+        [Fact]
+        public void ErroriDiFile_DettiInItaliano()
+        {
+            ReportDiProva.SuDisco(_c.CartellaReport);
+            using (new SolaLettura(_c.CartellaReport))
+                Assert.Equal($"Windows non permette di leggere o scrivere «{ReportDiProva.Nome}». Se è aperto in un altro programma, chiudilo e riprova.",
+                    Assert.Throws<ErroreReport>(() => _c.Gestione.Sposta([Treno])).Message);
+
+            _c.Gestione.Sposta([Treno]);
+            File.SetAttributes(InWork, FileAttributes.ReadOnly);
+            Assert.StartsWith($"Windows non permette di leggere o scrivere «{ReportDiProva.Nome}»", Assert.Throws<ErroreReport>(() => _c.Gestione.Scrivi(InWork, Valori("1"))).Message);
+            File.SetAttributes(InWork, FileAttributes.Normal);
+
+            File.Delete(InWork);
+            string sparito = $"«{ReportDiProva.Nome}» è sparito nel frattempo.";
+            Assert.Equal(sparito, Assert.Throws<ErroreReport>(() => _c.Gestione.Leggi(InWork)).Message);
+            Assert.Equal(sparito, Assert.Throws<ErroreReport>(() => _c.Gestione.Riporta(InWork, "Verdi M")).Message);
+        }
+
         /// <summary>Mentre il report era via, un collega ne ha messo un altro: nessuno dei due si tocca, e il tecnico lo viene a sapere.</summary>
         [Fact]
         public void Riporta_DiceSeCeNeUnAltro()

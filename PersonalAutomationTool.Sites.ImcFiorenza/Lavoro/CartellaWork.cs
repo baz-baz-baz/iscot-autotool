@@ -162,7 +162,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             {
                 if (!File.Exists(_fileConfigurazione)) return null;
 
-                using var documento = JsonDocument.Parse(File.ReadAllText(_fileConfigurazione));
+                string testo = string.Empty;
+                FileOperationRetry.Execute(() => testo = File.ReadAllText(_fileConfigurazione), maxAttempts: 4, initialDelayMs: 100); // un antivirus lo tiene per un attimo
+                using var documento = JsonDocument.Parse(testo);
                 if (documento.RootElement.ValueKind == JsonValueKind.Object &&
                     documento.RootElement.TryGetProperty(ChiaveJson, out var valore) &&
                     valore.ValueKind == JsonValueKind.String &&

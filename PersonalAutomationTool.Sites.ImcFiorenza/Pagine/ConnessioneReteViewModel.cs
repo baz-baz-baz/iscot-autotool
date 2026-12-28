@@ -147,7 +147,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 if (errore is null) _approvato = attuale with { Impronta = impronta };
                 Mostra(errore is null
                     ? $"Connessione riuscita: nella cartella iniziale del server {(elementi == 1 ? "c'è 1 elemento" : $"ci sono {elementi} elementi")}. Non è stato scritto nulla. Ora puoi salvare."
-                    : $"Connessione non riuscita: {errore}", errore is not null);
+                    : $"Connessione non riuscita. {errore}", errore is not null);
             }
             finally
             {

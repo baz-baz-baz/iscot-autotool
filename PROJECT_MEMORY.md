@@ -8886,6 +8886,63 @@ pacchetto definitivo (Outlook aperto, avrebbe letto la posta vera), una bozza ve
 - **Non creare il pacchetto mentre girano le prove**: i `*_wpftmp.csproj` provvisori fanno fallire `Codice_NessunPercorsoPersonale`.
 - **Le pagine si guardano anche al 125%**, la scala dei PC in uso: al 100% quel taglio non si vedeva.
 
+### 6.1-nonagies-vicies La prova di tutta Fiorenza: di chi è un documento, e ciò che non era scorrevole (28/12/2026) ⭐⭐⭐
+
+**Richiesta.** Cinque agenti provano tutto il cantiere come lo userebbe un tecnico, senza toccare i file ufficiali. 37 difetti, 4 gravi: 35 corretti qui. Poi cinque giri di revisione ostile sulle
+correzioni, con decine di migliaia di sequenze a caso.
+
+**Di chi è un file** (`Interventi/FileDocumento.cs`, l'unico posto che lo decide). Il nome di Report, DDC e NC dice treno, cabina, giorno e tecnico ma **non il ticket**: due lavori dello stesso giorno
+sulla stessa cabina hanno file con lo stesso nome, e la mail dell'uno partiva con i documenti dell'altro. Ogni intervento annota in `Generati` i suoi file con l'impronta; guardandone uno:
+
+- **È di chi ha quell'impronta**, com'è uscito dal programma o firmato (`DocumentoFatto.Firma`), nella versione di adesso o in una di prima (`Prima`, fino a 60): una versione di prima rimessa, magari senza
+  firma o con altri dati, si riconosce, e chi poi la firma firma quella (`ConQuello`). Se nessuno la riconosce, qualcuno ci ha lavorato: è di chi ce l'ha adesso. Ogni file è di uno solo: scrivendolo, agli
+  altri resta il ricordo (`Passato`); anche a chi ha cambiato giorno, e a un intervento tolto dall'elenco (`ConTolti`).
+- **Un dubbio resta un dubbio** (`GiaDi`): un contenuto passato da due interventi, o una firma diversa da quella di prima, si allega com'è ma si dice **a ogni preparazione**, si annota come visto (`Vista`)
+  e non come firma, e non si copia sull'altra cabina. ⚠️ Detto una volta sola andrebbe perso: annullando a metà gli avvisi non si vedono.
+- **Quello di un altro non si riscrive, non si allega e non si copia**: il messaggio dice di chi è e che cosa fare (`Parentela`, `Rimedio`).
+- **Lo stesso lavoro rifatto più grande**, o quello di prima tolto dall'elenco, passa al nuovo; mai il contrario, e mai se le mail sono già partite con una cabina in più. Con le stesse cabine sono due
+  giorni dello stesso ticket: ognuno ha i suoi.
+- **Uno che non ha scritto il programma** (`AMano`, di solito la scansione firmata) si allega com'è, lo si dice finché la mail non è pronta, e da lì è di quell'intervento. ⚠️ Il messaggio dice «non risulta
+  compilato per nessun intervento», non «non l'ha scritto il programma»: la 2.0.21 non ricordava gli interventi tolti, e può averlo scritto lei.
+- **Due cabine, due file**: si rifà solo quello che manca o è ancora com'era; firmatone uno, l'altro ne prende la copia solo se è nato dagli stessi dati. Se è aperto altrove si dice di chiuderlo, non di
+  firmarlo.
+- ⚠️ Un archivio di prima può avere lo stesso file firmato in due interventi con ticket diversi: di chi sia non si può sapere, e non parte con nessuno finché non lo si sposta.
+
+**Ciò che cambia mentre si lavora.** Compilare dura qualche secondo. `Salva` non scrive se intanto sono cambiati i «Dati»; `MailAsync` riguarda ogni documento un attimo prima di allegarlo (`Riguarda`): uno
+nato da altri dati ferma la mail, uno firmato con i dati di prima parte ma lo si dice. «Correggi…» (`Correggi`) scrive tutti i file o nessuno, e non sostituisce uno firmato mentre generava. La pagina di un
+documento rimasta aperta segue l'intervento (`CollegamentoDocumento.DiAdesso`): prende i dati nuovi tenendo ciò che si è scritto, e se l'intervento non c'è più torna per conto suo. Dal modulo per conto suo
+non si salva sopra il documento di un intervento.
+
+**La bozza in Outlook ha una copia di quel momento** (`AllegatiMail.BozzaIndietro`). Se dopo cambiano oggetto, tabella o allegati, l'elenco dice «Mail da ricontrollare» e il passo dice quale. Di un
+documento uscito dal programma si confrontano i **dati** e non i byte: Excel lo stesso PDF non lo rifà mai uguale. Se un file non c'è più, o al suo posto c'è quello di un altro, non si può sapere: resta
+com'era. «Prepara mail» riapre solo quelle rimaste indietro; se non lo è nessuna, tutte.
+
+**OdL.** Senza avviso il nome provvisorio dice il ticket, «OdL SR1250031 ETR 522 (521-S1)-017 CAB1»: prima due interventi avevano lo stesso, e uno prendeva il posto dell'altro. Un file che è anche di un
+altro intervento si copia, non si sposta. Di un nome provvisorio rimasto a due interventi (`Contesi`) decide il tecnico scegliendolo con il pulsante: all'altro manca, e si dice. Quello messo da parte («… -
+precedente») resta di chi era (`OrdineMessoDaParte`).
+
+**Il resto.**
+
+- **Mail**: togliendo la firma dal passaggio consegne sparivano righe di attività; le bozze si aprono tutte o nessuna; «6 mesi» nel guasto non è più una scadenza; `mailto:` negli indirizzi; «Esporta per
+  SharePoint…» si ferma se c'è da salvare.
+- **Documenti**: l'a capo manuale di Word e i caratteri invisibili (`TestoIncollato`, anche per il Report Interventi); un'emoji che il modello non sa scrivere si dice qual è.
+- **Database e strumentazioni**: si scrivono solo le celle cambiate, così salvando una nota non torna il valore di prima di SharePoint; se la riga non c'è più lo si dice.
+- **Consegna materiale**: prima di aprire la bozza si riguarda ogni NC allegata; se al suo posto c'è quella di un altro intervento, o è occupata, ci si ferma.
+- **Rete**: un permesso negato non è una linea caduta (`HaRisposto`); «Annulla» ferma anche un server che non risponde; i messaggi sono in italiano (`ErroreDiRete`, `ErroreDiFile`).
+- **Pagine**: la rotella non cambia più le voci dei menu, il Tab non si ferma sul vuoto, OdL e strumenti si leggono anche con la finestra stretta.
+
+**Lasciati così**: un Excel nascosto se il programma è chiuso di forza mentre compila; «Reset a fabbrica» non nomina i dati di Fiorenza (sta nella Shell); sotto gli 857 px le etichette dei componenti si
+tagliano; una DDC senza firma già spedita si riscrive se il lavoro è rifatto con una cabina in più; la prima domanda sull'identità di un server SFTP scade dopo 20 s; una scansione che il programma non ha
+mai visto, messa al posto di un documento appena compilato, passa per la sua firma.
+
+**Verifica.** Suite 2952/2952, Milano compreso. Con Excel e le copie dei modelli veri 33 prove su 35: un'emoji nella NC si rifiuta apposta, e con 11 righe di descrizione la pagina non avvisa ma il
+documento viene rifiutato e non si salva.
+
+- ⚠️ **La suite non avvia mai Excel**: cambiando i documenti va provato a parte, sulle copie dei modelli. Le prove sui modelli e su SharePoint (`…SePresente`, `…SeRaggiungibile`) passano anche se non
+  trovano niente.
+- ⚠️ Nelle prove con una pagina aperta, prima si creano interventi e file e poi la pagina: appena aperta guarda la cartella in sottofondo e può dare i nomi giusti agli OdL a metà della preparazione.
+- **Non verificati**: Outlook vero, il server vero, l'uso a mano sullo schermo.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit

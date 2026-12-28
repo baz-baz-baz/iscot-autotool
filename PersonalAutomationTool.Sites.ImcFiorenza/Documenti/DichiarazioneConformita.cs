@@ -156,7 +156,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             var troppoLunghi = new List<Riga>();
             foreach (var riga in Righe)
             {
-                string testo = (valori.GetValueOrDefault(riga.Id) ?? string.Empty).Trim().Normalize();
+                string testo = TestoIncollato.PerCella(valori.GetValueOrDefault(riga.Id) ?? string.Empty).Replace('\n', ' ').Trim().Normalize();
                 if (testo.Length == 0) continue;
                 if (arial.Mancanti(testo) is { Count: > 0 } mancanti)
                     throw new DocumentoException($"«{riga.Etichetta}»: il documento non può contenere {string.Join(" ", mancanti)}.", [riga.Id]);

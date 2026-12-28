@@ -203,6 +203,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         private void Esporta()
         {
+            if (Modificati) // il file ha gli elenchi salvati: su SharePoint darebbe a tutti quelli di prima
+            {
+                Di($"Non esportato: ci sono modifiche non salvate{(HaImpianti ? $" ({string.Join(", ", _scritti.Keys)})" : string.Empty)}. Premi prima «Salva su questo PC».", errore: true);
+                return;
+            }
             if (_scegliFile(_fonte.File) is not { } file) return;
             try
             {

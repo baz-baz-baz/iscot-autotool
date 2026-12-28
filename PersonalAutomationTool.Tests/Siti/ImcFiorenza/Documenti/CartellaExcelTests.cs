@@ -72,6 +72,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.Equal(testo, new CartellaExcel(excel.Compila("Modulo", new Dictionary<string, string> { ["B1"] = testo }, NessunaScelta)).Celle("Modulo")["B1"]);
         }
 
+        /// <summary>Incollati da Word: l'a capo manuale (Maiusc+Invio) resta un a capo, e una tabulazione, che Excel stampa come un riquadro, è uno spazio.</summary>
+        [Fact]
+        public void Compila_ACapoDiWordETabulazione_LeParoleNonSiAttaccano()
+        {
+            var excel = new CartellaExcel(ModelliFinti.Xlsm());
+
+            Assert.Equal("Riga uno\nRiga due tre", new CartellaExcel(excel.Compila("Modulo", new Dictionary<string, string> { ["B1"] = "Riga uno\vRiga due\ttre" }, NessunaScelta)).Celle("Modulo")["B1"]);
+        }
+
         /// <summary>Excel leggerebbe <c>_x0041_</c> come «A», e un carattere di controllo renderebbe il file illeggibile.</summary>
         [Fact]
         public void Compila_CodiciDiExcelEControlliInnocui()

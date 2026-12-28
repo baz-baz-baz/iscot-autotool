@@ -86,6 +86,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             compito.GetAwaiter().GetResult();
         });
 
+        /// <summary>Scelta la seconda cabina, il treno è lo stesso e non serve scriverlo: senza il suo ticket però non nasce, e va detto.</summary>
+        [Fact]
+        public void SecondaCabinaSenzaTicket_SiDice() => SulThreadWpf(async () =>
+        {
+            var vm = await NuovoAsync();
+            await Compila(vm);
+            vm.SecondoTicketCommand.Execute(null);
+            vm.Cabina2 = "2";
+            await vm.AggiornaAnteprimaAsync();
+            Assert.Equal("Manca il Ticket 2: per la seconda cabina, o il secondo treno, non verrà creato nulla", Assert.Single(vm.Controlli, c => c.Esito == EsitoControllo.Attenzione).Testo);
+        });
+
         /// <summary>Ciò che l'anteprima mostra è, alla lettera, ciò che nasce su disco; dopo, risulta esistente.</summary>
         [Fact]
         public void Crea_EsattamenteLAnteprima() => SulThreadWpf(async () =>

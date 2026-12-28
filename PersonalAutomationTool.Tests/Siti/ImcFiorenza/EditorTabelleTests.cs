@@ -34,6 +34,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
         private static DataRow Treno(DataTable dati, string tipo, long treno) =>
             dati.Rows.Cast<DataRow>().Single(r => (string)r["tipo"] == tipo && (long)r["treno"] == treno);
 
+        /// <summary>Ciò che nel frattempo cambia nel file: SharePoint, o un'altra scheda.</summary>
+        private void Esegui(string sql)
+        {
+            using var connessione = _database.ApriConnessione();
+            using var comando = connessione.CreateCommand();
+            comando.CommandText = sql;
+            Assert.NotEqual(0, comando.ExecuteNonQuery());
+        }
+
         // ------------------------------------------------------------------ dati iniziali
 
         [Fact]
@@ -82,6 +91,57 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             Assert.Equal("ELO_ERTMS_BL3_02.02.B06 CR2", Treno(dopo, "ETR421", 18)["software"]);
             Assert.Equal(DBNull.Value, Treno(dopo, "ETR421", 19)["software"]);
             Assert.Equal(130, dopo.Rows.Count);
+        }
+
+        /// <summary>
+        /// Con la griglia aperta SharePoint aggiorna il software: salvando la nota di quel treno si scrive solo la nota. Le celle nulle, riempite,
+        /// svuotate o riscritte uguali valgono per ciò che sono.
+        /// </summary>
+        [Fact]
+        public void Salva_SoloLeCelleCambiate_IlRestoLoTieneIlFile()
+        {
+            var dati = _editor.Leggi("flotte");
+            Esegui("UPDATE flotte SET software = 'ELO_ERTMS_BL3_02.02.B06 CR2', note = 'di un collega' WHERE tipo = 'ETR421' AND treno IN (18, 19, 20);");
+
+            Treno(dati, "ETR421", 18)["note"] = "vista in officina";
+            Treno(dati, "ETR421", 19)["software"] = "";
+            Treno(dati, "ETR421", 20)["note"] = "  "; // era vuota e resta vuota: niente da scrivere
+            Assert.Equal(2, _editor.Salva(dati));
+            Assert.Null(dati.GetChanges());
+
+            var dopo = _editor.Leggi("flotte");
+            Assert.Equal([("ELO_ERTMS_BL3_02.02.B06 CR2", "vista in officina"), (DBNull.Value, "di un collega"), ("ELO_ERTMS_BL3_02.02.B06 CR2", "di un collega")],
+                new[] { 18L, 19L, 20L }.Select(n => (Treno(dopo, "ETR421", n)["software"], Treno(dopo, "ETR421", n)["note"])));
+        }
+
+        /// <summary>Un treno tolto nel frattempo: non si dice «Salvata 1 riga.», e ciò che si è scritto resta in griglia.</summary>
+        [Fact]
+        public void Salva_RigaSparitaNelFrattempo_LoDice_ENonScriveNulla()
+        {
+            var dati = _editor.Leggi("flotte");
+            Esegui("DELETE FROM flotte WHERE tipo = 'ETR421' AND treno = 19;");
+            Treno(dati, "ETR421", 18)["note"] = "ok";
+            Treno(dati, "ETR421", 19)["note"] = "ok";
+
+            Assert.Contains("la riga «ETR421 19» non c'è più", Assert.Throws<InvalidDataException>(() => _editor.Salva(dati)).Message);
+
+            Assert.Equal(2, dati.GetChanges()!.Rows.Count);
+            Assert.Equal(DBNull.Value, Treno(_editor.Leggi("flotte"), "ETR421", 18)["note"]);
+        }
+
+        /// <summary>Qui cambia il tipo, e intanto da SharePoint è arrivato un software che quel tipo non può avere: la riga che ne verrebbe si rifiuta.</summary>
+        [Fact]
+        public void Salva_LeRegoleValgonoPerLaRigaCheNeViene()
+        {
+            Esegui("UPDATE flotte SET software = NULL WHERE tipo = 'ETR421' AND treno = 18;");
+            var dati = _editor.Leggi("flotte");
+            Treno(dati, "ETR421", 18)["tipo"] = "ETR521";
+            Esegui("UPDATE flotte SET software = 'ELO 00.00.0009' WHERE tipo = 'ETR421' AND treno = 18;");
+
+            Assert.Contains("software ELO su un ETR521 (arrivato intanto", Assert.Throws<InvalidDataException>(() => _editor.Salva(dati)).Message);
+
+            Assert.NotNull(dati.GetChanges());
+            Assert.Equal("ELO 00.00.0009", Treno(_editor.Leggi("flotte"), "ETR421", 18)["software"]);
         }
 
         /// <summary>Un valore rifiutato: non si salva nemmeno la riga buona, e le modifiche restano da correggere.</summary>

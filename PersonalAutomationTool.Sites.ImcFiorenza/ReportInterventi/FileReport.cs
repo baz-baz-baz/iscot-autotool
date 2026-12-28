@@ -77,7 +77,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi
                 Campi = [.. Colonne.DaCompilare.Select(c => new ColonnaReport(c, Nome(c, intestazione.GetValueOrDefault(c, string.Empty)),
                     menu.FirstOrDefault(m => Copre(m.Dove, c, Ultima + 1)).Voci is { } voci ? Voci(zip, testi, voci) : []))];
             }
-            catch (Exception ex) when (ex is XmlException or KeyNotFoundException or NullReferenceException or ArgumentNullException or FormatException or InvalidDataException)
+            catch (Exception ex) when (ex is XmlException or KeyNotFoundException or NullReferenceException or ArgumentException or FormatException or InvalidDataException or InvalidOperationException or OverflowException)
             {
                 throw new ErroreReport("Il file del report non si legge: potrebbe essere rovinato o protetto. Aprilo in Excel per controllarlo.", ex);
             }
@@ -130,7 +130,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi
         /// <summary>I valori non vuoti, più il numero progressivo se la riga non ce l'ha già.</summary>
         private Dictionary<string, string> Completa(int numero, IReadOnlyDictionary<string, string> valori)
         {
-            var completi = valori.Where(v => v.Value.Trim().Length > 0).ToDictionary(v => v.Key, v => v.Value.Trim().ReplaceLineEndings("\n"));
+            var completi = valori.ToDictionary(v => v.Key, v => TestoIncollato.PerCella(v.Value).Trim()).Where(v => v.Value.Length > 0).ToDictionary();
             if (!Riga(numero).ContainsKey(Colonne.Numero) && Progressivo(numero) is { Length: > 0 } progressivo) completi[Colonne.Numero] = progressivo;
             return completi;
         }

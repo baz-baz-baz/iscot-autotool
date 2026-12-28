@@ -53,6 +53,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
 
         private CartellaWork NuovaIstanza() => new(CartellaSito, () => _desktop, (contesto, errore) => Assert.Fail($"{contesto}: {errore}"));
 
+        private CartellaWork NuovaIstanzaSenzaPretese() => new(CartellaSito, () => _desktop, (_, _) => { });
+
         private string NuovaCartella => Path.Combine(_nuovaBase, "work");
 
         /// <summary>Contenuto tipico: madre con SR LOG/DUMP, report alla radice, file nascosto, cartella vuota, file in sola lettura.</summary>
@@ -305,7 +307,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
             Assert.True(esito.Riuscita, esito.Errore);
             Assert.False(esito.VecchiaCartellaEliminata);
             var rimasto = Assert.Single(esito.NonEliminati);
-            Assert.StartsWith("Report Interventi ETR700 011226.xlsx", rimasto);
+            Assert.Equal("Report Interventi ETR700 011226.xlsx: in uso in un altro programma, o protetto", rimasto);
             Assert.True(File.Exists(aperto));
             Assert.True(File.Exists(Path.Combine(NuovaCartella, "Report Interventi ETR700 011226.xlsx")));
             Assert.False(Directory.Exists(Path.Combine(_vecchia, Madre))); // tutto il resto è stato eliminato
@@ -339,11 +341,40 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
 
             Assert.NotNull(blocco);
             Assert.False(esito.Riuscita);
-            Assert.Contains("La copia parziale è stata rimossa", esito.Errore);
+            Assert.StartsWith("Copia non riuscita: «dettaglio.dat» è in uso in un altro programma. Chiudilo e riprova.\n\nLa copia parziale è stata rimossa", esito.Errore);
             Assert.False(Directory.Exists(NuovaCartella));
             foreach (var (relativo, byteFile) in contenuti)
                 Assert.Equal(byteFile, File.ReadAllBytes(Path.Combine(_vecchia, relativo)));
             Assert.Equal(_desktop, _gestore.CartellaBase);
+        }
+
+        /// <summary>Il file che non si riesce a scrivere è una prova del programma, con un nome che al tecnico non dice nulla: gli si dice la cartella.</summary>
+        [Fact]
+        public void Esegui_NuovaCartellaNonScrivibile_LoDiceInItaliano()
+        {
+            Popola();
+            Directory.CreateDirectory(NuovaCartella);
+            using (new SolaLettura(_nuovaBase))
+            {
+                var esito = SpostamentoWork.Esegui(_gestore, _nuovaBase);
+                Assert.False(esito.Riuscita);
+                Assert.StartsWith("Copia non riuscita: Windows non permette di leggere o scrivere «work».", esito.Errore);
+            }
+            Assert.Equal(_desktop, _gestore.CartellaBase);
+        }
+
+        /// <summary>La posizione nuova non si riesce a salvare: si resta dov'era, e il motivo è in italiano.</summary>
+        [Fact]
+        public void Esegui_PosizioneNonSalvabile_AnnullaLaCopia_ELoDiceInItaliano()
+        {
+            Popola();
+            Directory.CreateDirectory(_fileConfigurazione); // una cartella al posto del file
+
+            var esito = SpostamentoWork.Esegui(NuovaIstanzaSenzaPretese(), _nuovaBase);
+
+            Assert.False(esito.Riuscita);
+            Assert.StartsWith("Impossibile salvare la nuova posizione: Windows non permette di leggere o scrivere", esito.Errore);
+            Assert.False(Directory.Exists(NuovaCartella));
         }
 
         [Fact]
@@ -523,6 +554,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
             var esito = SpostamentoWork.Esegui(_gestore, _nuovaBase);
 
             Assert.True(esito.Riuscita, esito.Errore);
+            Assert.False(esito.VecchiaCartellaTrovata);
             Assert.Equal(0, esito.FileCopiati);
             Assert.True(Directory.Exists(NuovaCartella));
             Assert.Equal(_nuovaBase, _gestore.CartellaBase);

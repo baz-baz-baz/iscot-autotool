@@ -695,16 +695,29 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private async Task CercaNcAsync()
         {
             var pezzi = Righe.Select(r => (Riga: r, Pezzo: ConNc(r))).ToArray();
-            var documenti = await _nc.DocumentiAsync(pezzi.Select(p => p.Pezzo).OfType<PezzoDaNc>().Distinct());
-            var trovati = documenti.Select(d => (Documento: d, pezzi.First(p => p.Pezzo == d.Pezzo).Riga)).ToArray();
-            Allega([.. trovati.Where(t => t.Documento.Stato != StatoDocumento.Mancante).Select(t => t.Documento.File)]);
+            var trovati = (await DocumentiAsync()).ToArray();
+            // Una già allegata può non essere più la sua: nella mail andrebbe quella che c'è adesso.
+            string[] no = [.. trovati.Where(t => t.Documento.Stato is StatoDocumento.DiUnAltro or StatoDocumento.InUso).Select(t => t.Documento.File)];
+            foreach (var allegato in Allegati.Where(a => no.Contains(a.Percorso, StringComparer.OrdinalIgnoreCase)).ToArray()) Allegati.Remove(allegato);
+            if (no.Length > 0) Cambiato(nameof(HaAllegati));
+            Allega([.. trovati.Where(t => t.Documento.Stato is not (StatoDocumento.Mancante or StatoDocumento.DiUnAltro or StatoDocumento.InUso)).Select(t => t.Documento.File)]);
             MostraAvvisiAllegati(
             [
                 .. trovati.Where(t => t.Documento.Stato == StatoDocumento.Mancante).Select(t => new AvvisoAllegato(t.Riga, null, $"«{t.Riga.Nome.Trim()}»: il PDF della NC non è nella cartella del treno. Se è altrove, allegalo a mano")),
+                .. trovati.Where(t => t.Documento.Stato == StatoDocumento.DiUnAltro).Select(t => new AvvisoAllegato(t.Riga, null, $"«{t.Riga.Nome.Trim()}»: nella cartella del treno c'è la NC di un altro intervento. Se la sua è altrove, allegala a mano")),
+                .. trovati.Where(t => t.Documento.Stato == StatoDocumento.InUso).Select(t => new AvvisoAllegato(t.Riga, null, $"«{t.Riga.Nome.Trim()}»: la NC è in uso in un altro programma, e non si può controllare di quale lavoro è. Chiudila e premi di nuovo «Allega le NC»")),
                 .. trovati.Where(t => t.Documento.Stato is StatoDocumento.Superato or StatoDocumento.FirmatoSuperato)
                     .Select(t => new AvvisoAllegato(t.Riga, t.Documento.File, $"«{t.Riga.Nome.Trim()}»: l'intervento è cambiato dopo che la NC è stata compilata, controllala")),
                 .. pezzi.Where(p => p.Pezzo is null && p.Riga.Dati.Nc.Length > 0).Select(p => new AvvisoAllegato(p.Riga, null, $"«{p.Riga.Nome.Trim()}»: nell'intervento non c'è più. Se la NC serve, allegala a mano")),
             ]);
+        }
+
+        /// <summary>Le NC dei pezzi a video, e a che punto sono adesso nella cartella del treno.</summary>
+        private async Task<IEnumerable<(DocumentoNc Documento, RigaMaterialeViewModel Riga)>> DocumentiAsync()
+        {
+            var pezzi = Righe.Select(r => (Riga: r, Pezzo: ConNc(r))).ToArray();
+            var documenti = await _nc.DocumentiAsync(pezzi.Select(p => p.Pezzo).OfType<PezzoDaNc>().Distinct());
+            return documenti.Select(d => (d, pezzi.First(p => p.Pezzo == d.Pezzo).Riga));
         }
 
         /// <summary>Vale finché ci sono la riga e il file di cui parla.</summary>
@@ -1021,6 +1034,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     Esiti = [.. mancanti.Select(f => new VoceEsito(TonoEsito.Errore, $"«{Path.GetFileName(f)}» non c'è più: toglilo dagli allegati, o allegalo di nuovo, e riapri la bozza"))];
                     return;
                 }
+                // Allegata la NC, nella cartella del treno può essere arrivata quella di un altro intervento, con lo stesso nome.
+                var allegate = (await DocumentiAsync()).Where(d => allegati.Contains(d.Documento.File, StringComparer.OrdinalIgnoreCase)).ToArray();
+                VoceEsito[] fermi =
+                [
+                    .. allegate.Where(d => d.Documento.Stato == StatoDocumento.DiUnAltro).Select(d => new VoceEsito(TonoEsito.Errore, $"«{d.Riga.Nome.Trim()}»: al posto della sua NC, nella cartella del treno adesso c'è quella di un altro intervento. Toglila dagli allegati, allega a mano quella giusta e riapri la bozza")),
+                    .. allegate.Where(d => d.Documento.Stato == StatoDocumento.InUso).Select(d => new VoceEsito(TonoEsito.Errore, $"«{d.Riga.Nome.Trim()}»: la NC è in uso in un altro programma, e non si può controllare di quale lavoro è. Chiudila e riapri la bozza")),
+                ];
+                if (fermi.Length > 0)
+                {
+                    Esiti = fermi;
+                    return;
+                }
+                avvisi = [.. avvisi, .. allegate.Where(d => d.Documento.Stato is StatoDocumento.Superato or StatoDocumento.FirmatoSuperato).Select(d => $"{d.Riga.Nome.Trim()}: l'intervento è cambiato dopo che la NC è stata compilata, controllala")];
                 await _posta.ApriAsync([bozza]);
                 var segnati = _nc.Segna(modulo.Materiali, modulo.Quando);
                 if (daTenere) // una bozza vuota non è una consegna

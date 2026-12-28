@@ -148,7 +148,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             catch (Exception ex)
             {
                 _anomalia($"IMC Fiorenza: {operazione}", ex);
-                Esiti = [new(TonoEsito.Errore, ex.Message)];
+                Esiti = [new(TonoEsito.Errore, ex is IOException or UnauthorizedAccessException ? $"Non riuscito: {ErroreDiFile.Spiega(ex)}." : ex.Message)];
             }
             finally
             {

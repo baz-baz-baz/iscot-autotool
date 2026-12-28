@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Siti;
@@ -31,7 +33,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         private IReadOnlyList<string> _scelti = [];
         private readonly List<(string? Cartella, bool Molti)> _chiesti = [];
         private IReadOnlyList<Strumento> _strumenti = [];
-        private string? _cartella;
+        private string? _cartella, _nonSiApre;
         private bool _conferma = true;
         private int _configurazioni;
         private Action? _configura;
@@ -43,20 +45,30 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             public void Dispose() => azione();
         }
 
+        /// <summary>Le operazioni segnate finora. L'ultima si chiude un attimo dopo che i pulsanti sono tornati, quando si è riletto lo stato.</summary>
+        private async Task Operazioni(params string[] attese)
+        {
+            await Attesa.FinoA(() => _operazioni.Count >= attese.Length);
+            Assert.Equal(attese, _operazioni);
+        }
+
         private IDisposable Inizia(string operazione)
         {
             _operazioni.Add(operazione);
             return new Fine(() => _operazioni.Add("fine"));
         }
 
-        private InterventiViewModel Pagina(Action<Intervento, DocumentoPrevisto>? correggi = null) =>
-            new(_c.Archivio, _c.Catena, _c.Gestione, () => _strumenti, famiglia => _c.Cataloghi(famiglia), _c.Work, _c.Profilo, _c.Bus, Inizia, _c.Anomalia,
-                new DialoghiInterventi(d => { _domande.Add(d); return _conferma; }, (_, cartella, molti) => { _chiesti.Add((cartella, molti)); return _scelti; }, file => { _aperti.Add(file); return null; }, (testo, tono) => _avvisi.Add($"{tono}: {testo}")))
+        private InterventiViewModel Pagina(Action<Intervento, DocumentoPrevisto>? correggi = null)
+        {
+            _c.ThreadPagina = Dispatcher.CurrentDispatcher;
+            return new(_c.Archivio, _c.Catena, _c.Gestione, () => _strumenti, famiglia => _c.Cataloghi(famiglia), _c.Work, _c.Profilo, _c.Bus, Inizia, _c.Anomalia,
+                new DialoghiInterventi(d => { _domande.Add(d); return _conferma; }, (_, cartella, molti) => { _chiesti.Add((cartella, molti)); return _scelti; }, file => { _aperti.Add(file); return _nonSiApre; }, (testo, tono) => _avvisi.Add($"{tono}: {testo}")))
             {
                 Correggi = correggi,
                 Finito = (i, esiti) => _finiti.Add((i.Titolo, esiti)),
                 ApertiCambiati = _numeri.Add,
             };
+        }
 
         private LogDumpViewModel LogDump() => new(_c.Work, _c.Rete, Inizia, _c.Anomalia, (titolo, esiti) => _finiti.Add((titolo, esiti)),
             new DialoghiLogDump((_, _) => _cartella, d => { _domande.Add(d); return _conferma; }, () => { _configurazioni++; _configura?.Invoke(); }));
@@ -71,6 +83,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         });
 
         private static string Riga(InterventiViewModel vm, string titolo) => vm.Dettaglio!.Passi.Single(p => p.Titolo.StartsWith(titolo, StringComparison.Ordinal)).Stato;
+
+        /// <summary>Un clic subito dopo l'altro: finché la scelta di prima non è finita il pulsante non risponde, e il tecnico ripreme.</summary>
+        private static Task<bool> Premi(System.Windows.Input.ICommand comando, Func<bool> fatto) => Attesa.FinoA(() =>
+        {
+            if (!fatto()) comando.Execute(null);
+            return fatto();
+        });
 
         private static async Task EseguiAsync(InterventiViewModel vm, System.Windows.Input.ICommand comando)
         {
@@ -111,7 +130,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal("compilata, da firmare", Riga(vm, "DDC"));
             Assert.Equal(("da creare", "ZIP da creare"), (Riga(vm, "Archivi ZIP"), vm.Dettaglio.Schede[3].Stato)); // dopo la mail
             Assert.StartsWith("Firma la DDC", vm.Dettaglio.ProssimoPasso);
-            Assert.Equal(["preparazione delle mail", "fine"], _operazioni);
+            await Operazioni("preparazione delle mail", "fine");
 
             _c.Firma(nuovo);
             await vm.AggiornaStatoAsync(); // tornando sulla finestra
@@ -155,15 +174,15 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             _scelti = [File("scansione.pdf")];
             vm.Dettaglio!.Ordini[0].ScegliOrdineCommand.Execute(null);
             Assert.True(await Attesa.FinoA(() => vm.Dettaglio!.Ordini[0].HaOrdine));
-            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio!.Ordini[0].OrdineDiLavoro);
+            Assert.Equal("OdL SR1250031 ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio!.Ordini[0].OrdineDiLavoro);
             Assert.Contains(vm.Esiti, e => e.Tono == TonoEsito.Avviso && e.Testo.StartsWith("Manca il numero dell'avviso di Cab1", StringComparison.Ordinal));
             vm.Dettaglio!.Ordini[0].Avviso = "10000765432";
             await vm.AggiornaStatoAsync();
-            Assert.Equal("OdL ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio!.Ordini[0].OrdineDiLavoro); // non è ancora intero
+            Assert.Equal("OdL SR1250031 ETR 522 (521-S1)-017 CAB1.pdf", vm.Dettaglio!.Ordini[0].OrdineDiLavoro); // non è ancora intero
             vm.Dettaglio!.Ordini[0].Avviso = "100007654321";
             Assert.True(await Attesa.FinoA(() => vm.Dettaglio!.Ordini[0].OrdineDiLavoro == "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf"));
             Assert.Equal("scansione.pdf", System.IO.File.ReadAllText(Path.Combine(_c.Treno(i), "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf")));
-            Assert.DoesNotContain("OdL ETR 522 (521-S1)-017 CAB1.pdf", _c.File(i));
+            Assert.DoesNotContain("OdL SR1250031 ETR 522 (521-S1)-017 CAB1.pdf", _c.File(i));
             Assert.Empty(_domande);
 
             // Un file diverso con lo stesso nome non si sovrascrive.
@@ -246,7 +265,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         [Fact]
         public void OrdineConIlNomeDiUnAltroTreno_SceltoApposta_SiChiede() => SulThreadWpf(async () =>
         {
-            const string Altrui = "OdL N°=100009999999 ETR 421-031 CAB1.pdf", Giusto = "OdL ETR 522 (521-S1)-017 Cab1 & Cab2.pdf";
+            const string Altrui = "OdL N°=100009999999 ETR 421-031 CAB1.pdf", Giusto = "OdL SR1250031 ETR 522 (521-S1)-017 Cab1 & Cab2.pdf";
             var i = _c.Comincia("1", "2");
             _c.Archivio.Modifica(i.Id, x => x with { TipoIntervento = TipiIntervento.Programmata, Lavori = [.. x.Lavori.Select(l => l with { Avviso = "" })] });
             var vm = Pagina();
@@ -278,10 +297,65 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             File.Delete(Path.Combine(_c.Treno(i), Giusto));
             File.Move(altrove, qui);
             _scelti = [qui];
-            ordine.ScegliOrdineCommand.Execute(null);
-            Assert.True(await Attesa.FinoA(() => ordine.HaOrdine));
+            Assert.True(await Premi(ordine.ScegliOrdineCommand, () => ordine.HaOrdine));
             Assert.Equal([Giusto], _c.File(i));
             Assert.Empty(_c.Anomalie);
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Una correttiva: per Cab2 si sceglie, dalla cartella del treno, l'OdL che è già di Cab1. Se ne fa una copia: Cab1 non resta senza.</summary>
+        [Fact]
+        public void OrdineDellAltraCabina_NeRestaUnoPerUna() => SulThreadWpf(async () =>
+        {
+            var vm = Pagina();
+            var i = _c.Comincia("1", "2");
+            await vm.AggiornaStatoAsync();
+            vm.Dettaglio!.TipoIntervento = TipiIntervento.Correttiva;
+            string scansione = Path.Combine(_c.Treno(i), "Scan_0007.pdf");
+            File.WriteAllText(scansione, "odl");
+            _scelti = [scansione];
+            vm.Dettaglio.Ordini[0].ScegliOrdineCommand.Execute(null);
+            Assert.True(await Attesa.FinoA(() => vm.Dettaglio.Ordini[0].HaOrdine && vm.Esiti.Count > 0));
+            string primo = _c.Archivio.Trova(i.Id)!.Lavori[0].OrdineDiLavoro!;
+            _scelti = [Path.Combine(_c.Treno(i), primo)];
+            Assert.True(await Premi(vm.Dettaglio.Ordini[1].ScegliOrdineCommand, () => vm.Dettaglio.Ordini[1].HaOrdine));
+
+            var lavori = _c.Archivio.Trova(i.Id)!.Lavori;
+            Assert.Equal(primo, lavori[0].OrdineDiLavoro);
+            Assert.NotEqual(primo, lavori[1].OrdineDiLavoro);
+            Assert.Equal(lavori.Select(l => l.OrdineDiLavoro!).Order(StringComparer.Ordinal), _c.File(i));
+            await vm.FermaAsync();
+        });
+
+        /// <summary>Un file lasciato sulla pagina mentre un lavoro è in corso: ciò che se ne è detto resta, insieme al resoconto del lavoro.</summary>
+        [Fact]
+        public void FileLasciatoDuranteUnLavoro_IlResocontoResta() => SulThreadWpf(async () =>
+        {
+            _c.Comincia("1");
+            var vm = Pagina();
+            string altrui = Path.Combine(_c.Sito, "OdL N°=100009999999 ETR 421-018 CAB1.pdf");
+            File.WriteAllText(altrui, "odl");
+            var via = new TaskCompletionSource();
+            var lavoro = vm.EseguiAsync("prova", async (_, _, _) => { await via.Task; return [new(TonoEsito.Fatto, "finito")]; });
+            await vm.AggiungiFileAsync([altrui]);
+            string detto = Assert.Single(vm.Esiti).Testo;
+            Assert.Contains("non è stato aggiunto", detto);
+            via.SetResult();
+            await lavoro;
+            Assert.Equal([detto, "finito"], vm.Esiti.Select(e => e.Testo));
+            await vm.FermaAsync();
+        });
+
+        /// <summary>«No» alla domanda sulla firma apre la DDC: se non si apre, lo si dice.</summary>
+        [Fact]
+        public void DdcDaFirmareCheNonSiApre_SiDice() => SulThreadWpf(async () =>
+        {
+            _c.Comincia("1");
+            var vm = Pagina();
+            (_conferma, _nonSiApre) = (false, "nessun programma per i PDF");
+            await EseguiAsync(vm, vm.MailCommand);
+            Assert.StartsWith("«DDC", vm.Esiti[^1].Testo);
+            Assert.EndsWith("non si apre: nessun programma per i PDF", vm.Esiti[^1].Testo);
             await vm.FermaAsync();
         });
 
@@ -368,7 +442,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
             await vm.AggiungiFileAsync([File("Scan_0001.pdf"), File("collaudo.pdf")]);
             Assert.StartsWith("«Scan_0001.pdf» è la scansione dell'OdL di ETR522-017 Cab1 e Cab2?", Assert.Single(_domande));
-            Assert.Equal(["OdL ETR 522 (521-S1)-017 Cab1 & Cab2.pdf", "OdL ETR 522 (521-S1)-017 Cab1 & Cab2.pdf"], Ordini());
+            Assert.Equal(["OdL SR1250031 ETR 522 (521-S1)-017 Cab1 & Cab2.pdf", "OdL SR1250031 ETR 522 (521-S1)-017 Cab1 & Cab2.pdf"], Ordini());
             Assert.Contains(vm.Esiti, e => e.Testo.StartsWith("Manca il numero dell'avviso di Cab1 e Cab2", StringComparison.Ordinal));
 
             vm.Dettaglio!.Ordini.Single().TogliOrdineCommand.Execute(null);
@@ -621,7 +695,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             File.WriteAllText(scan, "odl");
             _scelti = [scan];
             cabina.ScegliOrdineCommand.Execute(null);
-            Assert.True(await Attesa.FinoA(() => cabina.HaOrdine));
+            Assert.True(await Attesa.FinoA(() => cabina.HaOrdine && vm.Esiti.Count > 0)); // finita la scelta: prima il pulsante non risponde
             Assert.Equal((_c.Work.Percorso, false), Assert.Single(_chiesti));
             Assert.Equal((Odl, "Sostituisci…"), (cabina.OrdineDiLavoro, cabina.ScegliOrdine));
             Assert.Contains(AllegatiMail.Cerca(_c.Archivio.Trova(i.Id)!, _c.Archivio.Trova(i.Id)!.Lavori[0], _c.Work.Percorso).File, f => Path.GetFileName(f) == Odl);
@@ -688,7 +762,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             _c.Firma(i); // la DDC firmata a mano si riconosce da sola
             await vm.AggiornaStatoAsync();
             Assert.Equal(("firmata", "completi"), (Riga(vm, "DDC"), Dati()));
-            Assert.Equal(["compilazione della DDC", "fine", "compilazione del Report", "fine"], _operazioni);
+            await Operazioni("compilazione della DDC", "fine", "compilazione del Report", "fine");
 
             // Messa la spunta il pulsante c'è subito; finché il componente non è scritto dice che cosa manca, e i file di prima restano.
             vm.Dettaglio.SostituzioneComponente = true;
@@ -700,7 +774,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Scegli(riga.Scelta, "PIASTRA");
             (riga.SerialRimosso, riga.SerialInstallato, riga.Revisione) = ("111", "222", "3");
             await EseguiAsync(vm, vista.BtnCompilaNc.Command);
-            Assert.Equal((1, "compilato", "firmata"), (_c.Nc.Generazioni, Riga(vm, "NC"), Riga(vm, "DDC")));
+            Assert.Equal((1, "compilata", "firmata"), (_c.Nc.Generazioni, Riga(vm, "NC"), Riga(vm, "DDC")));
             Assert.Equal("documenti da rifare", Dati()); // il Report non ha ancora il componente
             await EseguiAsync(vm, vista.BtnCompilaReport.Command);
             Assert.Equal((2, 1, "completi"), (_c.Report.Generazioni, _c.Ddc.Generazioni, Dati()));
@@ -744,11 +818,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             vm.Dettaglio!.AvariaCommand.Execute(TestiRicorrenti.Avarie.Single(a => a.Etichetta == "Scadenza 12 mesi"));
             Assert.Equal((0, 0, 0), Fatti()); // scrivendo non parte niente
             await vm.AggiornaStatoAsync();
-            Assert.Equal("Dati completi: i documenti si compilano da soli passando alla scheda dopo.", vm.Dettaglio.ProssimoPasso);
+            Assert.Equal("Dati completi: i documenti si compilano da soli lasciando la scheda «Dati», o con «Prepara mail».", vm.Dettaglio.ProssimoPasso);
             await Passa(SchedaIntervento.Report);
             Assert.Equal((1, 1, 0), Fatti());
             Assert.Equal(("compilato", "compilata, da firmare"), (Riga(vm, "Report"), Riga(vm, "DDC")));
-            Assert.Equal(["compilazione dei documenti", "fine"], _operazioni);
+            await Operazioni("compilazione dei documenti", "fine");
 
             await Passa(SchedaIntervento.Email); // già a posto: niente, e il resoconto di prima resta
             await Passa(SchedaIntervento.Dati);
@@ -834,7 +908,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             via.SetResult();
             await primo;
             string report = Path.Combine(_c.Treno(i), NomiFiorenza.Report(i, i.Lavori[0]));
-            Assert.True(await Attesa.FinoA(() => !vm.InCorso && File.ReadAllText(report).Contains("B28=cambiata intanto", StringComparison.Ordinal)));
+            Assert.True(await Attesa.FinoA(() => !vm.InCorso && File.Exists(report) && File.ReadAllText(report).Contains("B28=cambiata intanto", StringComparison.Ordinal)));
             await vm.FermaAsync();
         });
 
@@ -985,6 +1059,75 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Contains(Discendenti(vista.ElencoAnteprime).OfType<TextBlock>(), t => t.Text == "scritta nella pagina\nComponente sostituito: PIASTRA - P/N 1 - S/N rimosso 2 - S/N installato 3 - Rev. 4" && t.ActualHeight > 30);
             await vm.FermaAsync();
         });
+
+        /// <summary>
+        /// Con la finestra stretta (748 è la pagina più stretta che si possa avere) i pulsanti dell'OdL e del report e la taratura vanno sotto il testo, che si legge.
+        /// Larga, restano accanto.
+        /// </summary>
+        [Theory]
+        [InlineData(748, 1)]
+        [InlineData(748, 1.25)]
+        [InlineData(748, 1.5)]
+        [InlineData(857, 1)]
+        [InlineData(857, 1.25)]
+        [InlineData(857, 1.5)]
+        [InlineData(1044, 1)]
+        [InlineData(1044, 1.25)]
+        [InlineData(1300, 1.5)]
+        public void Vista_FinestraStretta_ITestiSiLeggono(double larghezza, double scala) => SulThreadWpf(async () =>
+        {
+            _strumenti = [new(3, "CHIAVE DINAMOMETRICA CON PROLUNGA E BUSSOLA DA 13", "QA-903", new DateOnly(2028, 1, 5), "")];
+            var i = _c.Comincia("1");
+            _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[0], l => l with { OrdineDiLavoro = "OdL N°=100001234567 ETR 522 (521-S1)-017 Cab1 & Cab2.pdf" }) with
+            {
+                Strumenti = [new(1, "CHIAVE DINAMOMETRICA", "QA-900", DateOnly.FromDateTime(InterventoDiProva.Giorno).AddDays(9), ""), new(2, "TRONCHESE", "QA-901", null, "")],
+            });
+            var vm = Pagina();
+            var vista = new InterventiView { DataContext = vm, UseLayoutRounding = true };
+            Scala(vista, larghezza, scala);
+
+            var ordine = (FrameworkElement)vista.ElencoOrdini.ItemContainerGenerator.ContainerFromIndex(0);
+            var nome = Discendenti(ordine).OfType<TextBlock>().Single(t => t.Text.StartsWith("OdL N°", StringComparison.Ordinal));
+            var sostituisci = Discendenti(ordine).OfType<Button>().Single(b => b.Content is "Sostituisci…");
+            Assert.True(nome.ActualWidth > 120 && ordine.ActualHeight < 170, $"nome dell'OdL largo {nome.ActualWidth}, riga alta {ordine.ActualHeight}");
+            Assert.Equal(larghezza < 1000, Sotto(sostituisci, nome));
+            Assert.Empty(Tagliati(ordine));
+
+            for (int n = 0; n < 2; n++)
+            {
+                var riga = (FrameworkElement)vista.SceltaStrumenti.ElencoScelti.ItemContainerGenerator.ContainerFromIndex(n);
+                var taratura = Discendenti(riga).OfType<TextBlock>().Single(t => t.Name == "Scritta");
+                var strumento = Discendenti(riga).OfType<TextBlock>().First(t => t.Inlines.Count > 1);
+                Assert.True(strumento.ActualWidth > 80 && riga.ActualHeight < 120, $"strumento {n} largo {strumento.ActualWidth}, riga alta {riga.ActualHeight}");
+                if (n == 0) Assert.Equal(larghezza < 1000, Sotto(taratura, strumento));
+                Assert.Empty(Tagliati(riga));
+            }
+            Assert.Empty(Tagliati(vista.SceltaStrumenti.ElencoDisponibili)); // il numero di serie è in fondo al pulsante
+
+            vm.Scheda = SchedaIntervento.Report;
+            await vm.AggiornaStatoAsync();
+            Scala(vista, larghezza, scala);
+            Assert.Equal("Nessun report caricato", vista.SchedaReport.TxtNomeReport.Text);
+            Assert.True(vista.SchedaReport.TxtNomeReport.ActualWidth > 150, $"nome del report largo {vista.SchedaReport.TxtNomeReport.ActualWidth}");
+            Assert.Equal(larghezza < 900, Sotto(vista.SchedaReport.BtnSpostaReport, vista.SchedaReport.TxtNomeReport));
+            Assert.Empty(Tagliati(vista.SchedaReport)); // anche la frase accanto a «Scrivi nel report»
+            await vm.FermaAsync();
+
+            static bool Sotto(FrameworkElement e, FrameworkElement testo) => e.TranslatePoint(default, testo).Y >= testo.ActualHeight;
+        });
+
+        private static void Scala(FrameworkElement vista, double larghezza, double scala)
+        {
+            Disponi(vista, larghezza, 900); // con la barra di scorrimento, che toglie altro spazio
+            VisualTreeHelper.SetRootDpi(vista, new DpiScale(scala, scala)); // vale per ciò che c'è già
+            foreach (var e in Discendenti(vista).OfType<UIElement>()) e.InvalidateMeasure();
+            Disponi(vista, larghezza, 900);
+        }
+
+        /// <summary>Ciò che non sta nel suo posto; meno di un pixel è solo l'arrotondamento.</summary>
+        private static IEnumerable<string> Tagliati(DependencyObject radice) => Discendenti(radice).OfType<FrameworkElement>()
+            .Where(e => LayoutInformation.GetLayoutClip(e)?.Bounds is { } taglio && (taglio.Width < e.ActualWidth - 1 || taglio.Height < e.ActualHeight - 1))
+            .Select(e => $"{e.GetType().Name} «{e.Name}» {e.ActualWidth:0.#}x{e.ActualHeight:0.#} -> {LayoutInformation.GetLayoutClip(e).Bounds.Size}");
 
         // ------------------------------------------------------------------ Report Interventi e strumenti
 
@@ -1149,6 +1292,30 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.FermaAsync();
         });
 
+        /// <summary>La rotella sopra un menu chiuso, anche digitabile, fa scorrere la pagina: una voce cambiata senza accorgersene finirebbe nel report di tutti.</summary>
+        [Fact]
+        public void Report_LaRotellaScorreLaPagina() => SulThreadWpf(async () =>
+        {
+            var (vm, _) = await ConIlReport(inWork: true);
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista, altezza: 500);
+            ComboBox[] menu = [.. Discendenti(vista.SchedaReport).OfType<ComboBox>()];
+            Assert.Contains(menu, m => m.IsEditable);
+            Assert.Contains(menu, m => !m.IsEditable);
+            string[] prima = [.. vm.Report.Campi.Select(c => c.Valore)];
+            foreach (var m in menu)
+            {
+                vista.PannelloReport.ScrollToTop();
+                vista.UpdateLayout();
+                var rotella = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+                m.RaiseEvent(rotella);
+                vista.UpdateLayout();
+                Assert.Equal((true, 40d), (rotella.Handled, vista.PannelloReport.VerticalOffset));
+            }
+            Assert.Equal(prima, vm.Report.Campi.Select(c => c.Valore));
+            await vm.FermaAsync();
+        });
+
         /// <summary>Gli strumenti dell'ultimo lavoro dello stesso genere si rimettono con un clic, con la scadenza di adesso e senza quelli scaduti.</summary>
         [Fact]
         public void Strumenti_ComeLUltimaVolta() => SulThreadWpf(async () =>
@@ -1282,6 +1449,19 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal("ZIP dei LOG e DUMP", _finiti[^1].Titolo);
         });
 
+        /// <summary>La cartella scelta sparisce: lo si dice in italiano, e i pulsanti tornano.</summary>
+        [Fact]
+        public void Comprimi_CartellaSparita_LoDiceInItaliano() => SulThreadWpf(async () =>
+        {
+            var vm = LogDump();
+            _cartella = Path.Combine(_c.Work.Percorso, "ETR521 017 tolta");
+
+            await vm.ComprimiAsync();
+
+            Assert.Equal((TonoEsito.Errore, "Non riuscito: la cartella non c'è più."), (vm.Esiti.Single().Tono, vm.Esiti.Single().Testo));
+            Assert.False(vm.InCorso);
+        });
+
         [Fact]
         public void InRete_ChiedeLaConnessione_ESenzaZipNonSiCollega() => SulThreadWpf(async () =>
         {
@@ -1310,10 +1490,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal((2, 0), (_configurazioni, _c.Server.Aperte));
         });
 
-        private static void Disponi(FrameworkElement vista)
+        private static void Disponi(FrameworkElement vista, double larghezza = 1200, double altezza = 2400)
         {
-            vista.Measure(new Size(1200, 2400));
-            vista.Arrange(new Rect(0, 0, 1200, 2400));
+            vista.Measure(new Size(larghezza, altezza));
+            vista.Arrange(new Rect(0, 0, larghezza, altezza));
             vista.UpdateLayout();
         }
 

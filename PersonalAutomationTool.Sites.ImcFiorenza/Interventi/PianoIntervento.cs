@@ -154,7 +154,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
 
             if (dati.Primo.Ticket.Length == 0) Avviso("Inserisci almeno il Ticket 1");
             else Ok("Ticket " + string.Join(" e ", dati.Ticket.Select(t => $"SR{t.Ticket}").Distinct()));
-            if (ticketMancante) Avviso("Manca il Ticket 2: per il secondo treno non verrà creato nulla");
+            if (ticketMancante) Avviso("Manca il Ticket 2: per la seconda cabina, o il secondo treno, non verrà creato nulla");
+            foreach (string ticket in dati.Ticket.Select(t => t.Ticket).Distinct().Where(t => !t.All(char.IsAsciiDigit)))
+                Avviso($"Il ticket «{ticket}» non è fatto di sole cifre: controllalo, altrimenti LOG e DUMP non si possono comprimere");
 
             if (dati.Tipo.Length == 0) Avviso("Scegli il tipo di treno");
             if (dati.Primo.Treno.Length == 0) Avviso("Inserisci il numero del treno");

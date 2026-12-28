@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Consegne
@@ -25,7 +26,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Consegne
         private const int PrimaOraDiSera = 18;
         private static readonly RigaMail Spazio = new(string.Empty);
 
-        public static string Oggetto(ConsegnaMateriale consegna, DateTime adesso) => Riempi(consegna.Testi.Oggetto, consegna, adesso).ReplaceLineEndings(" ").Trim();
+        public static string Oggetto(ConsegnaMateriale consegna, DateTime adesso) => TestoIncollato.ACapo(Riempi(consegna.Testi.Oggetto, consegna, adesso), " ").Trim();
 
         public static IReadOnlyList<BloccoMail> Corpo(ConsegnaMateriale consegna, DateTime adesso)
         {
@@ -109,7 +110,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Consegne
         {
             if (testo.Trim().Length == 0) return;
             corpo.Add(Spazio);
-            corpo.AddRange(testo.Trim().ReplaceLineEndings("\n").Split('\n').Select(r => new RigaMail(r.TrimEnd())));
+            corpo.AddRange(TestoIncollato.ACapo(testo.Trim()).Split('\n').Select(r => new RigaMail(r.TrimEnd())));
         }
 
         private static string Riempi(string testo, ConsegnaMateriale consegna, DateTime adesso)

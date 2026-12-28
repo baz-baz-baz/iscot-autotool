@@ -53,7 +53,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         [InlineData("ETR421", "18", "21", "OdL N°=100001234567 ETR 421-018 Cab1 & Cab2.pdf")]
         public void Ordine_ComeNelleMail(string tipo, string treno, string cabine, string atteso)
         {
-            Assert.Equal(atteso, NomiFiorenza.Ordine(tipo, treno, cabine.Select(c => c.ToString()), "100001234567"));
+            Assert.Equal(atteso, NomiFiorenza.Ordine(tipo, treno, cabine.Select(c => c.ToString()), "100001234567", "1250031"));
 
             var letto = OrdineDiLavoro.Leggi(atteso)!;
             Assert.Equal((tipo, treno, string.Concat(cabine.Order()), "100001234567", true), (letto.Tipo, letto.Treno, string.Concat(letto.Cabine), letto.Avviso, letto.CabinaScritta));
@@ -62,9 +62,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         [Fact]
         public void Ordine_SenzaAvviso_NomeProvvisorio()
         {
-            string nome = NomiFiorenza.Ordine("ETR521-S1", "17", ["2"], "");
-            Assert.Equal("OdL ETR 522 (521-S1)-817 CAB2.pdf", nome);
-            Assert.Equal(("", "17"), (OrdineDiLavoro.Leggi(nome)!.Avviso, OrdineDiLavoro.Leggi(nome)!.Treno));
+            string nome = NomiFiorenza.Ordine("ETR521-S1", "17", ["2"], "", "1250031");
+            Assert.Equal("OdL SR1250031 ETR 522 (521-S1)-817 CAB2.pdf", nome);
+            var letto = OrdineDiLavoro.Leggi(nome)!;
+            Assert.Equal(("", "17", "2", "ETR521-S1"), (letto.Avviso, letto.Treno, string.Concat(letto.Cabine), letto.Tipo));
+            Assert.Equal("OdL ETR 522 (521-S1)-817 CAB2.pdf", NomiFiorenza.Ordine("ETR521-S1", "17", ["2"], "", ""));
         }
 
         /// <summary>Che cosa può essere la scansione di un OdL, che cosa lo è di sicuro, e che cosa no.</summary>
@@ -86,7 +88,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         /// <summary>Il nome segue l'avviso dell'intervento, ma solo se è intero; un file di due cabine non rimbalza fra due numeri diversi.</summary>
         [Theory]
         [InlineData("scan.pdf", "100001234567", "OdL N°=100001234567 ETR 522 (521-S1)-017 CAB1.pdf")]
-        [InlineData("scan.pdf", "", "OdL ETR 522 (521-S1)-017 CAB1.pdf")]
+        [InlineData("scan.pdf", "", "OdL SR1250031 ETR 522 (521-S1)-017 CAB1.pdf")]
         [InlineData("OdL N°=100001234567 ETR 522 (521-S1)-017 CAB1.pdf", "100007654321", "OdL N°=100007654321 ETR 522 (521-S1)-017 CAB1.pdf")]
         [InlineData("OdL N°=100001234567 ETR 522 (521-S1)-017 CAB1.pdf", "10000765432", "OdL N°=100001234567 ETR 522 (521-S1)-017 CAB1.pdf")] // lo si sta ancora scrivendo
         [InlineData("OdL N°=100001234567 ETR 522 (521-S1)-017 CAB1.pdf", "100007654321 - 100001234567", "OdL N°=100001234567 ETR 522 (521-S1)-017 CAB1.pdf")]

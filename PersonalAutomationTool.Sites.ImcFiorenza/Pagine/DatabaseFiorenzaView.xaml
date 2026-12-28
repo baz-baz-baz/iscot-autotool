@@ -20,7 +20,7 @@
                 <WrapPanel Orientation="Horizontal">
                     <TextBlock Text="Tabella" Style="{StaticResource TemaEtichettaCampo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox x:Name="CmbTabelle" Style="{StaticResource TemaCombo}" Width="180" Margin="0,0,16,0"
-                              SelectionChanged="CmbTabelle_SelectionChanged"/>
+                              SelectionChanged="CmbTabelle_SelectionChanged" PreviewMouseWheel="CmbTabelle_PreviewMouseWheel"/>
 
                     <Button x:Name="BtnRicarica" Click="BtnRicarica_Click" Style="{StaticResource TemaPulsante}"
                             ToolTip="Rilegge la tabella dal file e scarta le modifiche non salvate">

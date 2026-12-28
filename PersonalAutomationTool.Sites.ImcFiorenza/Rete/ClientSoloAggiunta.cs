@@ -16,7 +16,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
     /// <summary>
     /// Tutto ciò che IMC Fiorenza può fare su un server: entrare, guardare la cartella in cui il server mette l'utente, aggiungerci un file
     /// nuovo, uscire. Non c'è modo di eliminare, rinominare, spostare, sovrascrivere, cambiare cartella o permessi: qui quelle operazioni non
-    /// esistono. Bloccante, da un solo thread, mai quello dell'interfaccia.
+    /// esistono. Bloccante, da un solo thread, mai quello dell'interfaccia: ciò che è in corso si interrompe con l'annullamento ricevuto alla nascita.
     /// </summary>
     internal interface IClientSoloAggiunta : IDisposable
     {
@@ -31,7 +31,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Rete
         long? Dimensione(string nome);
 
         /// <summary>Aggiunge un file. Falso se nel frattempo ne è comparso uno con quel nome: quello resta com'è.</summary>
+        /// <param name="inviati">Quanti byte sono passati. Può arrivare da un thread della libreria: non deve lanciare.</param>
         bool Aggiungi(Stream contenuto, string nome, Action<long> inviati);
+    }
+
+    /// <summary>Riferisce subito, sul thread che lo chiama: <see cref="Progress{T}"/> passerebbe da altri, senza un ordine.</summary>
+    internal sealed class Progresso<T>(Action<T> azione) : IProgress<T>
+    {
+        public void Report(T value) => azione(value);
     }
 
     /// <summary>Gli unici nomi che possono arrivare al server.</summary>

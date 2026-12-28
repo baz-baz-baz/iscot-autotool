@@ -159,7 +159,8 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Equal(["ETR421 99 non è nel database, c'è ETR521 99: controlla il tipo", "Manca il software di ETR421 99"], Avvisi(ignoto, automatico: false, altroTipo: "ETR521"));
             Assert.Equal(["Inserisci almeno il Ticket 1", "Scegli il tipo di treno", "Inserisci il numero del treno", "Scegli la cabina del treno 1", "Manca il cognome del tecnico"],
                 Avvisi(Dati(Ticket("", "", "", cabina: ""), tipo: "", utente: "")));
-            Assert.Equal(["Manca il Ticket 2: per il secondo treno non verrà creato nulla"], Avvisi(Dati(), ticketMancante: true));
+            Assert.Equal(["Manca il Ticket 2: per la seconda cabina, o il secondo treno, non verrà creato nulla"], Avvisi(Dati(), ticketMancante: true));
+            Assert.Equal(["Il ticket «125 0031» non è fatto di sole cifre: controllalo, altrimenti LOG e DUMP non si possono comprimere"], Avvisi(Dati(Ticket("125 0031"))));
         }
 
         [Theory]

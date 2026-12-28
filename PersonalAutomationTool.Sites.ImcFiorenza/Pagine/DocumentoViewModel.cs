@@ -65,17 +65,34 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// <param name="Dati">I campi compilati dall'intervento.</param>
     /// <param name="Correzioni">Quelli che il tecnico aveva già cambiato a mano.</param>
     /// <param name="File">Dove si salva; con due cabine, il primo dei due.</param>
-    /// <param name="Firmato">Il file sul disco non è più quello generato. Tocca il disco: fuori dal thread UI.</param>
-    /// <param name="Salva">Scrive il PDF e ricorda le correzioni. Tocca il disco: fuori dal thread UI.</param>
+    /// <param name="Intoccabili">Perché i file che ci sono già non vanno sostituiti senza chiedere, una frase per file; vuoto se si può. Tocca il disco: fuori dal thread UI.</param>
+    /// <param name="Salva">Scrive il PDF e ricorda le correzioni; l'ultima lista è ciò che il tecnico ha accettato di sostituire. Tocca il disco: fuori dal thread UI.</param>
     /// <param name="Torna">Riapre l'intervento.</param>
     public sealed record CollegamentoDocumento(string Nome, IReadOnlyDictionary<string, string> Dati, IReadOnlyDictionary<string, string> Correzioni, string File,
-                                               Func<bool> Firmato, Action<DocumentoGenerato, IReadOnlyDictionary<string, string>> Salva, Action Torna)
+                                               Func<IReadOnlyList<string>> Intoccabili, Action<DocumentoGenerato, IReadOnlyDictionary<string, string>, IReadOnlyList<string>> Salva, Action Torna)
     {
         /// <summary>L'intervento è di chi usa il programma. Quello di un altro non prende mai il suo CID né la sua firma.</summary>
         public Func<bool> Proprio { get; init; } = () => true;
 
-        /// <summary>I dati dell'intervento dopo un salvataggio, che può averli cambiati: un apparato scelto qui vale anche per la mail. Null se restano quelli.</summary>
-        public Func<IReadOnlyDictionary<string, string>?>? DatiDiAdesso { get; init; }
+        /// <summary>
+        /// Lo stesso documento com'è l'intervento adesso: i «Dati» possono cambiare mentre la pagina è da parte, e anche salvando da qui, perché un apparato scelto
+        /// nella pagina vale anche per la mail. Null se l'intervento non è più nell'elenco, o se quel documento non gli serve più.
+        /// </summary>
+        public required Func<CollegamentoDocumento?> DiAdesso { get; init; }
+
+        /// <param name="torna">Riapre l'intervento.</param>
+        internal static CollegamentoDocumento Di(CatenaIntervento catena, ArchivioInterventi archivio, ProfiloFiorenza profilo, CartellaWork work, Intervento intervento, DocumentoPrevisto documento, Action torna) => new(
+            $"{documento.Nome} · {string.Join(" e ", intervento.Lavori.Select(l => $"SR{l.Ticket}"))}", documento.Dati, DocumentiIntervento.Correzioni(intervento, documento), Path.Combine(work.Percorso, documento.File[0]),
+            Intoccabili: () => catena.Intoccabili(intervento.Id, documento),
+            Salva: (generato, correzioni, accettati) => catena.Correggi(intervento.Id, documento, generato, correzioni, accettati),
+            Torna: torna)
+        {
+            Proprio = () => DocumentiIntervento.Suo(archivio.Trova(intervento.Id) ?? intervento, profilo),
+            DiAdesso = () => archivio.Trova(intervento.Id) is { } adesso && DocumentiIntervento.Previsti(adesso, profilo).FirstOrDefault(d => d.Chiave == documento.Chiave) is { } suo
+                ? Di(catena, archivio, profilo, work, adesso, suo, torna) : null,
+        };
+
+        internal bool Uguale(CollegamentoDocumento altro) => File == altro.File && DocumentiIntervento.StessiDati(Dati, altro.Dati) && DocumentiIntervento.StessiDati(Correzioni, altro.Correzioni);
     }
 
     /// <summary>
@@ -138,6 +155,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             ScollegaCommand = new RelayCommand(_ => Scollega(), _ => !InCorso);
             _profilo.PropertyChanged += OnProfiloCambiato;
         }
+
+        /// <summary>Perché un modulo per conto suo non può prendere il posto di quel file: è il documento di un intervento. Null se può.</summary>
+        internal Func<string, string?> DocumentoDi { get; set; } = _ => null;
 
         public ICommand RicaricaCommand { get; }
         public ICommand GeneraPdfCommand { get; }
@@ -237,10 +257,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Ciò che andrebbe perso lasciando il sito, o null.</summary>
         public string? ModificheNonSalvate => _daSalvare ? $"dati non salvati nel documento «{Titolo}»" : null;
 
-        /// <summary>La pagina è a video: la prima volta apre il modello, poi si accorge se è cambiato.</summary>
+        /// <summary>La pagina è a video: la prima volta apre il modello, poi si accorge se è cambiato, o se è cambiato l'intervento.</summary>
         public Task MostrataAsync()
         {
             if (InCorso || _arresto.IsCancellationRequested) return Task.CompletedTask;
+            SegueIntervento();
             return _modello is null ? RicaricaAsync() : _lavoro = VerificaModelloAsync();
         }
 
@@ -257,7 +278,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 OnPropertyChanged(proprieta);
             AllineaApparati();
             AllineaTimbro();
-            if (_collegamento is not null && _collegati is null) RiempiDaIntervento();
+            if (_collegamento is { } collegamento && _collegati is null)
+            {
+                _collegamento = collegamento.DiAdesso() ?? collegamento;
+                RiempiDaIntervento();
+            }
             else Apparati?.Allinea();
         }, ricaricaSeErrore: true);
 
@@ -327,6 +352,37 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         }
 
         /// <summary>
+        /// Allinea la pagina all'intervento com'è adesso: salvata con i «Dati» di prima, darebbe un documento vecchio che passa per aggiornato. Ciò che si è scritto qui e
+        /// non si è ancora salvato resta. Se l'intervento non c'è più, la pagina torna per conto suo.
+        /// </summary>
+        /// <returns>Falso se è cambiato qualcosa, che il tecnico deve guardare prima di salvare.</returns>
+        private bool SegueIntervento()
+        {
+            if (_collegamento is not { } prima || _collegati is not { } collegati) return true;
+            var adesso = prima.DiAdesso();
+            if (adesso?.Uguale(prima) == true) return true;
+
+            var scritti = Campi.Where(c => !Uguali(c, c.Valore, collegati[c.Campo.Id])).ToDictionary(c => c.Campo.Id, c => c.Valore);
+            string restano = scritti.Count == 0 ? string.Empty : " Ciò che avevi scritto e non salvato è ancora qui.";
+            if (adesso is null)
+            {
+                Cambia(null);
+                foreach (var campo in Campi) if (scritti.Count == 0) campo.Valore = campo.Partenza;
+                Apparati?.Allinea();
+                _daSalvare = scritti.Count > 0;
+                Mostra($"«{prima.Nome}» non è più fra i documenti da fare: il modulo adesso è per conto suo.{restano}", errore: false);
+                return false;
+            }
+            _collegamento = adesso;
+            OnPropertyChanged(nameof(Collegamento));
+            RiempiDaIntervento();
+            foreach (var campo in Campi) if (!campo.DaiDati && scritti.TryGetValue(campo.Campo.Id, out string? valore)) campo.Valore = valore;
+            FileApribile = false;
+            Mostra($"L'intervento è cambiato, e la pagina adesso ha i suoi dati nuovi.{restano} Controlla prima di salvare.", errore: false);
+            return false;
+        }
+
+        /// <summary>
         /// Nel documento si leggerebbero uguali: passando da un campo la data si riscrive per esteso, e non è una correzione.
         /// </summary>
         private bool Uguali(CampoViewModel campo, string a, string b)
@@ -345,7 +401,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// </summary>
         internal async Task GeneraAsync(string estensione)
         {
-            if (_modello is not { } modello || InCorso || _arresto.IsCancellationRequested) return;
+            if (_modello is not { } modello || InCorso || _arresto.IsCancellationRequested || !SegueIntervento()) return;
             Apparati?.TrenoScritto(); // con la tastiera si può arrivare qui senza lasciare il campo
             var valori = Campi.ToDictionary(c => c.Campo.Id, c => c.Valore);
             if (Apparati?.Problema(valori) is { } problema)
@@ -366,14 +422,21 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
             var collegamento = estensione == ".pdf" ? _collegamento : null;
             var correzioni = collegamento is null ? [] : Campi.Where(c => !Uguali(c, c.Valore, DallIntervento(c))).ToDictionary(c => c.Campo.Id, c => c.Valore);
-            if (collegamento is not null && await Task.Run(collegamento.Firmato)
-                && !_dialoghi.Conferma(Titolo, $"«{Path.GetFileName(collegamento.File)}» è stato modificato dopo averlo generato: di solito è la firma. Sostituirlo con uno nuovo{(timbro.Firma is null ? ", da firmare di nuovo" : ", con la firma delle Impostazioni")}?")) return;
+            // Si riscrivono tutti, uno per cabina: la domanda li nomina tutti.
+            IReadOnlyList<string> motivi = collegamento is null ? [] : await Task.Run(collegamento.Intoccabili);
+            if (motivi.Count > 0 && !_dialoghi.Conferma(Titolo, $"{string.Join("\n\n", motivi)}{(motivi.Count == 1 ? " Sostituirlo con uno nuovo" : "\n\nSostituirli con quello nuovo")}{(timbro.Firma is null ? ", da firmare di nuovo" : ", con la firma delle Impostazioni")}?")) return;
             if (InCorso) return;
 
             if ((collegamento?.File ?? _dialoghi.ScegliFile(_documento.NomeProposto(valori), estensione, _work.Percorso)) is not { } file) return;
             if (CartellaWork.ContenutoIn(file, _work.Blueprints))
             {
                 Mostra("In Blueprints stanno solo i modelli: scegli un'altra cartella.", errore: true);
+                return;
+            }
+            if (collegamento is null && estensione == ".pdf" && DocumentoDi(file) is { } motivo)
+            {
+                FileApribile = false;
+                Mostra($"Non salvato: «{Path.GetFileName(file)}» {motivo}", errore: true);
                 return;
             }
 
@@ -389,13 +452,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 var generato = await _documento.GeneraAsync(modello, valori, timbro, _arresto.Token);
                 await Task.Run(() =>
                 {
-                    if (collegamento is not null) collegamento.Salva(generato, correzioni);
+                    if (collegamento is not null) collegamento.Salva(generato, correzioni, motivi);
                     else ScritturaAtomica.Scrivi(file, estensione == ".pdf" ? generato.Pdf : generato.Excel!);
                 });
                 if (collegamento is not null)
                 {
                     _collegati = valori;
-                    if (collegamento.DatiDiAdesso?.Invoke() is { } dati && ReferenceEquals(_collegamento, collegamento)) _collegamento = collegamento with { Dati = dati };
+                    if (ReferenceEquals(_collegamento, collegamento)) _collegamento = collegamento.DiAdesso() ?? collegamento;
                 }
 
                 _ultimoFile = file;
@@ -503,7 +566,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 DaRicaricare |= ricaricaSeErrore;
                 _anomalia($"IMC Fiorenza: {Titolo} non salvato", ex);
-                Mostra($"Il documento non è stato salvato: {ex.Message} Se il file è aperto in un altro programma, chiudilo e riprova.", errore: true);
+                Mostra($"Il documento non è stato salvato: {ErroreDiFile.Spiega(ex)}.", errore: true);
             }
             catch (Exception ex)
             {

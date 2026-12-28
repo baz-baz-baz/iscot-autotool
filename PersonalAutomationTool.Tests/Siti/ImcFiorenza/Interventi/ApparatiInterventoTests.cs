@@ -36,7 +36,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         private Intervento Adesso(Intervento i) => _c.Archivio.Trova(i.Id)!;
         private string Testo(Intervento i, string inizio) => File.ReadAllText(Directory.GetFiles(_c.Treno(i), inizio + "*.pdf").Single());
         private DocumentoPrevisto Previsto(Intervento i, string pagina) => DocumentiIntervento.Previsti(Adesso(i), _c.Profilo).Single(d => d.Pagina == pagina);
-        private void Correggi(Intervento i, string pagina, Dictionary<string, string> correzioni) => _c.Catena.Salva(i.Id, Previsto(i, pagina), new DocumentoGenerato(Encoding.UTF8.GetBytes("pdf corretto"), Excel: null), improntaDati: null, correzioni);
+        private void Correggi(Intervento i, string pagina, Dictionary<string, string> correzioni) => _c.Catena.Correggi(i.Id, Previsto(i, pagina), new DocumentoGenerato(Encoding.UTF8.GetBytes("pdf corretto"), Excel: null), correzioni, _c.Catena.Intoccabili(i.Id, Previsto(i, pagina)));
 
         /// <summary>Doppia uscita: nome, PN, seriali e revisione identici nella mail, nel foglio e nella NC.</summary>
         [Fact]
@@ -160,7 +160,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Assert.Contains("«SCHEDA ALFA» (P/N AL.100) non è nel catalogo ETR 521", esito.Testo);
         }
 
-        /// <summary>La mail segue l'intervento com'è adesso: una NC compilata prima dell'ultima modifica può dire un altro apparato, e si avvisa.</summary>
+        /// <summary>
+        /// La mail segue l'intervento com'è adesso: una NC compilata prima dell'ultima modifica può dire un altro apparato. Non parte con quella, e la si rifà; se è
+        /// firmata resta com'è, e si avvisa.
+        /// </summary>
         [Fact]
         public async Task ApparatoCambiatoDopoIDocumenti_LaMailAvvisa()
         {
@@ -169,7 +172,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             _c.Firma(i);
             _c.Archivio.Modifica(i.Id, x => x.Con(x.Lavori[0], l => l with { Sostituzioni = [Alfa with { SerialInstallato = "333" }] }));
             var esiti = await _c.Catena.MailAsync(i.Id, _ => { }, CancellationToken.None);
+            Assert.Equal("Mail non preparata: i «Dati» sono cambiati dopo aver compilato Report Cab1 e NC Cab1. Premi di nuovo «Prepara mail».", Assert.Single(esiti, e => e.Tono == TonoEsito.Errore).Testo);
+            Assert.Empty(_c.Posta.Aperte);
+
+            foreach (string f in Directory.GetFiles(_c.Treno(i), "NC*.pdf")) File.AppendAllText(f, "firma");
+            (esiti, _) = await _c.PreparaMail(i);
             Assert.Contains(esiti, e => e.Tono == TonoEsito.Avviso && e.Testo.StartsWith("NC Cab1: l'intervento è cambiato dopo averlo compilato", StringComparison.Ordinal));
+            Assert.Contains("333", File.ReadAllText(Assert.Single(_c.Posta.Aperte).Allegati.Single(a => Path.GetFileName(a).StartsWith("Report", StringComparison.Ordinal))));
         }
 
         /// <summary>I tre tipi del database, ognuno con il suo catalogo.</summary>

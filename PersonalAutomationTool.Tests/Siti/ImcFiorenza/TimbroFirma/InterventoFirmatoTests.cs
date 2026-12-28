@@ -31,7 +31,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
         {
             var adesso = _c.Archivio.Trova(i.Id)!;
             var d = DocumentiIntervento.Previsti(adesso, _c.Profilo).First(p => p.Pagina == pagina);
-            return DocumentiIntervento.Stato(adesso, d, _c.Work.Percorso, DocumentiIntervento.ImprontaDati(adesso, d, _c.Profilo));
+            return DocumentiIntervento.Stato(adesso, d, _c.Work.Percorso, DocumentiIntervento.ImprontaDati(adesso, d, _c.Profilo), _c.Archivio.ConTolti);
         }
 
         [Fact]
@@ -47,7 +47,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
             Assert.Empty(daFirmare);
             var bozza = Assert.Single(_c.Posta.Aperte);
             Assert.Contains(bozza.Allegati, a => Path.GetFileName(a).StartsWith("DDC", StringComparison.Ordinal));
-            Assert.Contains(esiti, e => e.Testo.StartsWith("DDC", StringComparison.Ordinal) && e.Testo.EndsWith("compilato e firmato", StringComparison.Ordinal));
+            Assert.Contains(esiti, e => e.Testo.StartsWith("DDC", StringComparison.Ordinal) && e.Testo.EndsWith("compilata e firmata", StringComparison.Ordinal));
             Assert.DoesNotContain(esiti, e => e.Testo.Contains("Firma la DDC") || e.Testo.Contains("non configurata") || e.Testo.Contains("non è ancora firmata"));
             Assert.DoesNotContain("AB1234", bozza.Oggetto);
         }

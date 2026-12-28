@@ -41,6 +41,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
             Assert.Contains("7.5pt", bozza.Coda);
         }
 
+        /// <summary>L'a capo manuale di Word (Maiusc+Invio) resta nel testo incollato: nella mail è un a capo come gli altri.</summary>
+        [Fact]
+        public void Html_ACapoDiWord() => Assert.Equal("uno<br>due<br>tre", ComposizioneMail.Html("uno\vdue\r\ntre"));
+
         /// <summary>La firma del tecnico, che Outlook ha già scritto, resta fra il corpo e il ticket.</summary>
         [Fact]
         public void ConFirma_FraCorpoECoda()
@@ -48,6 +52,81 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
             var bozza = new BozzaMail("o", DestinatariMail.Nessuno, "[corpo]", "[coda]", []);
             Assert.Equal("<html><BODY lang=IT>[corpo]<p>firma</p>[coda]</BODY></html>", bozza.ConFirma("<html><BODY lang=IT><p>firma</p></BODY></html>"));
             Assert.Equal("<html><body>[corpo]firma[coda]</body></html>", bozza.ConFirma("firma"));
+        }
+
+        // ------------------------------------------------------------------ la bozza in Outlook
+
+        /// <summary>Un Outlook finto con i soli membri che il programma può usare: una chiamata in più, a cominciare da Send, fa fallire la prova.</summary>
+        public sealed class OutlookFinto
+        {
+            public System.Collections.Generic.List<MailFinta> Create { get; } = [];
+            public string? AllegatoRifiutato { get; set; }
+            public bool NonSiChiude { get; set; }
+            public string? OggettoNonMostrato { get; set; }
+
+            public MailFinta CreateItem(int tipo)
+            {
+                Assert.Equal(0, tipo);
+                Create.Add(new MailFinta(this));
+                return Create[^1];
+            }
+        }
+
+        public sealed class MailFinta(OutlookFinto outlook)
+        {
+            private string? _html;
+
+            /// <summary>Che cosa è successo alla mail, in ordine.</summary>
+            public System.Collections.Generic.List<string> Fatti { get; } = [];
+            public object GetInspector { get { _html = "<html><body><p>FIRMA</p></body></html>"; return new object(); } }
+            public string Subject { get; set; } = "";
+            public string To { get; set; } = "";
+            public string CC { get; set; } = "";
+            public string? HTMLBody { get => _html; set => _html = value; }
+            public MailFinta Attachments => this;
+
+            public object Add(string file)
+            {
+                if (file == outlook.AllegatoRifiutato) throw new System.Runtime.InteropServices.COMException("L'allegato supera la dimensione consentita.");
+                Fatti.Add(file);
+                return new object();
+            }
+
+            public void Display(bool modale)
+            {
+                if (Subject == outlook.OggettoNonMostrato) throw new System.Runtime.InteropServices.COMException("È aperta una finestra di dialogo.");
+                Fatti.Add(modale ? "bloccata" : "mostrata");
+            }
+
+            public void Close(int come)
+            {
+                Fatti.Add(come == 1 ? "chiusa senza salvare" : "salvata");
+                if (outlook.NonSiChiude) throw new UnauthorizedAccessException(); // non tutti gli errori di Outlook sono COMException
+            }
+        }
+
+        /// <summary>Due cabine, due mail: si aprono tutte e due o nessuna. Se una restasse aperta, riprovando il tecnico ne troverebbe due uguali.</summary>
+        [Fact]
+        public void Outlook_ApreTutteLeBozzeONessuna()
+        {
+            BozzaMail[] bozze = [new("Cab1", new(["a@example.com", "b@example.com"], ["c@example.com"]), "[corpo]", "[coda]", ["1.pdf"]), new("Cab2", DestinatariMail.Nessuno, "", "", ["2.pdf", "3.pdf"])];
+            foreach (bool nonSiChiude in new[] { false, true }) // si legge comunque il primo errore, e si chiudono anche le altre
+            {
+                var rifiuta = new OutlookFinto { AllegatoRifiutato = "3.pdf", NonSiChiude = nonSiChiude };
+                Assert.Throws<System.Runtime.InteropServices.COMException>(() => Outlook.Apri(rifiuta, bozze));
+                Assert.Equal([["1.pdf", "chiusa senza salvare"], ["2.pdf", "chiusa senza salvare"]], rifiuta.Create.Select(m => m.Fatti));
+            }
+
+            // La seconda non si mostra: non resta a video nemmeno la prima.
+            var nonMostra = new OutlookFinto { OggettoNonMostrato = "Cab2" };
+            Assert.Throws<System.Runtime.InteropServices.COMException>(() => Outlook.Apri(nonMostra, bozze));
+            Assert.Equal([["1.pdf", "mostrata", "chiusa senza salvare"], ["2.pdf", "3.pdf", "chiusa senza salvare"]], nonMostra.Create.Select(m => m.Fatti));
+
+            var outlook = new OutlookFinto();
+            Outlook.Apri(outlook, bozze);
+            Assert.Equal([["1.pdf", "mostrata"], ["2.pdf", "3.pdf", "mostrata"]], outlook.Create.Select(m => m.Fatti));
+            var prima = outlook.Create[0];
+            Assert.Equal(("Cab1", "a@example.com; b@example.com", "c@example.com", "<html><body>[corpo]<p>FIRMA</p>[coda]</body></html>"), (prima.Subject, prima.To, prima.CC, prima.HTMLBody));
         }
 
         [Theory]
@@ -62,7 +141,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         public void Allegati_MancantiEAvvisi()
         {
             var i = InterventoDiProva.Crea("1", "2");
-            i = i with { Lavori = [i.Lavori[0] with { OrdineDiLavoro = NomiFiorenza.Ordine(i.Tipo, "17", ["1"], "100001234567"), Sostituzioni = [new("a", "b", "c", "d", "e")] }, i.Lavori[1]], Allegati = ["collaudo.pdf", "sparito.pdf"] };
+            i = i with { Lavori = [i.Lavori[0] with { OrdineDiLavoro = NomiFiorenza.Ordine(i.Tipo, "17", ["1"], "100001234567", "1250031"), Sostituzioni = [new("a", "b", "c", "d", "e")] }, i.Lavori[1]], Allegati = ["collaudo.pdf", "sparito.pdf"] };
             string treno = Path.Combine(_work.FullName, i.CartellaDi(i.Lavori[0]));
             Directory.CreateDirectory(treno);
 
@@ -81,7 +160,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         /// <summary>Prima di inviare si sa se un nome non è quello giusto, o se l'avviso non torna.</summary>
         [Theory]
         [InlineData("scan.pdf", "100001234567", "L'OdL di Cab2 si chiama ancora «scan.pdf» e non «OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf»: se è aperto chiudilo, poi riprova")]
-        [InlineData("OdL ETR 522 (521-S1)-817 CAB2.pdf", "", "Manca il numero dell'avviso di Cab2: scrivilo, e l'OdL prende da solo il nome completo")]
+        [InlineData("OdL SR1250031 ETR 522 (521-S1)-817 CAB2.pdf", "", "Manca il numero dell'avviso di Cab2: scrivilo, e l'OdL prende da solo il nome completo")]
         [InlineData("OdL N°=10000123456 ETR 522 (521-S1)-817 CAB2.pdf", "10000123456", "L'avviso di Cab2 non è di 12 cifre che cominciano per 1000: controllalo, è anche nel nome dell'OdL")]
         [InlineData("OdL N°=100001234567 ETR 522 (521-S1)-817 CAB2.pdf", "100001234567", null)]
         public void Allegati_IlNomeDellOrdine(string nome, string avviso, string? atteso)
@@ -156,6 +235,25 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         [InlineData("Piastre pneumatiche in scadenza", "Programmata", "Eseguita sostituzione piastra pneumatica N e R per prossima scadenza con esito positivo.")]
         [InlineData("SCMT guasto a bordo", "Correttiva", "")] // un guasto lo descrive chi l'ha riparato
         [InlineData("Quadro anomalo", "Correttiva", "")]
+        [InlineData("Eseguire controlli programmati 6 mesi", "Programmata", "Eseguiti controlli 6 mesi come da Check-list con esito positivo")]
+        [InlineData("Check-list 24 mesi", "Programmata", "Eseguiti controlli 24 mesi come da Check-list con esito positivo")]
+        [InlineData("12 mesi in scadenza", "Programmata", "Eseguiti controlli 12 mesi come da Check-list con esito positivo")]
+        [InlineData("Eseguire la 6 mesi", "Programmata", "Eseguiti controlli 6 mesi come da Check-list con esito positivo")]
+        [InlineData("12 mesi", "Programmata", "Eseguiti controlli 12 mesi come da Check-list con esito positivo")]
+        [InlineData("Disponibile la 6 mesi", "Programmata", "Eseguiti controlli 6 mesi come da Check-list con esito positivo")] // come nei passaggi consegne
+        [InlineData("Effettuare la 12 mesi", "Programmata", "Eseguiti controlli 12 mesi come da Check-list con esito positivo")]
+        [InlineData("MAN. PROGRAMMATA 24 mesi", "Programmata", "Eseguiti controlli 24 mesi come da Check-list con esito positivo")] // come nel Foglio di lavoro
+        [InlineData("Eseguire i controlli della scadenza 6 mesi", "Programmata", "Eseguiti controlli 6 mesi come da Check-list con esito positivo")]
+        [InlineData("Radio muta, anomalia presente da 6 mesi", "Correttiva", "")] // un tempo, non una scadenza
+        [InlineData("Controllo log ultimi 6 mesi", "Correttiva", "")]
+        [InlineData("Radio muta rilevata al controllo 6 mesi", "Correttiva", "")] // la scadenza dice quando si è visto il guasto, non che cosa si è fatto
+        [InlineData("DMI spento durante il controllo programmato 12 mesi", "Correttiva", "")]
+        [InlineData("DMI spento dopo la scadenza 6 mesi", "Correttiva", "")]
+        [InlineData("DMI spento, già sostituito 12 mesi fa", "Correttiva", "")]
+        [InlineData("Radio muta, stesso guasto della 6 mesi", "Correttiva", "")]
+        [InlineData("Guasto già visto al controllo 6 mesi fa", "Correttiva", "")]
+        [InlineData("Taratura scaduta da circa 6 mesi", "Correttiva", "")]
+        [InlineData("Batteria scarica, garanzia 24 mesi", "Correttiva", "")]
         public void AvariaScrittaAMano_PortaTipoEDescrizione(string avaria, string tipo, string descrizione)
         {
             var vuoto = InterventoDiProva.Crea("1") with { Avaria = "", Descrizione = "" };

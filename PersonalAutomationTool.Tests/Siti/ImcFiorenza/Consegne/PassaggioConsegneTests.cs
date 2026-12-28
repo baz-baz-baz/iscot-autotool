@@ -100,6 +100,82 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
                 PassaggioConsegne.SenzaFirma($"<div><p>421-051 = manca la SIM</p><p>Verdi Mario</p>{Recapiti}<div><p>Da: Rossi Luca</p><p>ETR522-075 = due ordinativi<img src=\"cid:logo\"></p></div></div>"));
         }
 
+        private const string FirmaVerdi = "<p>&nbsp;</p><p><b>Verdi Mario</b></p><p>Maintenance</p><p>Mob 000 0000000<br>E-mail mario.verdi@example.com</p><p><img src=\"cid:logo\"></p><p>Ditta S.p.A.</p>";
+
+        /// <summary>Le righe brevi sopra alla firma, senza «=» né «:», le ha scritte un collega: restano, e della firma va via tutto.</summary>
+        [Theory]
+        [InlineData("<p>Attività in sospeso:</p><p>421-051 = manca la SIM</p><p>Ritirare le chiavi dal magazzino</p>")]
+        [InlineData("<p>Attività in sospeso:</p><p>Ordinare i guanti</p><p>Portare il PC in sede</p>")]
+        [InlineData("<p>INFO INTERNE</p><ul><li>Il tester è in riparazione</li></ul>")]
+        [InlineData("<p>INFO INTERNE</p><p class=MsoListParagraph>· Il tester è in riparazione</p>")]
+        [InlineData("<p>421-051 = attendere la ditta, tel. 02 000000, e-mail ditta@example.com</p><p>421-012 = sostituire la batteria entro venerdì</p>")] // quei recapiti non sono una firma
+        [InlineData("<p>Chiamare la ditta, tel. 02 000000, e-mail ditta@example.com</p><p>Portare il PC in sede</p>")]
+        public void SenzaFirma_LeRigheDeiColleghiRestano(string righe)
+        {
+            Assert.Equal($"<div>{righe}<p>&nbsp;</p></div>", PassaggioConsegne.SenzaFirma($"<div>{righe}{FirmaVerdi}</div>"));
+            Assert.Equal($"<div>{righe}</div>", PassaggioConsegne.SenzaFirma($"<div>{righe}{FirmaVerdi["<p>&nbsp;</p>".Length..]}</div>")); // anche se sono attaccate al nome
+
+            // Senza una firma che si riconosce resta tutto, recapiti di altri compresi.
+            string senza = $"<div>{righe}<p>Portare la chiave</p><p>Mario</p></div>";
+            Assert.Equal(senza, PassaggioConsegne.SenzaFirma(senza));
+        }
+
+        /// <summary>La firma va via intera anche se è fatta in un altro modo: il suo inizio è il nome, che sta anche nell'indirizzo.</summary>
+        [Theory]
+        [InlineData("<p>Verdi Mario</p><p>&nbsp;</p><p>Ditta S.p.A.</p><p>Mob 000 E-mail mario.verdi@example.com</p>")]
+        [InlineData("<p>Mario Verdi</p><p>Maintenance</p><p>Reparto SSB</p><p>Ditta S.p.A.</p><p>Tel 000 E-mail m.verdi@example.com</p>")]
+        [InlineData("<p>Verdi Mario<br>Maintenance<br>Mob 000<br>E-mail mario.verdi@example.com</p>")]
+        [InlineData("<p>Verdi Mario</p><p>Maintenance</p><p>Mob 000 E-mail officina@example.com</p>")] // il nome non sta nell'indirizzo: è quello attaccato ai recapiti
+        [InlineData("<p>Verdi Nicolò</p><p>Maintenance</p><p>Reparto SSB</p><p>Mob 000 E-mail nicolo.verdi@example.com</p>")] // nell'indirizzo gli accenti non ci sono
+        [InlineData("<p>D’Amico Mario<br>Maintenance<br>Mob 000<br>E-mail mario.damico@example.com</p>")]
+        [InlineData("<p>Maria Grazia De Luca</p><p>&nbsp;</p><p>Mob 000 E-mail mariagrazia.deluca@example.com</p>")]
+        [InlineData("<p>Mario Verdi</p><p>&nbsp;</p><p>Maintenance</p><p>Mob 000 E-mail mverdi@example.com</p>")]
+        [InlineData("<p>Verdi Mario</p><p>Maintenance</p><p>Ufficio 02 000 Mob 000 E-mail mario.verdi@example.com</p><p>Ditta S.p.A.</p>")]
+        [InlineData("<p>Cordiali saluti,<br>Ing. Mario Verdi<br>Maintenance</p><p>Mob 000 E-mail mario.verdi@example.com</p>")]
+        [InlineData("<p>Cordiali saluti,</p><p>&nbsp;</p><p>Verdi Mario</p><p>Mob 000 E-mail mario.verdi@example.com</p>")] // altrimenti se ne aggiunge uno a ogni turno
+        public void SenzaFirma_AltreForme(string firma)
+        {
+            const string Righe = "<p>Attività in sospeso:</p><p>Ordinare i guanti</p><p>&nbsp;</p>";
+            Assert.Equal($"<div>{Righe}</div>", PassaggioConsegne.SenzaFirma($"<div>{Righe}{firma}</div>"));
+        }
+
+        /// <summary>L'indirizzo non dice di chi è la firma: dal nome in giù, e nessuna riga di un collega, neanche se nomina quella casella o sta sotto ai recapiti di una ditta.</summary>
+        [Theory]
+        [InlineData("<p>Ritirare le chiavi dal magazzino</p><p>Cambiare la batteria</p>", "<p>Verdi Mario</p><p>Mob 000 E-mail magazzino@example.com</p>", "")]
+        [InlineData("<p>In officina il tester è guasto</p><p>&nbsp;</p>", "<p>Verdi Mario</p><p>Maintenance</p><p>Mob 000 E-mail officina@example.com</p>", "")]
+        [InlineData("<p>Chiamare la ditta:</p><p>Tel 02 000000 e-mail ditta@example.com</p>", "", "<p>Ritirare le chiavi</p><p>Mario</p>")]
+        [InlineData("<p>Ordinare i guanti</p>", "<p>Verdi Mario</p><p>Mob 000 E-mail officina@example.com</p>", "<p>Ritirare le chiavi</p>")]
+        public void SenzaFirma_CasellaDiReparto_LeRigheRestano(string sopra, string firma, string sotto) =>
+            Assert.Equal($"<div>{sopra}{sotto}</div>", PassaggioConsegne.SenzaFirma($"<div>{sopra}{firma}{sotto}</div>"));
+
+        /// <summary>Partita da una risposta, la mail tiene in mezzo il messaggio citato con la sua firma: turno dopo turno va via solo quella in fondo.</summary>
+        [Fact]
+        public void SenzaFirma_SottoAlMessaggioCitato_SoloQuellaInFondo()
+        {
+            const string Citato = "<p>421-051 = manca la SIM</p><p>Da: Rossi Luca</p><p>Portare la chiave</p><p>Rossi Luca</p><p>Mob 000 E-mail luca.rossi@example.com</p>";
+            Assert.Equal($"<div>{Citato}<p>&nbsp;</p></div>", PassaggioConsegne.SenzaFirma($"<div>{Citato}{FirmaVerdi}</div>"));
+        }
+
+        /// <summary>Il giro vero di due turni: la prima mail del programma, qualcuno scrive sotto «Attività in sospeso:», il collega prepara la sua.</summary>
+        [Fact]
+        public void Componi_DueTurniDiFila_LeAttivitaRestano()
+        {
+            string firma = $"<html><head></head><body lang=IT><div class=WordSection1>{FirmaVerdi}</div></body></html>";
+            string inviata = PassaggioConsegne.Componi("ETR522-017 Cab1 = Eseguita ADR.", null).ConFirma(firma)
+                .Replace("Attività in sospeso:</u></b></p>", "Attività in sospeso:</u></b></p><p>Ritirare le chiavi dal magazzino</p><p>Cambiare la batteria del tester</p>");
+            string dopo = PassaggioConsegne.Componi("ETR421-005 Cab2 = Sostituita la BTM.", new PassaggioPrecedente(DateTime.Today, Destinatari, inviata)).ConFirma(firma);
+            Assert.All(new[] { "ETR421-005", "ETR522-017", "Ritirare le chiavi", "batteria del tester" }, testo => Assert.Contains(testo, dopo));
+            Assert.Equal(2, dopo.Split("Verdi Mario").Length); // una firma sola, quella nuova
+        }
+
+        /// <summary>L'a capo manuale di Word (Maiusc+Invio) resta nel testo incollato: non deve attaccare le parole.</summary>
+        [Fact]
+        public void Componi_ACapoDiWord()
+        {
+            Assert.StartsWith("ETR522-017 Cab1 = Riga uno Riga due.", PassaggioConsegne.Riga(InterventoDiProva.Crea("1") with { Descrizione = "Riga uno\vRiga due" }));
+            Assert.StartsWith("<p class=MsoNormal><b>Riga uno</b></p><p class=MsoNormal><b>Riga due</b></p>", PassaggioConsegne.Componi("Riga uno\vRiga due", null).Corpo);
+        }
+
         [Fact]
         public void Componi_SenzaPrecedente_SoloLIntestazione()
         {
@@ -159,6 +235,47 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
                 vista.UpdateLayout();
                 Assert.Equal((vm.Testo, 3, 2), (vista.TxtNovita.Text, vista.LstTurni.Items.Count, vista.ElencoVoci.Items.Count));
             });
+        }
+
+        /// <summary>Due interventi sullo stesso treno e cabina cominciano uguale: una riga del testo ne racconta uno solo.</summary>
+        [Fact]
+        public void Pagina_StessoTrenoECabina_OgniRigaValePerUno()
+        {
+            var vecchio = _c.Archivio.Aggiungi(InterventoDiProva.Crea("1") with { Giorno = new DateTime(2026, 12, 15), Descrizione = "Radio muta, attesa ricambio" });
+            var nuovo = _c.Comincia("1");
+            var vm = Pagina();
+            Assert.Equal(PassaggioConsegne.Riga(nuovo), vm.Testo);
+            Assert.Equal([("di questo turno", true), ("ancora aperto, del 15/12", false)], vm.Voci.Select(v => (v.Quando, v.Aggiunto)));
+
+            vm.AggiungiCommand.Execute(vm.Voci[1]);
+            Assert.EndsWith(PassaggioConsegne.Riga(vecchio), vm.Testo);
+            Assert.All(vm.Voci, v => Assert.True(v.Aggiunto));
+
+            vm.Testo = PassaggioConsegne.Riga(vecchio); // tolta l'altra, resta segnata quella che c'è
+            Assert.Equal([false, true], vm.Voci.Select(v => v.Aggiunto));
+            vm.Testo = "- ETR522-017 Cab1 = ritoccata a mano"; // non si sa di quale: prima il turno
+            Assert.Equal([true, false], vm.Voci.Select(v => v.Aggiunto));
+
+            var altro = _c.Archivio.Aggiungi(InterventoDiProva.Crea("2") with { Giorno = new DateTime(2026, 12, 15) });
+            vm.Testo = $"{PassaggioConsegne.Riga(nuovo)} {PassaggioConsegne.Riga(altro)}"; // due righe unite a mano: ci sono tutti e due
+            Assert.Equal([("ETR522-017 Cab1", true), ("ETR522-017 Cab2", true), ("ETR522-017 Cab1", false)], vm.Voci.Select(v => (v.Titolo, v.Aggiunto)));
+        }
+
+        /// <summary>L'elenco si ridisegna solo se cambia: con tanti interventi aperti ogni lettera costerebbe.</summary>
+        [Fact]
+        public void Pagina_Scrivendo_LElencoNonSiRifa()
+        {
+            _c.Comincia("1");
+            _c.Archivio.Aggiungi(InterventoDiProva.Crea("2") with { Giorno = new DateTime(2026, 12, 15) });
+            var vm = Pagina();
+            int rifatto = 0;
+            vm.PropertyChanged += (_, e) => rifatto += e.PropertyName == nameof(vm.Voci) ? 1 : 0;
+
+            foreach (char lettera in "\nPortare la chiave") vm.Testo += lettera;
+            vm.Aggiorna();
+            Assert.Equal(0, rifatto);
+            vm.AggiungiCommand.Execute(vm.Voci[1]);
+            Assert.Equal((1, true), (rifatto, vm.Voci[1].Aggiunto));
         }
 
         [Fact]

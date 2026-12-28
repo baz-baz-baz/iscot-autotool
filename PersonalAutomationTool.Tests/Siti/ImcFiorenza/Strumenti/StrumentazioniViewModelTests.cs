@@ -4,6 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Sites.ImcFiorenza;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
@@ -59,6 +65,29 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Strumenti
             vm.Ricerca = "niente";
             Assert.True(vm.Vuoto);
             Assert.Equal("Nessuno strumento corrisponde alla ricerca.", vm.TestoVuoto);
+        }
+
+        /// <summary>Con la scheda aperta arriva da SharePoint la taratura rifatta: salvando una nota non torna la scadenza vecchia.</summary>
+        [Fact]
+        public void Modifica_CambiaSoloCiòCheSiÈScritto()
+        {
+            var rifatta = new DateOnly(2028, 4, 8);
+            var vm = Nuovo();
+            vm.ModificaCommand.Execute(vm.Strumenti.Single(s => s.Seriale == "ABC003"));
+            var aperto = _archivio.Leggi().Single(s => s.Seriale == "ABC003");
+            _archivio.Salva(aperto with { Scadenza = rifatta });
+
+            vm.Note = "in officina";
+            vm.SalvaCommand.Execute(null);
+            Assert.Equal(("Salvato.", false), (vm.Messaggio, vm.Errore));
+            Assert.Equal(aperto with { Scadenza = rifatta, Note = "in officina" }, _archivio.Leggi().Single(s => s.Id == aperto.Id));
+
+            // Una scadenza tolta apposta si toglie.
+            vm.ModificaCommand.Execute(vm.Strumenti.Single(s => s.Seriale == "ABC003"));
+            vm.Scadenza = "";
+            vm.SalvaCommand.Execute(null);
+            Assert.Contains("senza scadenza", vm.Messaggio);
+            Assert.Null(_archivio.Leggi().Single(s => s.Id == aperto.Id).Scadenza);
         }
 
         [Fact]
@@ -208,6 +237,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Strumenti
                 Assert.Equal(3, scheda.Elenco.Items.Count);
                 Assert.Equal(Visibility.Collapsed, scheda.PannelloModifica.Visibility);
                 Assert.Equal(vm.Riepilogo, scheda.TxtRiepilogo.Text);
+                Assert.Empty(FermateAVuoto(scheda));
 
                 var scelta = new SceltaStrumentiViewModel(_archivio.Leggi, (_, _) => { });
                 scelta.Mostra([], new DateOnly(2026, 11, 3));
@@ -219,7 +249,38 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Strumenti
                 riquadro.UpdateLayout();
                 Assert.Equal((1, 2), (riquadro.ElencoScelti.Items.Count, riquadro.ElencoDisponibili.Items.Count));
                 Assert.Equal(Visibility.Visible, riquadro.PannelloAvviso.Visibility);
+                Assert.Empty(FermateAVuoto(riquadro));
             });
+        }
+
+        /// <summary>«Sposta su» premuto da tastiera si spegne quando lo strumento arriva in cima: il fuoco resta nell'elenco, e Tab non ricomincia dall'inizio della finestra.</summary>
+        [Fact]
+        public void Scelta_SpostataConLaTastiera_IlFuocoRestaNellElenco()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var scelta = new SceltaStrumentiViewModel(_archivio.Leggi, (_, _) => { });
+                scelta.Mostra(_archivio.Leggi(), Oggi);
+                var riquadro = new SceltaStrumentiView { DataContext = scelta };
+                using var sorgente = new HwndSource(new HwndSourceParameters("prova") { WindowStyle = 0, Width = 900, Height = 600 }) { RootVisual = riquadro };
+                riquadro.UpdateLayout();
+                Assert.True(((UIElement)riquadro.ElencoScelti.ItemContainerGenerator.ContainerFromIndex(1)).MoveFocus(new TraversalRequest(FocusNavigationDirection.First)));
+                Assert.Equal("Sposta su", AutomationProperties.GetName((DependencyObject)Keyboard.FocusedElement));
+                scelta.SuCommand.Execute(scelta.Scelti[1]);
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle); // il pulsante si spegne da solo
+                Assert.Same(riquadro.ElencoScelti, Keyboard.FocusedElement);
+            });
+        }
+
+        /// <summary>Elenchi ed etichette su cui Tab si fermerebbe senza che ci sia niente da premere o da scrivere.</summary>
+        private static IEnumerable<string> FermateAVuoto(DependencyObject radice)
+        {
+            for (int n = 0; n < VisualTreeHelper.GetChildrenCount(radice); n++)
+            {
+                var figlio = VisualTreeHelper.GetChild(radice, n);
+                if (figlio is Control { Focusable: true, IsTabStop: true } c && (c.GetType() == typeof(ItemsControl) || c.GetType() == typeof(ContentControl))) yield return $"{c.GetType().Name} {c.Name}";
+                foreach (string altra in FermateAVuoto(figlio)) yield return altra;
+            }
         }
     }
 }

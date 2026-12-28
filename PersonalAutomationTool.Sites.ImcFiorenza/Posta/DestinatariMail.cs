@@ -20,9 +20,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
         private const StringSplitOptions SenzaVuoti = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
 
         /// <summary>
-        /// Indirizzi scritti a mano, uno per riga o separati da «;» o «,», senza doppioni. Copiati da Outlook («Cognome, Nome &lt;indirizzo&gt;») resta l'indirizzo.
+        /// Indirizzi scritti a mano, uno per riga o separati da «;» o «,», senza doppioni. Copiati da Outlook («Cognome, Nome &lt;indirizzo&gt;», a volte con
+        /// «mailto:» davanti) resta l'indirizzo.
         /// </summary>
-        public static IReadOnlyList<string> Elenco(string testo) => [.. testo.Split([';', '\n', '\r', '\t'], SenzaVuoti).SelectMany(Indirizzi).Distinct(StringComparer.OrdinalIgnoreCase)];
+        public static IReadOnlyList<string> Elenco(string testo) =>
+            [.. testo.Split([';', '\n', '\r', '\t'], SenzaVuoti).SelectMany(Indirizzi).Select(SenzaMailto).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+        private static string SenzaMailto(string indirizzo) => indirizzo.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ? indirizzo["mailto:".Length..] : indirizzo;
 
         private static IEnumerable<string> Indirizzi(string voce)
         {
@@ -73,7 +77,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
             IReadOnlyList<string> Voci(string nome) => radice[nome] switch
             {
                 null => [],
-                JsonArray elenco => [.. elenco.Select(v => v?.GetValue<string>().Trim() ?? string.Empty).Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
+                JsonArray elenco => [.. elenco.Select(v => SenzaMailto(v?.GetValue<string>().Trim() ?? string.Empty)).Where(v => v.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
                 var testo => Elenco(testo.GetValue<string>()),
             };
             return new DestinatariMail(Voci("a"), Voci("cc"));

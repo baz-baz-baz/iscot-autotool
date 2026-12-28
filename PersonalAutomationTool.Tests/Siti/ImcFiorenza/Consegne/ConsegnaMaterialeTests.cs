@@ -142,11 +142,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
         public void Html_SicuroENoteSuPiuRighe()
         {
             _adesso = _adesso.Date.AddHours(20);
-            var consegna = Consegna(TipoConsegna.Guasto, Impianti.Fiorenza, FormatoConsegna.Elenco, Scheda with { Note = "<b>&" }) with { Note = "Prima\r\nSeconda", Testi = new("X", "Eccolo {posto}.", " ", "") };
+            var consegna = Consegna(TipoConsegna.Guasto, Impianti.Fiorenza, FormatoConsegna.Elenco, Scheda with { Note = "<b>&" }) with { Note = "Prima\r\nSeconda\vTerza", Testi = new("X", "Eccolo {posto}.", " ", "") };
             string html = ComposizioneConsegna.Html(ComposizioneConsegna.Corpo(consegna, _adesso));
             Assert.StartsWith("<p class=MsoNormal>Buonasera,</p><p class=MsoNormal>&nbsp;</p><p class=MsoNormal>Eccolo.</p>", html);
             Assert.Contains("Guasto: &lt;b&gt;&amp;</p>", html);
-            Assert.EndsWith("<p class=MsoNormal>Prima</p><p class=MsoNormal>Seconda</p>", html);
+            Assert.EndsWith("<p class=MsoNormal>Prima</p><p class=MsoNormal>Seconda</p><p class=MsoNormal>Terza</p>", html);
         }
 
         [Fact]
@@ -1583,6 +1583,92 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
                 Spunta(vm, "2201", si: false);
                 Assert.EndsWith("è una cartella: allega i file che contiene, o un archivio .zip", vm.AvvisoAllegati);
                 Assert.Single(vm.AvvisoAllegati.Split(Environment.NewLine));
+            });
+        }
+
+        /// <summary>Un altro lavoro, stessa cabina e stesso giorno, con la NC sullo stesso ticket: avrebbe lo stesso nome, ma quella nella cartella non è la sua.</summary>
+        [Fact]
+        public void Nc_DiUnAltroIntervento_NonSiAllega()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var primo = Intervento(20, Impianti.Fiorenza, Rimossa with { Ticket = "1250099" });
+                Attendi(_cantiere.PreparaMail(primo));
+                _cantiere.Archivio.Aggiungi(primo with { Id = "altro", Lavori = [primo.Lavori[0] with { Ticket = "9999999", Sostituzioni = [Rimossa with { SerialRimosso = "3303", Ticket = "1250099" }] }] });
+                var vm = Pagina();
+                Spunta(vm, "3303");
+                Attendi(vm.AllegaNcAsync());
+                Assert.Empty(vm.Allegati);
+                Assert.Equal("«SCHEDA ALFA»: nella cartella del treno c'è la NC di un altro intervento. Se la sua è altrove, allegala a mano", vm.AvvisoAllegati);
+            });
+        }
+
+        /// <summary>
+        /// Allegata la NC, nella cartella arriva quella di un altro intervento con lo stesso nome, o un programma la tiene tutta per sé: «Allega le NC» la toglie, e senza ripremerlo
+        /// la bozza non si apre, nemmeno per una consegna ripresa. Tolta dagli allegati, si apre.
+        /// </summary>
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        public void Nc_AllegataEPoiDiUnAltro_NonParte(bool diUnAltro, bool ripresa)
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var primo = Intervento(20, Impianti.Fiorenza, Rimossa with { Ticket = "1250099" });
+                Attendi(_cantiere.PreparaMail(primo));
+                var vm = Pagina(ConDestinatari());
+                Spunta(vm, "2201");
+                Attendi(vm.AllegaNcAsync());
+                string nc = Assert.Single(vm.Allegati).Percorso;
+                if (ripresa)
+                {
+                    vm.Conserva();
+                    vm = Pagina(ConDestinatari());
+                }
+                FileStream? aperta = null;
+                if (diUnAltro)
+                {
+                    foreach (string f in Directory.GetFiles(_cantiere.Treno(primo))) File.Move(f, Path.Combine(_sito.FullName, Path.GetFileName(f)));
+                    var altro = _cantiere.Archivio.Aggiungi(primo with { Id = "altro", Generati = new Dictionary<string, DocumentoFatto>(), Lavori = [primo.Lavori[0] with { Ticket = "9999999", Sostituzioni = [Rimossa with { SerialRimosso = "3303", Ticket = "1250099" }] }] });
+                    Attendi(_cantiere.PreparaMail(altro));
+                    Assert.Contains("3303", File.ReadAllText(nc));
+                }
+                else aperta = new FileStream(nc, FileMode.Open, FileAccess.Read, FileShare.None);
+                using (aperta)
+                {
+                    int prima = _posta.Aperte.Count;
+                    Attendi(vm.ApriAsync());
+                    Assert.Equal(prima, _posta.Aperte.Count);
+                    var esito = Assert.Single(vm.Esiti);
+                    Assert.Equal(TonoEsito.Errore, esito.Tono);
+                    Assert.StartsWith(diUnAltro ? "«SCHEDA ALFA»: al posto della sua NC, nella cartella del treno adesso c'è quella di un altro intervento." : "«SCHEDA ALFA»: la NC è in uso in un altro programma", esito.Testo);
+                    Attendi(vm.AllegaNcAsync());
+                    Assert.Empty(vm.Allegati);
+                    Assert.True(vm.HaAvvisoAllegati);
+                    Attendi(vm.ApriAsync());
+                    Assert.Equal(prima + 1, _posta.Aperte.Count);
+                }
+            });
+        }
+
+        /// <summary>Un programma tiene tutta per sé la NC che c'è nella cartella: di chi è non si può sapere, e non si allega. Chiuso quello, sì.</summary>
+        [Fact]
+        public void Nc_InUso_NonSiAllega()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var i = Intervento(20, Impianti.Fiorenza, Rimossa);
+                Attendi(_cantiere.PreparaMail(i));
+                i = _cantiere.Archivio.Trova(i.Id)!;
+                string nc = Path.Combine(_cantiere.Treno(i), NomiFiorenza.Nc(i, i.Lavori[0], 0));
+                var vm = Pagina();
+                Spunta(vm, "2201");
+                using (new FileStream(nc, FileMode.Open, FileAccess.Read, FileShare.None)) Attendi(vm.AllegaNcAsync());
+                Assert.Empty(vm.Allegati);
+                Assert.Equal("«SCHEDA ALFA»: la NC è in uso in un altro programma, e non si può controllare di quale lavoro è. Chiudila e premi di nuovo «Allega le NC»", vm.AvvisoAllegati);
+                Attendi(vm.AllegaNcAsync());
+                Assert.Equal((nc, false), (vm.Allegati.Single().Percorso, vm.HaAvvisoAllegati));
             });
         }
 

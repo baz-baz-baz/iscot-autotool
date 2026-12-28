@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using Microsoft.Data.Sqlite;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 
@@ -23,6 +24,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         /// <summary>La tabella nella griglia. Cambiando la scelta resta quella di prima finché le sue modifiche non sono salve.</summary>
         private string? _tabella;
+
+        /// <summary>Da SharePoint sono arrivate righe che la griglia, con modifiche in corso, non mostra ancora.</summary>
+        private bool _daRileggere;
 
         /// <summary>La scelta la sta cambiando il codice: niente da caricare.</summary>
         private bool _sceltaDalCodice;
@@ -58,16 +62,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (_tabella is not { } aperta || (tabella is not null && tabella != aperta)) return;
             if (HaModifichePendenti())
             {
+                _daRileggere = true;
                 Mostra("Da SharePoint è arrivata una versione nuova di questa tabella. Le tue modifiche sono ancora qui: salvale, " +
                        "oppure premi «Ricarica Dati» per vedere la versione nuova.", errore: true);
                 return;
             }
 
-            object? selezionata = (Griglia.SelectedItem as DataRowView)?[EditorTabelle.Chiave];
-            if (!Carica(aperta)) return;
-            if (selezionata is long chiave)
-                Griglia.SelectedItem = Griglia.Items.Cast<DataRowView>().FirstOrDefault(r => (long)r[EditorTabelle.Chiave] == chiave);
-            Mostra("Tabella aggiornata da SharePoint.");
+            if (Rileggi(aperta)) Mostra("Tabella aggiornata da SharePoint.");
         }
 
         /// <summary>Lasciando il sito: la pagina non tiene più il database.</summary>
@@ -103,6 +104,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             TxtEsito.Visibility = Visibility.Collapsed;
             Carica(scelta);
         }
+
+        private void CmbTabelle_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => RotellaSuMenu.Scorri(sender, e, null);
 
         private void BtnRicarica_Click(object sender, RoutedEventArgs e)
         {
@@ -141,7 +144,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         private void BtnSalva_Click(object sender, RoutedEventArgs e)
         {
-            if (SalvaPendenti() is not { } righe) return;
+            if (SalvaPendenti() is not { } righe || (_daRileggere && !Rileggi(_tabella!))) return;
             Mostra(righe switch { 0 => "Nessuna modifica da salvare.", 1 => "Salvata 1 riga.", _ => $"Salvate {righe} righe." });
         }
 
@@ -154,7 +157,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 Griglia.ItemsSource = editor.Leggi(tabella).DefaultView;
                 _tabella = tabella;
+                _daRileggere = false;
             });
+        }
+
+        /// <summary>Come <see cref="Carica"/>, tenendo selezionata la stessa riga.</summary>
+        private bool Rileggi(string tabella)
+        {
+            object? selezionata = (Griglia.SelectedItem as DataRowView)?[EditorTabelle.Chiave];
+            if (!Carica(tabella)) return false;
+            if (selezionata is long chiave)
+                Griglia.SelectedItem = Griglia.Items.Cast<DataRowView>().FirstOrDefault(r => (long)r[EditorTabelle.Chiave] == chiave);
+            return true;
         }
 
         /// <summary>Salva ciò che è stato scritto nella griglia.</summary>

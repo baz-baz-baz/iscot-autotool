@@ -270,7 +270,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         private readonly ArchivioInterventi _archivio;
         private readonly ProfiloFiorenza _profilo;
         private readonly Func<FamigliaTreni, CatalogoComponenti?> _cataloghi;
-        private readonly Intervento _aperto;
+        private Dictionary<(string Pagina, string Documento), string> _compilati;
         private Intervento _intervento;
         private StatoIntervento? _stato;
         private readonly Func<string, bool> _conferma;
@@ -281,7 +281,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                                               Func<FamigliaTreni, CatalogoComponenti?> cataloghi, ProfiloFiorenza profilo, Func<string, bool> conferma)
         {
             (_archivio, _intervento, Strumenti, _cataloghi, _profilo, _conferma, _scegliOrdine) = (archivio, intervento, strumenti, cataloghi, profilo, conferma, scegliOrdine);
-            _aperto = intervento;
+            _compilati = Impronte(intervento);
             _componenti = HaComponenti(intervento);
             AllineaStrumenti(sempre: true);
             strumenti.Cambiata += () => Modifica(i => i with { Strumenti = strumenti.Usati });
@@ -298,15 +298,17 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         internal Intervento Intervento => _intervento;
 
-        /// <summary>Da quando è a video è cambiato qualcosa che si legge nei documenti, nome dei file compreso.</summary>
-        internal bool DocumentiCambiati
-        {
-            get
-            {
-                IEnumerable<string> Impronte(Intervento i) => DocumentiIntervento.Previsti(i, _profilo).Select(d => $"{string.Join('|', d.File)} {DocumentiIntervento.ImprontaDati(i, d, _profilo)}");
-                return !Impronte(_aperto).SequenceEqual(Impronte(_intervento));
-            }
-        }
+        /// <summary>Da quando è a video, o dall'ultima volta che si sono compilati, è cambiato qualcosa che si legge nei documenti, nome dei file compreso.</summary>
+        internal bool DocumentiCambiati => Impronte(_intervento) is var adesso && (adesso.Count != _compilati.Count || adesso.Any(d => _compilati.GetValueOrDefault(d.Key) != d.Value));
+
+        /// <summary>Di ogni documento, che nome ha e da quali dati nasce.</summary>
+        private Dictionary<(string Pagina, string Documento), string> Impronte(Intervento i) =>
+            DocumentiIntervento.Previsti(i, _profilo).ToDictionary(d => (d.Pagina, d.Chiave), d => $"{string.Join('|', d.File)} {DocumentiIntervento.ImprontaDati(i, d, _profilo)}");
+
+        /// <summary>I documenti adesso dicono ciò che dice questo: da qui in poi si guarda che cosa cambia.</summary>
+        /// <param name="pagina">Si sono compilati solo quelli di quella pagina; null per tutti.</param>
+        internal void Confronta(Intervento compilato, string? pagina = null) =>
+            _compilati = _compilati.Where(d => pagina is not null && d.Key.Pagina != pagina).Concat(Impronte(compilato).Where(d => pagina is null || d.Key.Pagina == pagina)).ToDictionary();
 
         /// <summary>L'intervento è cambiato, qui o altrove.</summary>
         internal void Aggiorna(Intervento intervento)
@@ -504,7 +506,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (CatenaIntervento.Manca(_intervento) is not null) return (LivelloStato.Attenzione, "da compilare");
             if (ApparatiIntervento.FuoriCatalogo(_intervento, _cataloghi) is not null) return (LivelloStato.Attenzione, "componente da controllare");
             if (_stato?.Documenti is not { } documenti) return (LivelloStato.Spento, "…");
-            return documenti.Any(d => d.Stato == StatoDocumento.FirmatoSuperato) ? (LivelloStato.Errore, "documenti da controllare")
+            // Con le mail già preparate i documenti sono quelli partiti: una firma con i dati di prima, o un file di un altro intervento arrivato dopo, non chiede niente.
+            return !_intervento.Concluso && documenti.Any(d => d.Stato is StatoDocumento.FirmatoSuperato or StatoDocumento.DiUnAltro or StatoDocumento.InUso) ? (LivelloStato.Errore, "documenti da controllare")
                 : documenti.Any(d => d.Stato == StatoDocumento.Mancante) ? (LivelloStato.Attenzione, "documenti da compilare")
                 : documenti.Any(d => d.Stato is StatoDocumento.Superato or StatoDocumento.AltroTimbro) ? (LivelloStato.Attenzione, "documenti da rifare")
                 : documenti.Any(d => d.DaFirmare) ? (LivelloStato.Attenzione, "DDC da firmare") : (LivelloStato.Ok, "completi");
@@ -519,7 +522,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
             Mostra(SchedaIntervento.Report, _intervento.ReportScritto ? LivelloStato.Ok : LivelloStato.Spento, _intervento.ReportScritto ? "scritto" : _intervento.TicketNelReport.Count > 0 ? "scritto in parte" : "da scrivere");
 
-            Mostra(SchedaIntervento.Email, _intervento.Concluso ? LivelloStato.Ok : LivelloStato.Spento, _intervento.Concluso ? "in Outlook" : "da preparare");
+            bool indietro = _intervento.Lavori.Any(l => l.BozzaIndietro);
+            Mostra(SchedaIntervento.Email, !_intervento.Concluso ? LivelloStato.Spento : indietro ? LivelloStato.Attenzione : LivelloStato.Ok, !_intervento.Concluso ? "da preparare" : indietro ? "da ricontrollare" : "in Outlook");
 
             // Non è mai un avviso, e diventa «il prossimo» solo se c'è qualcosa di scaricato.
             bool daMandare = _intervento.InRete is null && _stato is { DaMandare: true };
@@ -561,25 +565,38 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             };
             passi.AddRange(stato.Documenti.Select(r =>
             {
+                char fine = r.Documento.Finale;
                 var (livello, testo) = r.Stato switch
                 {
-                    StatoDocumento.Mancante => (LivelloStato.Spento, "da compilare"),
-                    StatoDocumento.Pronto => r.DaFirmare ? (LivelloStato.Attenzione, "compilata, da firmare") : (LivelloStato.Ok, r.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc ? "compilata e firmata" : "compilato"),
+                    StatoDocumento.Mancante => (LivelloStato.Spento, r.Manca is { } manca ? $"manca «{manca}»: {(_intervento.Concluso ? "se serve, premi di nuovo «Prepara mail»" : "si rifà da solo")}" : "da compilare"),
+                    StatoDocumento.Pronto => r.DaFirmare ? (LivelloStato.Attenzione, "compilata, da firmare") : (LivelloStato.Ok, $"compilat{fine}{(r.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc ? " e firmata" : string.Empty)}"),
                     StatoDocumento.Superato => (LivelloStato.Attenzione, "da rifare: l'intervento è cambiato"),
                     StatoDocumento.AltroTimbro => (LivelloStato.Attenzione, "da rifare: CID o firma sono cambiati"),
-                    StatoDocumento.Firmato => (LivelloStato.Ok, r.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc ? "firmata" : "modificato a mano"),
-                    _ => (LivelloStato.Errore, "firmato, ma poi l'intervento è cambiato"),
+                    StatoDocumento.Firmato when r.DaFirmare => (LivelloStato.Attenzione, $"da firmare «{Path.GetFileName(r.File)}»"),
+                    StatoDocumento.Firmato when r.GiaDi is { } altro => (_intervento.Concluso ? LivelloStato.Ok : LivelloStato.Attenzione, $"può essere di un altro intervento, {FileDocumento.Chi(altro)}: controlla"),
+                    StatoDocumento.Firmato when r.AMano => (_intervento.Concluso ? LivelloStato.Ok : LivelloStato.Attenzione, $"era già nella cartella: controlla che sia firmat{fine} e di questo lavoro"),
+                    StatoDocumento.Firmato => (LivelloStato.Ok, r.Documento.Pagina == ImcFiorenzaSiteModule.ChiaveDdc ? "firmata" : $"modificat{fine} a mano"),
+                    StatoDocumento.DiUnAltro when _intervento.Concluso => (LivelloStato.Spento, "nella cartella adesso c'è il file di un altro intervento"),
+                    StatoDocumento.DiUnAltro => (LivelloStato.Errore, r.Altrui?.Parentela switch
+                    {
+                        Parentela.RifattoDopo => $"rifatt{fine} in un altro intervento: prepara la mail da lì",
+                        Parentela.CominciatoPrima => "è di un intervento cominciato prima: se lo hai rifatto qui, togli quello dall'elenco",
+                        Parentela.GiaSpedito => $"è già partit{fine} con un altro intervento",
+                        _ => "nella cartella c'è il file di un altro intervento: spostalo",
+                    }),
+                    StatoDocumento.InUso => (LivelloStato.Attenzione, "in uso in un altro programma: chiudilo"),
+                    _ => (_intervento.Concluso ? LivelloStato.Spento : LivelloStato.Errore, $"firmat{fine} con i dati di prima{(r.DaFirmare ? $", e «{Path.GetFileName(r.File)}» è da firmare" : string.Empty)}"),
                 };
                 if (DocumentiIntervento.SopraIDati(_intervento, r.Documento) is > 0 and int aMano)
                     testo += $" · {(aMano == 1 ? "1 correzione a mano vale" : $"{aMano} correzioni a mano valgono")} più dei «Dati»: si cambia con «Correggi…»";
-                string file = Path.Combine(work, r.Documento.File[0]);
+                string file = Path.Combine(work, r.File);
                 return new RigaPasso(SchedaIntervento.Dati, livello, r.Documento.Nome, testo, r.Stato == StatoDocumento.Mancante ? null : new RelayCommand(_ => apri(file)), new RelayCommand(_ => correggi(r.Documento)));
             }));
             passi.Add(new(SchedaIntervento.LogDump, stato.Compressi ? LivelloStato.Ok : LivelloStato.Spento, "Archivi ZIP",
                 stato.Archivi == 0 ? "da creare" : $"{stato.Archivi} su {previste}"));
             passi.Add(new(SchedaIntervento.LogDump, _intervento.InRete is null ? LivelloStato.Spento : LivelloStato.Ok, "LOG e DUMP in rete", Quando(_intervento.InRete, "inviati", "da inviare")));
-            passi.AddRange(_intervento.Lavori.Select(l => new RigaPasso(SchedaIntervento.Email, l.Bozza is null ? LivelloStato.Spento : LivelloStato.Ok,
-                _intervento.Lavori.Count == 1 ? "Mail" : $"Mail {NomiFiorenza.Treno(_intervento.Tipo, l.Treno)} Cab{l.Cabina}", Quando(l.Bozza, "bozza aperta in Outlook", "da preparare"), Nota: NomiFiorenza.Oggetto(_intervento, l))));
+            passi.AddRange(_intervento.Lavori.Select(l => new RigaPasso(SchedaIntervento.Email, l.Bozza is null ? LivelloStato.Spento : l.BozzaIndietro ? LivelloStato.Attenzione : LivelloStato.Ok,
+                _intervento.Lavori.Count == 1 ? "Mail" : $"Mail {NomiFiorenza.Treno(_intervento.Tipo, l.Treno)} Cab{l.Cabina}", Quando(l.Bozza, "bozza aperta in Outlook", "da preparare") + (l.BozzaIndietro ? ", ma dati o documenti sono cambiati dopo" : string.Empty), Nota: NomiFiorenza.Oggetto(_intervento, l))));
             Passi = passi;
             AllineaPassi();
             foreach (string proprieta in new[] { nameof(ProssimoPasso), nameof(AvvisoTimbro), nameof(HaAvvisoTimbro) }) OnPropertyChanged(proprieta);

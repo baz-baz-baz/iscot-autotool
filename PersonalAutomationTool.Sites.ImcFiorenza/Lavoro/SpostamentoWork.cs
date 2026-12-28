@@ -23,6 +23,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
         public int FileCopiati { get; init; }
         public long ByteCopiati { get; init; }
 
+        /// <summary>Falso se la vecchia work non c'era o non si raggiungeva (es. un'unità scollegata): non è stato copiato né eliminato nulla.</summary>
+        public bool VecchiaCartellaTrovata { get; init; }
+
         /// <summary>Vero se la vecchia cartella work non esiste più.</summary>
         public bool VecchiaCartellaEliminata { get; init; }
 
@@ -142,7 +145,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             {
                 return new EsitoSpostamentoWork
                 {
-                    Errore = ex is SpostamentoWorkException ? ex.Message : $"Copia non riuscita: {ex.Message}",
+                    Errore = ex is SpostamentoWorkException ? ex.Message : $"Copia non riuscita: {ErroreDiFile.Spiega(ex)}.",
                     VecchiaCartella = vecchia,
                     NuovaCartella = nuova
                 };
@@ -157,7 +160,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
                 AnnullaCopia(copia);
                 return new EsitoSpostamentoWork
                 {
-                    Errore = $"Impossibile salvare la nuova posizione: {ex.Message}",
+                    Errore = $"Impossibile salvare la nuova posizione: {ErroreDiFile.Spiega(ex, CartellaWork.NomeFileConfigurazione)}.",
                     VecchiaCartella = vecchia,
                     NuovaCartella = nuova
                 };
@@ -172,7 +175,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             }
             catch (Exception ex)
             {
-                nonEliminati = [$"Vecchia cartella non eliminata: {ex.Message}"];
+                nonEliminati = [$"Vecchia cartella non eliminata: {(ex is InvalidOperationException ? ex.Message : ErroreDiFile.Spiega(ex))}"];
             }
 
             return new EsitoSpostamentoWork
@@ -182,6 +185,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
                 NuovaCartella = nuova,
                 FileCopiati = copia.File.Count,
                 ByteCopiati = copia.File.Sum(f => f.Lunghezza),
+                VecchiaCartellaTrovata = copia.OrigineTrovata,
                 VecchiaCartellaEliminata = !Directory.Exists(vecchia),
                 NonEliminati = nonEliminati
             };
@@ -200,6 +204,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             public List<string> FileCreati { get; } = [];
             public List<string> CartelleCreate { get; } = [];
 
+            /// <summary>Falso se la vecchia cartella non c'era: niente da copiare.</summary>
+            public bool OrigineTrovata { get; init; }
+
             /// <summary>Dove finisce ciò che non cambia l'esito ma non deve sparire: un file provvisorio rimasto, una cartella non tolta.</summary>
             public Action<string, Exception?> Anomalia { get; init; } = (_, _) => { };
         }
@@ -216,8 +223,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
 
         internal static CopiaVerificata Copia(string origine, string destinazione, IProgress<string>? avanzamento, Action<string, Exception?>? anomalia = null)
         {
-            var risultato = new CopiaVerificata { Anomalia = anomalia ?? ((_, _) => { }) };
             var radice = new DirectoryInfo(origine);
+            var risultato = new CopiaVerificata { Anomalia = anomalia ?? ((_, _) => { }), OrigineTrovata = radice.Exists };
 
             // 1. Elenco completo, prima di scrivere qualunque cosa. Se la vecchia cartella non esiste
             // (mai creata, unità scollegata) non c'è nulla da copiare, ma la nuova va comunque creata
@@ -338,8 +345,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
             {
                 AnnullaCopia(risultato);
                 if (ex is SpostamentoWorkException) throw;
+                // I nomi provvisori della copia non dicono nulla al tecnico: è la nuova «work» che non si lascia scrivere.
+                string? nome = ex.Message.Contains(PrefissoTemporaneo) || ex.Message.Contains(PrefissoProvaScrittura) ? NomeCartella : null;
                 throw new SpostamentoWorkException(
-                    $"Copia non riuscita: {ex.Message}\n\nLa copia parziale è stata rimossa e la cartella originale non è stata toccata.", ex);
+                    $"Copia non riuscita: {ErroreDiFile.Spiega(ex, nome)}.\n\nLa copia parziale è stata rimossa e la cartella originale non è stata toccata.", ex);
             }
 
             return risultato;
@@ -633,7 +642,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Lavoro
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    problemi[copiato.Relativo] = $"in uso o protetto ({ex.Message.Trim()})";
+                    problemi[copiato.Relativo] = "in uso in un altro programma, o protetto";
                 }
             }
 

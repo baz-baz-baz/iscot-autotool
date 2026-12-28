@@ -368,6 +368,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 return;
             }
 
+            if (!esito.VecchiaCartellaTrovata)
+            {
+                _dialoghi.Messaggio($"Da ora la cartella work è:\n{esito.NuovaCartella}\n\n" +
+                                    $"La vecchia non c'è o non si raggiunge, quindi non è stato copiato né eliminato nulla:\n{esito.VecchiaCartella}\n\n" +
+                                    "Se era su un'unità scollegata, il suo contenuto è ancora lì.", MessageBoxImage.Warning, false);
+                return;
+            }
+
             string fatto = $"Cartella work spostata in:\n{esito.NuovaCartella}\n\n" +
                            $"File copiati e verificati: {esito.FileCopiati} ({SpostamentoWork.FormattaByte(esito.ByteCopiati)}).";
             if (esito.NonEliminati.Count == 0)

@@ -119,6 +119,26 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
             Assert.Contains("c'erano già questi", scheda.Messaggio);
         }
 
+        /// <summary>Il file per SharePoint ha gli elenchi salvati: con modifiche ancora a video darebbe a tutti quelli di prima.</summary>
+        [Fact]
+        public void Esporta_ConModificheNonSalvate_ChiedeDiSalvarle()
+        {
+            var fonte = Fonte();
+            fonte.SalvaQui(DestinatariConsegna.Nessuno.Con(Impianti.Fiorenza, Solo("vecchio@example.com")));
+            var scheda = Scheda(fonte);
+            scheda.A = "nuovo@example.com";
+            scheda.Impianto = Impianti.Camnago; // anche se quelle non salvate sono di un altro impianto
+
+            scheda.EsportaCommand.Execute(null);
+            Assert.Equal((true, "Non esportato: ci sono modifiche non salvate (IMC Fiorenza). Premi prima «Salva su questo PC»."), (scheda.Errore, scheda.Messaggio));
+            Assert.False(File.Exists(Esportato));
+
+            scheda.SalvaCommand.Execute(null);
+            scheda.EsportaCommand.Execute(null);
+            Assert.False(scheda.Errore);
+            Assert.Equal("nuovo@example.com", DestinatariConsegna.Leggi(File.ReadAllBytes(Esportato)).Per(Impianti.Fiorenza).A.Single());
+        }
+
         [Fact]
         public void Scheda_DaSharePoint_SolaLettura()
         {
@@ -148,7 +168,13 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Posta
         [InlineData("Magazzino; o'neil@example.com", "Magazzino", "o'neil@example.com")]
         [InlineData("Rossi Mario <uno@example.com>, due.example.com", "uno@example.com", "due.example.com")] // manca la @: resta, e lo si segnala
         [InlineData("<uno>", "<uno>")]
+        [InlineData("uno@example.com<mailto:uno@example.com>; Bianchi Anna <mailto:due@example.com>", "uno@example.com", "due@example.com")] // da una mail in testo semplice
+        [InlineData("MAILTO:uno@example.com", "uno@example.com")]
         public void Elenco_AncheCopiatoDaOutlook(string testo, params string[] attesi) => Assert.Equal(attesi, DestinatariMail.Elenco(testo));
+
+        /// <summary>Anche nel file per SharePoint, che si può scrivere a mano: in Outlook «mailto:» davanti a un indirizzo non è un indirizzo.</summary>
+        [Fact]
+        public void Leggi_SenzaMailto() => Assert.Equal(["uno@example.com"], DestinatariMail.Leggi("""{ "a": ["mailto:uno@example.com", "uno@example.com"] }"""u8.ToArray()).A);
 
         /// <summary>In Sviluppo › Destinatari mail le due schede sono separate, ognuna con la sua origine.</summary>
         [Fact]

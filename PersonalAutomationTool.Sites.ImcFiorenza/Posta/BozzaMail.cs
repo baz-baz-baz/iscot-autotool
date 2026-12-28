@@ -6,6 +6,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
+using PersonalAutomationTool.Sites.ImcFiorenza.Documenti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Interventi;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
@@ -96,6 +97,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
             return new BozzaMail(NomiFiorenza.Oggetto(intervento, lavoro), destinatari, html.ToString(), coda, allegati);
         }
 
+        /// <summary>L'impronta di ciò che dice la mail: oggetto, tabella e ticket. Il saluto no, segue l'ora.</summary>
+        internal static string Impronta(Intervento intervento, LavoroCabina lavoro) =>
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\0', [NomiFiorenza.Oggetto(intervento, lavoro), lavoro.Ticket, .. Tabella(intervento, lavoro).Select(c => c.Testo)]))));
+
         /// <summary>Come la segnala il cliente: «Avviso N°=100001234567 Scadenza 12 mesi». Uguale nella mail e nel foglio di lavoro.</summary>
         public static string Avaria(Intervento intervento, LavoroCabina lavoro) =>
             $"{(lavoro.Avviso.Length == 0 ? string.Empty : $"Avviso N°={lavoro.Avviso} ")}{intervento.Avaria.Trim()}";
@@ -110,7 +115,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
 
         private static string Paragrafo(string testo) => $"<p class=MsoNormal><span style=\"{Carattere}\">{Html(testo)}</span></p>";
 
-        internal static string Html(string testo) => WebUtility.HtmlEncode(testo).ReplaceLineEndings("<br>");
+        internal static string Html(string testo) => TestoIncollato.ACapo(WebUtility.HtmlEncode(testo), "<br>");
     }
 
     /// <summary>Gli allegati di una mail, cercati da soli nella cartella del treno.</summary>
@@ -120,11 +125,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
     {
         /// <summary>Tocca il disco: fuori dal thread UI.</summary>
         /// <param name="work">La cartella di lavoro.</param>
-        public static AllegatiMail Cerca(Intervento intervento, LavoroCabina lavoro, string work)
+        /// <param name="archivio">Tutti gli interventi, anche quelli tolti (<see cref="ArchivioInterventi.ConTolti"/>): il documento di un altro ha lo stesso nome, e non si allega.</param>
+        public static AllegatiMail Cerca(Intervento intervento, LavoroCabina lavoro, string work, IReadOnlyList<Intervento>? archivio = null)
         {
             List<string> file = [], mancanti = [], avvisi = [];
             string cartella = intervento.CartellaDi(lavoro);
-            string cabina = $"Cab{lavoro.Cabina}";
+            string cabina = intervento.Cabina(lavoro);
             bool Aggiungi(string nome)
             {
                 string percorso = Path.Combine(work, cartella, nome);
@@ -133,17 +139,32 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
                 return true;
             }
 
-            string ddc = NomiFiorenza.Ddc(intervento, lavoro);
-            if (!Aggiungi(ddc)) mancanti.Add("la dichiarazione di conformità");
-            else if (DocumentiIntervento.SenzaFirma(intervento, Path.Combine(cartella, ddc), work))
-                avvisi.Add($"La DDC di {cabina} non è ancora firmata");
+            // Un documento si allega solo se è di questo intervento: si riguarda adesso, dopo la domanda sulla firma possono essere passati minuti.
+            FileDocumento Documento(string nome, out string? perche, string quello = "quella")
+            {
+                var file = FileDocumento.Guarda(intervento, Path.Combine(cartella, nome), work, archivio ?? []);
+                perche = file.Origine switch
+                {
+                    Origine.DiUnAltro => $" (nella cartella c'è {quello} di un altro intervento)",
+                    Origine.InUso => " (è in uso in un altro programma)",
+                    _ => Aggiungi(nome) ? null : string.Empty,
+                };
+                return file;
+            }
+
+            if (Documento(NomiFiorenza.Ddc(intervento, lavoro), out string? senzaDdc) is var ddc && senzaDdc is not null) mancanti.Add($"la dichiarazione di conformità{senzaDdc}");
+            else if (ddc.SenzaFirma) avvisi.Add($"La DDC di {cabina} non è ancora firmata");
 
             for (int n = 0; n < lavoro.Sostituzioni.Count; n++)
-                if (!Aggiungi(NomiFiorenza.Nc(intervento, lavoro, n))) avvisi.Add($"Manca la NC di {cabina}" + (lavoro.Sostituzioni.Count == 1 ? string.Empty : $" {NomiFiorenza.RiferimentoNc(lavoro, n)}"));
+            {
+                Documento(NomiFiorenza.Nc(intervento, lavoro, n), out string? senzaNc);
+                if (senzaNc is not null) avvisi.Add($"Manca la NC di {cabina}{(lavoro.Sostituzioni.Count == 1 ? string.Empty : $" {NomiFiorenza.RiferimentoNc(lavoro, n)}")}{senzaNc}");
+            }
             if (lavoro.OrdineDiLavoro is not { } ordine) avvisi.Add($"Manca l'OdL di {cabina}");
             else if (!Aggiungi(ordine)) avvisi.Add($"L'OdL di {cabina} non è più nella cartella del treno");
-            else if (OrdiniInCartella.Problema(intervento, lavoro) is { } problema) avvisi.Add(problema);
-            if (!Aggiungi(NomiFiorenza.Report(intervento, lavoro))) mancanti.Add("il foglio di lavoro (Report)");
+            else if (OrdiniInCartella.Problema(intervento, lavoro, archivio ?? []) is { } problema) avvisi.Add(problema);
+            Documento(NomiFiorenza.Report(intervento, lavoro), out string? senzaReport, "quello");
+            if (senzaReport is not null) mancanti.Add($"il foglio di lavoro (Report){senzaReport}");
             foreach (string altro in intervento.Allegati)
             {
                 if (!Aggiungi(altro)) avvisi.Add($"«{altro}» non è più nella cartella del treno");
@@ -152,8 +173,55 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
             return new AllegatiMail(file, mancanti, avvisi);
         }
 
-        internal static string? ImprontaGenerata(Intervento intervento, string relativo) =>
-            intervento.Generati.FirstOrDefault(g => string.Equals(g.Key, relativo, StringComparison.OrdinalIgnoreCase)).Value?.Impronta;
+        /// <summary>
+        /// Gli allegati di una bozza, per nome, e che cosa dicono: di un documento com'è uscito dal programma i dati da cui è nato, perché Excel lo stesso documento non lo rifà mai
+        /// uguale; degli altri file, e di un documento firmato, l'impronta. Vuota se non si legge. Tocca il disco: fuori dal thread UI.
+        /// </summary>
+        internal static IReadOnlyDictionary<string, string> Impronte(Intervento intervento, IEnumerable<string> file, string work, IReadOnlyList<Intervento> archivio)
+        {
+            var documenti = NomiFiorenza.FileDeiDocumenti(intervento).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return file.ToDictionary(f => Path.GetFileName(f), f => Path.GetRelativePath(work, f) is var relativo && documenti.Contains(relativo) ? Dice(FileDocumento.Guarda(intervento, relativo, work, archivio)) : Impronta(f) ?? string.Empty);
+        }
+
+        private static string Dice(FileDocumento file) => file is { Origine: Origine.Programma, Fatto: { } fatto } ? $"{fatto.Dati} {fatto.Timbro}" : file.Contenuto ?? string.Empty;
+
+        /// <summary>
+        /// La bozza aperta in Outlook non è più quella giusta: nei «Dati» è cambiato ciò che la mail dice, o un documento è stato firmato, corretto, rifatto con altri dati o aggiunto
+        /// dopo, o l'intervento non lo vuole più. Tocca il disco: fuori dal thread UI.
+        /// </summary>
+        /// <param name="documenti">I documenti dell'intervento, com'è adesso.</param>
+        /// <returns>Null se non si può sapere: un file si è messo via, come si fa a lavoro finito, non si legge, o al suo posto c'è quello di un altro intervento.</returns>
+        internal static bool? BozzaIndietro(Intervento intervento, LavoroCabina lavoro, IReadOnlyList<RigaDocumento> documenti, string work, IReadOnlyList<Intervento> archivio)
+        {
+            if (lavoro.NellaBozza is not { } nella) return false;
+            if (lavoro.TestoBozza is { } testo && testo != ComposizioneMail.Impronta(intervento, lavoro)) return true;
+            var bozza = new Dictionary<string, string>(nella, StringComparer.OrdinalIgnoreCase);
+            var suoi = new HashSet<string>([NomiFiorenza.Report(intervento, lavoro), NomiFiorenza.Ddc(intervento, lavoro), .. lavoro.Sostituzioni.Select((_, n) => NomiFiorenza.Nc(intervento, lavoro, n))], StringComparer.OrdinalIgnoreCase);
+            bool siSa = true;
+            foreach (var riga in documenti)
+                foreach (var file in riga.Tutti.Where(f => suoi.Contains(Path.GetFileName(f.Relativo))))
+                {
+                    string? allora = bozza.GetValueOrDefault(Path.GetFileName(file.Relativo));
+                    if (file.Origine is Origine.Assente or Origine.DiUnAltro or Origine.InUso) siSa &= allora is null;
+                    else if (allora is null) return true;
+                    // Firmata la dichiarazione di una cabina, quella dell'altra ne diventa una copia: nella sua bozza c'è ancora senza firma.
+                    else if (allora.Length > 0 && (allora != Dice(file) || (file.SenzaFirma && DocumentiIntervento.SeguiranoIl([.. riga.Tutti.Where(f => f.Origine == Origine.Firmato)], [file])))) return true;
+                }
+
+            // Un OdL può aver cambiato nome e restare quello: si riconosce dal contenuto, se si legge.
+            var rinominati = new HashSet<string>();
+            bool forseRinominato = false;
+            foreach (string nome in intervento.Allegati.Concat(lavoro.OrdineDiLavoro is { } ordine ? [ordine] : []))
+            {
+                suoi.Add(nome);
+                string? allora = bozza.GetValueOrDefault(nome);
+                if (allora is not null && OrdiniInCartella.AncheDiUnAltro(intervento, lavoro.Treno, nome, archivio)) continue; // quello di adesso può essere il suo
+                if (Impronta(Path.Combine(work, intervento.CartellaDi(lavoro), nome)) is not { } adesso) (siSa, forseRinominato) = (false, forseRinominato || allora is null);
+                else if (allora is null ? !bozza.ContainsValue(adesso) : allora.Length > 0 && allora != adesso) return true;
+                else rinominati.Add(adesso);
+            }
+            return !forseRinominato && bozza.Any(b => !suoi.Contains(b.Key) && !rinominati.Contains(b.Value)) ? true : siSa ? false : null;
+        }
 
         /// <summary>SHA-256 del file; null se non si legge.</summary>
         internal static string? Impronta(string percorso)

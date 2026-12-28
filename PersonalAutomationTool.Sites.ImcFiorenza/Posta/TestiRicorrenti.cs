@@ -44,7 +44,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
         public static Proposta Proponi(string avaria)
         {
             if (Scadenza().Match(avaria) is { Success: true } scadenza)
-                return new(TipiIntervento.Programmata, $"Eseguiti controlli {scadenza.Groups[1].Value} mesi come da Check-list con esito positivo");
+                return new(TipiIntervento.Programmata, $"Eseguiti controlli {scadenza.Groups["mesi"].Value} mesi come da Check-list con esito positivo");
             if (PiastraInScadenza().IsMatch(avaria))
             {
                 string quali = Piastre(avaria) switch { [Normale] => "N", [Riserva] => "R", [] => "N/R", _ => "N e R" };
@@ -130,7 +130,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
             return descrizione.Length > 0 && Avarie.Select(a => a.Testo).Prepend(intervento.Avaria).Select(a => Proponi(a).Descrizione).Concat(Descrizioni.Select(d => d.Testo)).All(t => t != descrizione);
         }
 
-        [GeneratedRegex(@"\b(6|12|24)\s*mesi\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        /// <summary>
+        /// Una scadenza, non un tempo qualunque («anomalia presente da 6 mesi», «sostituito 12 mesi fa») né il momento in cui si è visto un guasto («radio muta
+        /// al controllo 6 mesi»): accanto al numero c'è una parola di manutenzione, oppure non c'è scritto altro («eseguire la 6 mesi»).
+        /// </summary>
+        [GeneratedRegex(@"(?<!\b(?:al|alla|ai|alle|dal|dalla|dai|dalle|nel|nella|nei|nelle|(?:durante|dopo)(?:\s+(?:il|la|i|le))?)\s+)" +
+                        @"\b(?:scad\w*|controll[oi]|check\w*|manutenzion\w+|revision\w+|verific(?:a|he))\W+(?:(?!(?:da|ultim\w+)\b)\w+\W+){0,2}(?<mesi>6|12|24)\s*mesi\b(?!\s+fa\b)" +
+                        @"|(?<!\bda\s+)\b(?<mesi>6|12|24)\s*mesi\s+(?:in\s+)?scad" +
+                        @"|^\W*(?:(?:(?:esegui|effettu)\w+|fare|disponibile|(?:man\w*\W+)?programmata)\s+)?(?:la\s+)?(?<mesi>6|12|24)\s*mesi\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Scadenza();
 
         /// <summary>«quale» è la lettera della piastra, solo maiuscola: «N», «R», «N e R».</summary>

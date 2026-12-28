@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Sites.ImcFiorenza;
 using PersonalAutomationTool.Sites.ImcFiorenza.Componenti;
@@ -29,6 +30,12 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
     {
         public int Generazioni { get; private set; }
         public Exception? Errore { get; set; }
+
+        /// <summary>Come un PDF vero: dentro ha l'ora in cui è nato, e rifatto con gli stessi dati non è mai uguale.</summary>
+        public bool MaiUguale { get; set; }
+
+        /// <summary>Che cosa succede mentre Excel compila.</summary>
+        public Action? Intanto { get; set; }
         public string Titolo => titolo;
         public bool ConTimbro => titolo is "report" or "ddc";
 
@@ -58,9 +65,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         public Task<DocumentoGenerato> GeneraAsync(ModelloAperto modello, IReadOnlyDictionary<string, string> valori, TimbroIscot timbro, CancellationToken annullamento)
         {
             Generazioni++;
+            Intanto?.Invoke();
             if (Errore is not null) throw Errore;
             string iscot = timbro.Assente ? string.Empty : $"\nISCOT={timbro.Cid}{(timbro.Firma is null ? string.Empty : " [firma]")}";
-            return Task.FromResult(new DocumentoGenerato(Encoding.UTF8.GetBytes($"{titolo}\n" + string.Join("\n", valori.Where(v => v.Value.Length > 0).Select(v => $"{v.Key}={v.Value}")) + iscot), null) { Timbro = timbro });
+            return Task.FromResult(new DocumentoGenerato(Encoding.UTF8.GetBytes($"{titolo}\n" + (MaiUguale ? $"nato {Generazioni}\n" : string.Empty) + string.Join("\n", valori.Where(v => v.Value.Length > 0).Select(v => $"{v.Key}={v.Value}")) + iscot), null) { Timbro = timbro });
         }
 
         public double? Corpo(CampoDocumento campo, string testo) => 10;
@@ -77,6 +85,11 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
         public CantiereDiProva()
         {
+            Bus = new EventBus(azione =>
+            {
+                if (ThreadPagina is { } pagina && !pagina.CheckAccess()) pagina.BeginInvoke(DispatcherPriority.Send, azione); // la stessa precedenza della prova: si resta in fila
+                else azione();
+            });
             Work = new CartellaWork(Sito, () => Path.Combine(_radice.FullName, "Desktop"), (_, _) => { });
             Work.Assicura();
             Profilo.Carica(Sito);
@@ -97,7 +110,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
         /// <summary>La cartella SharePoint del Report Interventi: non c'è finché un test non ci mette un report.</summary>
         public string CartellaReport => Path.Combine(_radice.FullName, "SharePoint", "report");
         public GestioneReport Gestione { get; }
-        public EventBus Bus { get; } = new(azione => azione());
+        public EventBus Bus { get; }
+
+        /// <summary>Il thread della pagina, se c'è: un avviso pubblicato da un altro ci arriva come nel programma, mai in mezzo a ciò che la pagina sta facendo.</summary>
+        public Dispatcher? ThreadPagina { get; set; }
         public CartellaWork Work { get; }
         public ProfiloFiorenza Profilo { get; } = new();
         public ArchivioInterventi Archivio { get; }

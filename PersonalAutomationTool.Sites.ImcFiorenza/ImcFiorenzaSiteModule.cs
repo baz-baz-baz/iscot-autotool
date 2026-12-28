@@ -240,6 +240,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
                     host.Naviga(ChiaveInterventi);
                 },
                 ConScansioni = scansioni => _ = interventi.AggiungiFileAsync(scansioni, ordini: true),
+                OrdineMessoDaParte = (intervento, treno, nome, daParte) => _archivio?.OrdineMessoDaParte(intervento, treno, nome, daParte),
             };
             // Una cartella di treno creata o eliminata a mano, o «work» spostata: le pagine dicono subito che cosa esiste già.
             _work.Verificata += (_, _) =>
@@ -352,10 +353,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             var interventi = _interventi = new InterventiViewModel(archivio, catena, report, strumenti, cataloghi.Di, cartella, _profilo, bus, servizi.IniziaOperazione, anomalia, DialoghiInterventi.DiWindows())
             {
                 ConfiguraReteCommand = new RelayCommand(_ => Configura()),
-                Correggi = (intervento, documento) => Correggi(host, cartella, catena, intervento, documento),
+                Correggi = (intervento, documento) => Correggi(host, cartella, catena, archivio, intervento, documento),
                 Finito = (intervento, esiti) => Avvisa(host, intervento.Titolo, esiti, intervento.Id),
                 ApertiCambiati = MostraAperti,
             };
+            foreach (var (modello, _) in _documenti.Values) modello.DocumentoDi = catena.DocumentoDi;
             bus.Sottoscrivi<SalvataggioInterventi>(evento => AvvisaSalvataggio(host, evento.Problema));
             if (archivio.Problema is { } problema) AvvisaSalvataggio(host, problema);
             _consegne = new PassaggioConsegneViewModel(archivio, posta, () => DateTime.Now, servizi.IniziaOperazione, anomalia);
@@ -373,19 +375,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
         private void MostraAperti(int aperti) => _voceInterventi.Badge = aperti == 0 ? null : aperti.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Un documento di un intervento, nella sua pagina: si salva nella cartella del treno e le correzioni restano nell'intervento.</summary>
-        private void Correggi(ISiteHost host, CartellaWork cartella, CatenaIntervento catena, Intervento intervento, DocumentoPrevisto documento)
+        private void Correggi(ISiteHost host, CartellaWork cartella, CatenaIntervento catena, ArchivioInterventi archivio, Intervento intervento, DocumentoPrevisto documento)
         {
             if (!_documenti.TryGetValue(documento.Pagina, out var pagina)) return;
-            _ = pagina.Modello.CollegaAsync(new CollegamentoDocumento(
-                $"{documento.Nome} · {string.Join(" e ", intervento.Lavori.Select(l => $"SR{l.Ticket}"))}", documento.Dati, DocumentiIntervento.Correzioni(intervento, documento),
-                Path.Combine(cartella.Percorso, documento.File[0]),
-                Firmato: () => DocumentiIntervento.Stato(_archivio?.Trova(intervento.Id) ?? intervento, documento, cartella.Percorso, string.Empty) is StatoDocumento.Firmato or StatoDocumento.FirmatoSuperato,
-                Salva: (generato, correzioni) => catena.Salva(intervento.Id, documento, generato, improntaDati: null, correzioni),
-                Torna: () => MostraIntervento(intervento.Id))
-            {
-                Proprio = () => DocumentiIntervento.Suo(_archivio?.Trova(intervento.Id) ?? intervento, _profilo),
-                DatiDiAdesso = () => _archivio?.Trova(intervento.Id) is { } adesso ? DocumentiIntervento.Previsti(adesso, _profilo).FirstOrDefault(d => d.Chiave == documento.Chiave)?.Dati : null,
-            });
+            _ = pagina.Modello.CollegaAsync(CollegamentoDocumento.Di(catena, archivio, _profilo, cartella, intervento, documento, torna: () => MostraIntervento(intervento.Id)));
             host.Naviga(documento.Pagina);
         }
 

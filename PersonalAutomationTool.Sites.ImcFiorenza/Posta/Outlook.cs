@@ -17,7 +17,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
     /// <summary>Ciò che Fiorenza chiede alla posta. Non esiste un metodo per inviare: a farlo è sempre il tecnico.</summary>
     internal interface IPosta
     {
-        /// <summary>Apre le bozze, una finestra ciascuna.</summary>
+        /// <summary>Apre le bozze, una finestra ciascuna: o tutte o nessuna.</summary>
         /// <exception cref="PostaException">Outlook non c'è o non risponde.</exception>
         Task ApriAsync(IReadOnlyList<BozzaMail> bozze);
 
@@ -40,35 +40,57 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Posta
     /// </summary>
     internal sealed class Outlook : IPosta
     {
-        private const int CartellaInviata = 5, CartellaArrivo = 6, MailRicevuta = 43, Mail = 0, PerConoscenza = 2, Destinatario = 1;
+        private const int CartellaInviata = 5, CartellaArrivo = 6, MailRicevuta = 43, Mail = 0, PerConoscenza = 2, Destinatario = 1, SenzaSalvare = 1;
         private const string IndirizzoSmtp = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E", OggettoMail = "\"urn:schemas:httpmail:subject\"";
 
         public Task ApriAsync(IReadOnlyList<BozzaMail> bozze) => EseguiAsync<object?>(outlook =>
         {
-            foreach (var bozza in bozze)
-            {
-                dynamic? mail = null, finestra = null, allegati = null;
-                try
-                {
-                    mail = outlook.CreateItem(Mail);
-                    finestra = mail.GetInspector; // a questo punto Outlook ha scritto la firma del tecnico
-                    mail.Subject = bozza.Oggetto;
-                    mail.To = string.Join("; ", bozza.Destinatari.A);
-                    mail.CC = string.Join("; ", bozza.Destinatari.Cc);
-                    mail.HTMLBody = bozza.ConFirma((string?)mail.HTMLBody ?? string.Empty);
-                    allegati = mail.Attachments;
-                    foreach (string file in bozza.Allegati) Rilascia(allegati.Add(file));
-                    mail.Display(false);
-                }
-                finally
-                {
-                    Rilascia(allegati);
-                    Rilascia(finestra);
-                    Rilascia(mail);
-                }
-            }
+            Apri(outlook, bozze);
             return null;
         });
+
+        /// <summary>Prima si preparano tutte, poi si mostrano: se Outlook ne rifiuta una non ne resta aperta un'altra, e riprovando non ce ne sono due uguali.</summary>
+        internal static void Apri(dynamic outlook, IReadOnlyList<BozzaMail> bozze)
+        {
+            var mails = new List<dynamic>();
+            var finestre = new List<object?>();
+            bool tutte = false;
+            try
+            {
+                foreach (var bozza in bozze)
+                {
+                    dynamic? allegati = null;
+                    try
+                    {
+                        dynamic mail = outlook.CreateItem(Mail);
+                        mails.Add(mail);
+                        finestre.Add(mail.GetInspector); // a questo punto Outlook ha scritto la firma del tecnico
+                        mail.Subject = bozza.Oggetto;
+                        mail.To = string.Join("; ", bozza.Destinatari.A);
+                        mail.CC = string.Join("; ", bozza.Destinatari.Cc);
+                        mail.HTMLBody = bozza.ConFirma((string?)mail.HTMLBody ?? string.Empty);
+                        allegati = mail.Attachments;
+                        foreach (string file in bozza.Allegati) Rilascia(allegati.Add(file));
+                    }
+                    finally
+                    {
+                        Rilascia(allegati);
+                    }
+                }
+                foreach (dynamic pronta in mails) pronta.Display(false);
+                tutte = true;
+            }
+            finally
+            {
+                foreach (dynamic mail in mails)
+                {
+                    try { if (!tutte) mail.Close(SenzaSalvare); } // anche quelle già a video: riprovando si aprono di nuovo
+                    catch (Exception) { } // conta l'errore di prima, e vanno chiuse anche le altre
+                    Rilascia(mail);
+                }
+                foreach (object? finestra in finestre) Rilascia(finestra);
+            }
+        }
 
         public Task<DestinatariMail?> UltimiDestinatariAsync() => DellUltimaInviataAsync($"{OggettoMail} LIKE 'DDC & Report%'");
 

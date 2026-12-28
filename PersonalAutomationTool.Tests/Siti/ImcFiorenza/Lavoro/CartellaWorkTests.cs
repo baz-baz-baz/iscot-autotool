@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using Xunit;
 
@@ -124,6 +125,23 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
             Assert.Throws<ArgumentException>(() => cartella.ImpostaCartellaBase(percorso));
             Assert.Equal(_desktop, cartella.CartellaBase);
             Assert.False(File.Exists(FileConfigurazione));
+        }
+
+        /// <summary>All'avvio un antivirus tiene il file per un attimo: non si torna sul Desktop per tutto il giorno.</summary>
+        [Fact]
+        public void ConfigurazioneTenutaPerUnAttimo_SiRilegge()
+        {
+            string scelta = Directory.CreateDirectory(Path.Combine(_radice.FullName, "Dati")).FullName;
+            Nuova().ImpostaCartellaBase(scelta);
+
+            var tenuto = new FileStream(FileConfigurazione, FileMode.Open, FileAccess.Read, FileShare.None);
+            var antivirus = new Thread(() => { Thread.Sleep(150); tenuto.Dispose(); }); // un thread suo: con il computer carico, uno del pool arriverebbe tardi
+            antivirus.Start();
+            var cartella = Nuova();
+            antivirus.Join();
+
+            Assert.Equal(scelta, cartella.CartellaBase);
+            Assert.Empty(_anomalie);
         }
 
         /// <summary>Una configurazione illeggibile non ferma nulla: si torna al Desktop, e il log del sito lo dice.</summary>

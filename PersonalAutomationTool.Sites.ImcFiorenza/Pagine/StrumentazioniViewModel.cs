@@ -222,8 +222,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 Di($"«{Scadenza.Trim()}» non è una data: scrivila come 08/04/2027.", errore: true);
                 return;
             }
-            if (!Prova("Non salvato", () => _archivio.Salva(s with { Nome = Nome, Seriale = Seriale, Scadenza = scadenza, Note = Note }))) return;
-            Di(scadenza is null ? "Salvato, ma senza scadenza: nei documenti la taratura resterà vuota." : "Salvato.", errore: scadenza is null);
+            var salvato = s;
+            if (!Prova("Non salvato", () =>
+                {
+                    // Solo ciò che si è cambiato qui: il resto intanto può averlo aggiornato SharePoint.
+                    var attuale = _archivio.Leggi().FirstOrDefault(a => a.Id == s.Id) ?? s;
+                    salvato = _archivio.Salva(attuale with
+                    {
+                        Nome = Nome.Trim() == s.Nome ? attuale.Nome : Nome,
+                        Seriale = Seriale.Trim() == s.Seriale ? attuale.Seriale : Seriale,
+                        Scadenza = scadenza == s.Scadenza ? attuale.Scadenza : scadenza,
+                        Note = Note.Trim() == s.Note ? attuale.Note : Note,
+                    });
+                })) return;
+            Di(salvato.Scadenza is null ? "Salvato, ma senza scadenza: nei documenti la taratura resterà vuota." : "Salvato.", errore: salvato.Scadenza is null);
             Chiudi();
             Cambiati();
         }

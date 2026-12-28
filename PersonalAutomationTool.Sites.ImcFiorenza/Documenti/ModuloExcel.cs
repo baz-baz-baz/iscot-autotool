@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -24,7 +25,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
     /// o un numero di telefono non lo rende un altro modulo, e il valore nuovo compare da sé.
     /// </para>
     /// </summary>
-    public abstract class ModuloExcel : IDocumento
+    public abstract partial class ModuloExcel : IDocumento
     {
         private readonly SchemaModulo _schema;
         private readonly Dictionary<string, CellaModulo> _celle;
@@ -383,13 +384,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         // Il controllo finale
         // ------------------------------------------------------------------
 
-        private static void Controlla(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, PosaTimbro? posa, byte[] pdf)
+        internal static void Controlla(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, PosaTimbro? posa, byte[] pdf)
         {
             var lettere = ConfrontoPagine.Lettere(pdf);
             var tagliati = modello.Campi.Where(c => c.Scritto && testi[c.Id].Length > 0 && !ConfrontoPagine.Contiene(lettere, c.Riquadro, testi[c.Id])).ToList();
             if (tagliati.Count > 0)
             {
-                throw new DocumentoException($"Il testo non entra tutto nel riquadro: {string.Join(", ", tagliati.Select(c => c.Etichetta))}. Accorcialo e riprova.",
+                throw TogliEmoji(tagliati, testi) ?? new DocumentoException($"Il testo non entra tutto nel riquadro: {string.Join(", ", tagliati.Select(c => c.Etichetta))}. Accorcialo e riprova.",
                     [.. tagliati.Select(c => c.Id)]);
             }
 
@@ -397,10 +398,25 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             var scritti = modello.Campi.Where(c => !c.Scritto || testi[c.Id].Length > 0).Select(c => c.Riquadro);
             int diversi = ConfrontoPagine.PixelDiversi(modello.Pagina, immagine, modello.Formato, scritti.Concat(posa?.Toccati ?? []));
             if (diversi > 0 || pagine != 1)
-                throw new DocumentoException($"Il PDF non è identico al modello fuori dai campi compilati ({diversi} punti diversi): non è stato salvato.");
+                throw TogliEmoji(modello.Campi, testi) ?? new DocumentoException($"Il PDF non è identico al modello fuori dai campi compilati ({diversi} punti diversi): non è stato salvato.");
             if (posa is not null) FirmaIscot.Controlla(modello, posa, pdf, immagine);
         }
 
-        private static string Ripulisci(string? testo) => (testo ?? string.Empty).ReplaceLineEndings("\n").Trim().Normalize();
+        /// <summary>
+        /// Perché un documento con un'emoji è stato rifiutato: Excel la scrive con un altro carattere, più alto, che può allargare la riga e spostare il
+        /// resto del modulo. Null se in quei campi non ce n'è.
+        /// </summary>
+        private static DocumentoException? TogliEmoji(IEnumerable<CampoDocumento> campi, IReadOnlyDictionary<string, string> testi)
+        {
+            var conEmoji = campi.Where(c => c.Scritto && Emoji().IsMatch(testi[c.Id])).ToList();
+            return conEmoji.Count == 0 ? null : new DocumentoException(
+                $"Togli l'emoji da {string.Join(" e da ", conEmoji.Select(c => $"«{c.Etichetta}»"))} e riprova: il modulo non resterebbe identico al modello, e non è stato salvato.", [.. conEmoji.Select(c => c.Id)]);
+        }
+
+        /// <summary>Le faccine e gli altri simboli a colori, compresi quelli che c'erano già prima (☎, ⚠, ✅).</summary>
+        [GeneratedRegex(@"[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF]")]
+        private static partial Regex Emoji();
+
+        private static string Ripulisci(string? testo) => TestoIncollato.PerCella(testo ?? string.Empty).Trim().Normalize();
     }
 }

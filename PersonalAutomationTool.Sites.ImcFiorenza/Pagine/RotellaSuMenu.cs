@@ -9,11 +9,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
     /// </summary>
     internal static class RotellaSuMenu
     {
-        public static void Scorri(object menu, MouseWheelEventArgs e, ScrollViewer pagina)
+        /// <param name="pagina">Null se la pagina non scorre: la voce non cambia lo stesso.</param>
+        public static void Scorri(object menu, MouseWheelEventArgs e, ScrollViewer? pagina)
         {
             if (menu is not ComboBox { IsDropDownOpen: false }) return;
             e.Handled = true;
-            pagina.ScrollToVerticalOffset(pagina.VerticalOffset - e.Delta / 3.0);
+            pagina?.ScrollToVerticalOffset(pagina.VerticalOffset - e.Delta / 3.0);
         }
     }
 }

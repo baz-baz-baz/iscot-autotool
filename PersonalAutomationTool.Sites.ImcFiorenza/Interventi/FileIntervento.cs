@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using PersonalAutomationTool.Sites.ImcFiorenza.Lavoro;
 using PersonalAutomationTool.Sites.ImcFiorenza.Posta;
 
 namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
@@ -11,10 +12,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         /// Copia l'ordine di lavoro nella cartella con il nome che ha nelle mail; se la scansione è già lì, le cambia nome. Un ordine diverso che aveva
         /// quel nome (una scansione rifatta) resta accanto, come «… - precedente.pdf». Fuori dal thread UI.
         /// </summary>
+        /// <param name="diUnAltra">Il file è già l'ordine di un'altra cabina: se ne fa una copia, così resta anche a quella.</param>
         /// <returns>Il nome dato a quello di prima; null se non c'era.</returns>
-        /// <exception cref="IOException">Non copiato: ciò che c'era è rimasto com'era.</exception>
+        /// <exception cref="IOException">Non copiato: ciò che c'era è rimasto com'era. Il messaggio nomina il file che non si lascia toccare, che può essere quello di prima.</exception>
         /// <exception cref="UnauthorizedAccessException">Permessi mancanti.</exception>
-        public static string? MettiOrdine(string file, string cartella, string nome)
+        public static string? MettiOrdine(string file, string cartella, string nome, bool diUnAltra = false)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(file);
             ArgumentException.ThrowIfNullOrWhiteSpace(cartella);
@@ -24,7 +26,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 if (Path.GetFileName(file) != nome) File.Move(file, arrivo); // cambiano solo le maiuscole
                 return null;
             }
-            bool giaQui = Stesso(Path.GetDirectoryName(Path.GetFullPath(file))!, cartella);
+            bool giaQui = !diUnAltra && Stesso(Path.GetDirectoryName(Path.GetFullPath(file))!, cartella);
             if (File.Exists(arrivo) && AllegatiMail.Impronta(arrivo) is { } presente && presente == AllegatiMail.Impronta(file)) return null;
 
             Directory.CreateDirectory(cartella);
@@ -33,13 +35,14 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             string? daParte = null;
             try
             {
-                if (!giaQui) File.Copy(file, nuovo);
+                if (!giaQui) Su(file, () => File.Copy(file, nuovo));
                 if (File.Exists(arrivo))
                 {
-                    daParte = Libero(cartella, nome);
-                    File.Move(arrivo, Path.Combine(cartella, daParte));
+                    string libero = Libero(cartella, nome);
+                    Su(arrivo, () => File.Move(arrivo, Path.Combine(cartella, libero)));
+                    daParte = libero;
                 }
-                try { File.Move(nuovo, arrivo); }
+                try { Su(file, () => File.Move(nuovo, arrivo)); }
                 catch when (daParte is not null)
                 {
                     File.Move(Path.Combine(cartella, daParte), arrivo);
@@ -51,6 +54,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 if (!giaQui && File.Exists(nuovo)) File.Delete(nuovo);
             }
             return daParte;
+        }
+
+        /// <summary>L'errore di Windows non dice sempre quale file: qui se ne toccano due, e al tecnico va detto quale chiudere.</summary>
+        private static void Su(string file, Action lavoro)
+        {
+            try { lavoro(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new IOException(ErroreDiFile.Spiega(ex, Path.GetFileName(file)), ex); }
         }
 
         private static bool Stesso(string uno, string altro) => string.Equals(Path.GetFullPath(uno), Path.GetFullPath(altro), StringComparison.OrdinalIgnoreCase);

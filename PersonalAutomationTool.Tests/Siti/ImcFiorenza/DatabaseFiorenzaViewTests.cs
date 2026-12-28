@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using PersonalAutomationTool.Sites.ImcFiorenza.Dati;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
 using Xunit;
@@ -101,6 +102,28 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
             });
         }
 
+        /// <summary>Da SharePoint arriva un software mentre si scrive una nota: salvando restano tutti e due, e la griglia li mostra.</summary>
+        [Fact]
+        public void SalvaDopoSharePoint_LaVersioneNuovaResta_ESiVede()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                const string nuovo = "ELO_ERTMS_BL3_02.02.B06 CR2";
+                var vista = Nuova();
+                vista.Griglia.SelectedItem = Treno(vista, "ETR421", 18);
+                Treno(vista, "ETR421", 18)["note"] = "vista in officina";
+                NelFile($"UPDATE flotte SET software = '{nuovo}' WHERE tipo = 'ETR421' AND treno = 18;");
+                vista.AggiornataDaSharePoint("flotte");
+
+                Premi(vista.BtnSalva);
+
+                Assert.Equal("Salvata 1 riga.", vista.TxtEsito.Text);
+                Assert.Equal(nuovo, NelFile("SELECT software FROM flotte WHERE tipo = 'ETR421' AND treno = 18;"));
+                var riga = Assert.IsType<DataRowView>(vista.Griglia.SelectedItem);
+                Assert.Equal((18L, nuovo, "vista in officina"), (riga["treno"], riga["software"], riga["note"]));
+            });
+        }
+
         [Fact]
         public void NuovaRigaEdElimina_NonPerdonoLeModificheInCorso()
         {
@@ -169,6 +192,18 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza
                 Assert.Empty(vista.Griglia.Items);
                 Assert.Equal(["id", "nome", "email", "categoria"], vista.Griglia.Columns.Select(c => c.Header));
                 Assert.Equal("ok", NelFile("SELECT note FROM flotte WHERE tipo = 'ETR521' AND treno = 24;"));
+            });
+        }
+
+        [Fact]
+        public void Rotella_SulMenu_LaTabellaResta()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var vista = Nuova();
+                var rotella = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+                vista.CmbTabelle.RaiseEvent(rotella);
+                Assert.Equal((true, "flotte"), (rotella.Handled, vista.CmbTabelle.SelectedItem)); // non gestita, col fuoco sul menu aprirebbe la rubrica
             });
         }
 

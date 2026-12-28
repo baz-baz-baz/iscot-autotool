@@ -227,6 +227,28 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Lavoro
             Assert.StartsWith("La cartella non è raggiungibile", Assert.Single(_messaggi).Testo);
         });
 
+        /// <summary>«work» stava su una chiavetta che ora è staccata: si torna sul PC, ma nessuno l'ha eliminata né copiata.</summary>
+        [Fact]
+        public void Applica_VecchiaWorkNonRaggiungibile_NonDiceDiAverlaEliminata() => SulThreadWpf(async () =>
+        {
+            string chiavetta = Directory.CreateDirectory(Path.Combine(_radice.FullName, "Chiavetta")).FullName;
+            _cartella.ImpostaCartellaBase(chiavetta);
+            _cartella.Assicura();
+            Directory.Move(chiavetta, chiavetta + " staccata");
+            File.WriteAllText(chiavetta, ""); // la cartella non si può nemmeno ricreare, come su un'unità che non c'è
+            var vm = Nuovo();
+            vm.PercorsoInserito = _dati;
+
+            await vm.ApplicaAsync();
+
+            Assert.Equal(NuovaWork, vm.CartellaAttiva);
+            var (testo, icona, _) = _messaggi[^1];
+            Assert.Equal(MessageBoxImage.Warning, icona);
+            Assert.DoesNotContain("è stata eliminata", testo);
+            Assert.DoesNotContain("File copiati", testo);
+            Assert.Contains($"non si raggiunge, quindi non è stato copiato né eliminato nulla:\n{Path.Combine(chiavetta, "work")}", testo);
+        });
+
         /// <summary>Un file chiamato Blueprints al posto della cartella: il riquadro lo spiega, e «Apri» apre work per rimediare.</summary>
         [Fact]
         public void BlueprintsNonCreabile_LoSpiega_EApriFunziona() => SulThreadWpf(async () =>

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi;
 using Xunit;
@@ -63,11 +65,55 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.ReportInterventi
             Assert.Equal(ReportDiProva.Parte(prima, "xl/worksheets/sheet1.xml"), ReportDiProva.Parte(dopo, "xl/worksheets/sheet1.xml"));
         }
 
+        /// <summary>L'a capo manuale di Word (Maiusc+Invio) e i caratteri invisibili di un testo incollato non fermano la scrittura.</summary>
+        [Fact]
+        public void TestoIncollato_SiScrive()
+        {
+            byte[] dopo = new FileReport(ReportDiProva.Crea()).Scrivi(Riga(3, ("D", "1250031"), ("Q", "\vprima riga\vseconda\tfine\u0001"), ("Z", "\u0001")));
+            Assert.Equal(("prima riga\nseconda fine", false), (new FileReport(dopo).Riga(3)["Q"], new FileReport(dopo).Riga(3).ContainsKey("Z")));
+        }
+
         [Fact]
         public void ValoreVuoto_NonCancella()
         {
             byte[] dopo = new FileReport(ReportDiProva.Crea()).Scrivi(Riga(2, ("K", ""), ("D", "1249002")));
             Assert.Equal(("Treno 17 Cab 1", "1249002"), (new FileReport(dopo).Riga(2)["K"], new FileReport(dopo).Riga(2)["D"]));
+        }
+
+        /// <summary>Il testo incollato da Word o da un PDF porta caratteri che in un foglio Excel non possono stare: la riga si scrive lo stesso.</summary>
+        [Fact]
+        public void CaratteriCheExcelNonTiene_NonFermanoLaRiga()
+        {
+            foreach (var (scritto, atteso) in new[]
+                     {
+                         ("riga uno\vriga due", "riga uno\nriga due"), ("da un pdf\u0002 copiato", "da un pdf copiato"), ("fine\u0000", "fine"),
+                         ("mezza coppia \uD83D", "mezza coppia \uFFFD"), ("con\ttabulazione e 🚆\uFFFF", "con tabulazione e 🚆"),
+                     })
+            {
+                byte[] dopo = new FileReport(ReportDiProva.Crea()).Scrivi(Riga(3, ("D", "1250031"), ("Q", scritto), ("Z", "\u0002")));
+                var riga = new FileReport(dopo).Riga(3);
+                Assert.Equal(("1250031", atteso, false), (riga["D"], riga["Q"], riga.ContainsKey("Z")));
+            }
+        }
+
+        /// <summary>Un file rovinato in qualunque modo: lo si dice, invece di lasciare vuota la scheda.</summary>
+        [Fact]
+        public void FileRovinato_LoDice()
+        {
+            foreach (string riga3 in new[] { "<row r=\"99999999999\"><c r=\"D3\"><v>1</v></c></row>", "<row r=\"3\"><c r=\"D3\"><v>1</v></c><c r=\"D3\"><v>2</v></c></row>" })
+                Assert.Contains("non si legge", Assert.Throws<ErroreReport>(() => new FileReport(ReportDiProva.Crea(riga3: riga3))).Message);
+
+            const string collegamenti = "xl/_rels/workbook.xml.rels";
+            using var file = new MemoryStream();
+            file.Write(ReportDiProva.Crea());
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Update, leaveOpen: true))
+            {
+                string testo = ReportDiProva.Parte(file.ToArray(), collegamenti);
+                zip.GetEntry(collegamenti)!.Delete();
+                using var scrittore = new StreamWriter(zip.CreateEntry(collegamenti).Open());
+                scrittore.Write(testo.Replace("rId", "altro"));
+            }
+            Assert.Contains("non si legge", Assert.Throws<ErroreReport>(() => new FileReport(file.ToArray())).Message);
         }
 
         [Fact]

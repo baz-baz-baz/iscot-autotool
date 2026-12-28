@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Threading;
 using PersonalAutomationTool.Shell.Infrastruttura;
 using PersonalAutomationTool.Shell.Siti;
 using PersonalAutomationTool.Sites.ImcFiorenza.Condivisi;
@@ -430,6 +431,33 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Condivisi
             stato.Applica(new OrigineDatiCambiata(StatoFonte.NonDisponibile, StatoFonte.NonDisponibile, LetturaInCorso: false));
             Assert.Equal("Treni: non disponibili", stato.Treni.Voce.Testo);
             Assert.Equal(LivelloStato.Errore, stato.Treni.Voce.Livello);
+        }
+
+        /// <summary>«Usa la versione di SharePoint» è attivo solo se c'è qualcosa da sostituire: nascosto e attivo, Tab ci si fermerebbe lo stesso.</summary>
+        [Fact]
+        public void Sostituzione_SoloConModificheLocali()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var domande = new List<string>();
+                var stato = new StatoDatiCondivisi(() => null, d => { domande.Add(d); return false; });
+                var vista = new OrigineDatiView { DataContext = stato };
+                StatoFonte pari = new(OrigineDati.SharePoint, null, null, []), diversa = pari with { ModificheLocali = ["ETR421 18"] };
+                (bool, bool, bool) Attivi(StatoFonte treni, StatoFonte mail, StatoFonte strumenti, bool lettura = false)
+                {
+                    stato.Applica(new OrigineDatiCambiata(treni, mail, lettura, Strumenti: strumenti));
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle); // i comandi si riguardano da soli
+                    return (vista.LinkTreni.IsEnabled, vista.LinkMail.IsEnabled, stato.UsaSharePointStrumentiCommand.CanExecute(null));
+                }
+
+                Assert.Equal((false, false, false), Attivi(pari, pari, pari));
+                Assert.Equal((true, false, false), Attivi(diversa, pari, pari));
+                Assert.Equal((false, true, true), Attivi(pari, diversa, diversa));
+                Assert.Equal((false, false, false), Attivi(diversa, diversa, diversa, lettura: true));
+                Assert.Equal((true, true, true), Attivi(diversa, diversa, diversa));
+                stato.UsaSharePointTreniCommand.Execute(null);
+                Assert.StartsWith("1 modifica locale", Assert.Single(domande));
+            });
         }
 
         // ------------------------------------------------------------------ cartella

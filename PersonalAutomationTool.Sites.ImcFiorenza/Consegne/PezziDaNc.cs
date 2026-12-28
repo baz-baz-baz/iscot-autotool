@@ -88,9 +88,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Consegne
         public Task<IReadOnlyList<DocumentoNc>> DocumentiAsync(IEnumerable<PezzoDaNc> pezzi)
         {
             string cartella = work.Percorso;
+            var interventi = archivio.ConTolti;
             var previsti = pezzi.Select(p => (Pezzo: p, Previsto: Previsto(p))).Where(p => p.Previsto is not null).Select(p => (p.Pezzo, p.Previsto!.Value.Intervento, p.Previsto.Value.Documento)).ToArray();
             return Task.Run(IReadOnlyList<DocumentoNc> () =>
-                [.. previsti.Select(p => new DocumentoNc(p.Pezzo, Path.Combine(cartella, p.Documento.File[0]), DocumentiIntervento.Stato(p.Intervento, p.Documento, cartella, DocumentiIntervento.ImprontaDati(p.Intervento, p.Documento, profilo))))]);
+                [.. previsti.Select(p => new DocumentoNc(p.Pezzo, Path.Combine(cartella, p.Documento.File[0]), DocumentiIntervento.Stato(p.Intervento, p.Documento, cartella, DocumentiIntervento.ImprontaDati(p.Intervento, p.Documento, profilo), interventi)))]);
         }
 
         /// <summary>Il PDF della NC di un pezzo, che ci sia o no; null se nell'intervento il pezzo non c'è più.</summary>

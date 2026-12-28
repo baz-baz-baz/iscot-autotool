@@ -113,6 +113,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Subito dopo <see cref="Creato"/>: le scansioni di ordini di lavoro da mettere nell'intervento.</summary>
         internal Action<IReadOnlyList<string>>? ConScansioni { get; init; }
 
+        /// <summary>Un OdL ha preso il nome di uno che c'era già: l'intervento, il treno, quel nome, e quello che ha adesso l'altro.</summary>
+        internal Action<Intervento, string, string, string>? OrdineMessoDaParte { get; init; }
+
         // ------------------------------------------------------------------
         // Campi
         // ------------------------------------------------------------------
@@ -334,7 +337,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
             int totale = CreazioneCartelle.Sottocartelle(_cartelle).Count(), esistenti = CreazioneCartelle.Sottocartelle(_cartelle).Count(_presenti.Contains);
             Controlli = PianoIntervento.Controlli(dati, SoftwareAutomatico,
-                ticketMancante: ConSecondo && Ticket2.Trim().Length == 0 && Treno2.Trim().Length > 0,
+                ticketMancante: ConSecondo && Ticket2.Trim().Length == 0 && (Treno2.Trim().Length > 0 || !string.IsNullOrEmpty(Cabina2)),
                 altroTipo: treno => Trova(tipo: null, treno)?.Tipo, totale - esistenti, esistenti);
         }
 
@@ -564,14 +567,18 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                     try
                     {
                         string cartella = Path.Combine(_work.Percorso, intervento.CartellaDi(suoi[0]));
-                        if (await Task.Run(() => FileIntervento.MettiOrdine(file, cartella, nome)) is { } daParte) messaggio += $" Nella cartella c'era già un altro OdL con lo stesso nome: è rimasto come «{daParte}».";
+                        if (await Task.Run(() => FileIntervento.MettiOrdine(file, cartella, nome)) is { } daParte)
+                        {
+                            OrdineMessoDaParte?.Invoke(intervento, suoi[0].Treno, nome, daParte);
+                            messaggio += $" Nella cartella c'era già un altro OdL con lo stesso nome: è rimasto come «{daParte}».";
+                        }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         _anomalia("IMC Fiorenza: ordine di lavoro non copiato", ex);
                         intervento = intervento with { Allegati = [.. intervento.Allegati.Where(a => a != nome)] };
                         foreach (var lavoro in intervento.Lavori) intervento = intervento.Con(lavoro, l => l.OrdineDiLavoro == nome ? l with { OrdineDiLavoro = null } : l);
-                        messaggio += $" L'OdL non è stato copiato: {ex.Message}";
+                        messaggio += $" L'OdL non è stato copiato: {ErroreDiFile.Spiega(ex, Path.GetFileName(file))}.";
                     }
                 }
                 Svuota();
@@ -581,7 +588,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
                 _anomalia("IMC Fiorenza: cartelle di un intervento non create", ex);
-                Mostra($"Le cartelle non sono state create tutte: {ex.Message} Sistemato il problema, premi di nuovo «Crea cartelle»: quelle già create non si toccano.", errore: true);
+                Mostra($"Le cartelle non sono state create tutte: {(ex is IOException or UnauthorizedAccessException ? ErroreDiFile.Spiega(ex) + "." : ex.Message)} Sistemato il problema, premi di nuovo «Crea cartelle»: quelle già create non si toccano.", errore: true);
             }
             finally
             {

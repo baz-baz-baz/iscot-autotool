@@ -50,6 +50,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         private readonly object _lock = new();
         private readonly CancellationTokenSource _arresto = new();
         private IReadOnlyList<Intervento> _interventi;
+
+        /// <summary>Di quelli tolti dall'elenco, dal più recente: solo quali documenti sono i loro.</summary>
+        private IReadOnlyList<Intervento> _tolti = [];
         private bool _daScrivere;
 
         /// <summary>Il file c'è ma non si è potuto né leggere né mettere da parte: non lo si sovrascrive.</summary>
@@ -60,7 +63,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         private volatile string? _problema;
         private volatile bool _aRischio;
 
-        private sealed record Contenuto(int Versione, IReadOnlyList<Intervento> Interventi);
+        private sealed record Contenuto(int Versione, IReadOnlyList<Intervento> Interventi, IReadOnlyList<Intervento>? Tolti = null);
 
         /// <param name="cartellaSito">La cartella di IMC Fiorenza su questo PC.</param>
         public ArchivioInterventi(string cartellaSito, EventBus bus, Action<string, Exception?> anomalia)
@@ -90,6 +93,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             get { lock (_lock) return _interventi; }
         }
 
+        /// <summary>
+        /// Anche quelli tolti dall'elenco, dopo gli altri. I loro documenti sono ancora in «work», con nomi che un altro lavoro dello stesso giorno può avere: chi li
+        /// guarda deve sapere che non sono i suoi.
+        /// </summary>
+        public IReadOnlyList<Intervento> ConTolti
+        {
+            get { lock (_lock) return [.. _interventi, .. _tolti]; }
+        }
+
         public Intervento? Trova(string id) => Tutti.FirstOrDefault(i => i.Id == id);
 
         /// <summary>
@@ -102,16 +114,20 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             ArgumentNullException.ThrowIfNull(intervento);
             lock (_lock)
             {
-                var stesso = _interventi.FirstOrDefault(i => i.Giorno.Date == intervento.Giorno.Date && i.Tipo == intervento.Tipo && Chiavi(i).SetEquals(Chiavi(intervento)));
+                var stesso = _interventi.FirstOrDefault(i => Stesso(i, intervento));
                 if (stesso is not null)
                 {
-                    // Lo stesso lavoro con una cartella in più (es. il DUMP creato dopo), o con un avviso che prima mancava. L'impianto resta quello scelto nell'intervento.
+                    // Lo stesso lavoro con una cartella in più (es. il DUMP creato dopo), o con un avviso o un OdL che prima mancava. L'impianto resta quello scelto nell'intervento.
+                    // Un OdL di un altro avviso no: prenderebbe il numero scritto nell'intervento, che non è il suo.
                     var unito = (stesso with
                     {
                         Cartelle = [.. stesso.Cartelle.Concat(intervento.Cartelle).GroupBy(c => c.Nome, StringComparer.OrdinalIgnoreCase)
                             .Select(g => new CartellaPrevista(g.Key, [.. g.SelectMany(c => c.Sottocartelle).Distinct(StringComparer.OrdinalIgnoreCase)]))],
-                        Lavori = [.. stesso.Lavori.Select(l => intervento.Lavori.First(n => Chiave(n) == Chiave(l)) is var nuovo && l.Avviso.Length > 0 && !nuovo.AltriTicket.Except(l.AltriTicket).Any() ? l
-                            : l with { Avviso = l.Avviso.Length > 0 ? l.Avviso : nuovo.Avviso, AltriTicket = [.. l.AltriTicket.Union(nuovo.AltriTicket)] })],
+                        Allegati = [.. stesso.Allegati.Union(intervento.Allegati, StringComparer.OrdinalIgnoreCase)],
+                        Lavori = [.. stesso.Lavori.Select(l => intervento.Lavori.First(n => Chiave(n) == Chiave(l)) is var nuovo ? l with
+                        {
+                            Avviso = l.Avviso.Length > 0 ? l.Avviso : nuovo.Avviso, OrdineDiLavoro = l.OrdineDiLavoro ?? (StessoAvviso(l, nuovo) ? nuovo.OrdineDiLavoro : null), AltriTicket = [.. l.AltriTicket.Union(nuovo.AltriTicket)],
+                        } : l)],
                     }).ConOrdineUnico();
                     _interventi = [unito, .. _interventi.Where(i => i.Id != stesso.Id)];
                     intervento = unito;
@@ -126,6 +142,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
             _bus.Pubblica(new InterventiCambiati(intervento.Id));
             return intervento;
         }
+
+        /// <summary>Lo stesso lavoro dello stesso giorno: sono un intervento solo.</summary>
+        private static bool Stesso(Intervento uno, Intervento altro) => uno.Giorno.Date == altro.Giorno.Date && uno.Tipo == altro.Tipo && Chiavi(uno).SetEquals(Chiavi(altro));
+
+        private static bool StessoAvviso(LavoroCabina uno, LavoroCabina altro) => uno.Avviso.Length == 0 || altro.Avviso.Length == 0 || uno.Avviso.Contains(altro.Avviso, StringComparison.Ordinal);
 
         private static HashSet<string> Chiavi(Intervento i) => [.. i.Lavori.Select(Chiave)];
 
@@ -153,11 +174,77 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
         {
             lock (_lock)
             {
-                if (_interventi.All(i => i.Id != id)) return;
+                if (_interventi.FirstOrDefault(i => i.Id == id) is not { } tolto) return;
                 _interventi = [.. _interventi.Where(i => i.Id != id)];
+                if (tolto.Generati.Count > 0)
+                {
+                    var suoi = new Intervento { Id = id, Tipo = tolto.Tipo, Giorno = tolto.Giorno, Lavori = [.. tolto.Lavori.Select(l => new LavoroCabina(l.Ticket, l.Treno, l.Cabina, string.Empty) { Bozza = l.Bozza, OrdineDiLavoro = l.OrdineDiLavoro })], Generati = tolto.Generati, Tolto = true };
+                    _tolti = [suoi, .. _tolti.Take(Massimo - 1)];
+                }
                 Programma();
             }
             _bus.Pubblica(new InterventiCambiati(id));
+        }
+
+        /// <summary>
+        /// Un documento è di un intervento solo, di quello che l'ha scritto per ultimo. Agli altri, anche a quelli tolti dall'elenco, resta il ricordo del loro
+        /// (<see cref="DocumentoFatto.Passato"/>): rimesso nella cartella, si riconosce.
+        /// </summary>
+        /// <param name="documenti">Percorsi dentro «work», come in <see cref="Intervento.Generati"/>.</param>
+        internal void SoloDi(string id, IEnumerable<string> documenti)
+        {
+            var suoi = documenti.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool Ha(Intervento i) => i.Id != id && i.Generati.Any(g => !g.Value.Passato && suoi.Contains(g.Key));
+            Intervento Senza(Intervento i) => !Ha(i) ? i : i with
+            {
+                Generati = i.Generati.ToDictionary(g => g.Key, g => suoi.Contains(g.Key) ? g.Value with { Passato = true } : g.Value),
+            };
+            string[] cambiati;
+            lock (_lock)
+            {
+                cambiati = [.. _interventi.Where(Ha).Select(i => i.Id)];
+                if (cambiati.Length == 0 && !_tolti.Any(Ha)) return;
+                _interventi = [.. _interventi.Select(Senza)];
+                _tolti = [.. _tolti.Select(Senza)];
+                Programma();
+            }
+            foreach (string cambiato in cambiati) _bus.Pubblica(new InterventiCambiati(cambiato));
+        }
+
+        /// <summary>
+        /// Annota che cosa si è visto al posto di un documento di quell'intervento, anche se è tolto dall'elenco (<see cref="DocumentoFatto.ConQuello"/>): di solito è la sua firma, o
+        /// una versione di prima. Se poi quel file torna quando il nome è di un altro, si sa di chi era. Non si annuncia: a video non cambia nulla.
+        /// </summary>
+        /// <param name="di">L'intervento com'era quando si è guardato il file: se intanto quel documento è stato riscritto, vale quello.</param>
+        internal void Visto(Intervento di, string documento, string impronta)
+        {
+            var allora = FileDocumento.Annotato(di, documento);
+            Intervento Con(Intervento i) => i.Id != di.Id || FileDocumento.Annotato(i, documento) is not { Passato: false } fatto || !ReferenceEquals(fatto, allora) || ReferenceEquals(fatto.ConQuello(impronta), fatto) ? i : i with
+            {
+                Generati = i.Generati.ToDictionary(g => g.Key, g => string.Equals(g.Key, documento, StringComparison.OrdinalIgnoreCase) ? fatto.ConQuello(impronta) : g.Value),
+            };
+            lock (_lock)
+            {
+                if (_interventi.All(i => ReferenceEquals(Con(i), i)) && _tolti.All(i => ReferenceEquals(Con(i), i))) return;
+                (_interventi, _tolti) = ([.. _interventi.Select(Con)], [.. _tolti.Select(Con)]);
+                Programma();
+            }
+        }
+
+        /// <summary>L'OdL di altri interventi è stato messo da parte, per far posto a uno con lo stesso nome: resta il loro, con il nome nuovo.</summary>
+        /// <param name="per">L'intervento che ha preso quel nome.</param>
+        /// <returns>Di chi era.</returns>
+        internal IReadOnlyList<Intervento> OrdineMessoDaParte(Intervento per, string treno, string nome, string daParte)
+        {
+            bool Quello(string? odl) => string.Equals(odl, nome, StringComparison.OrdinalIgnoreCase);
+            Intervento[] altri = [.. Tutti.Where(i => i.Id != per.Id && !Stesso(i, per) && OrdiniInCartella.Ha(i, per.Tipo, treno, nome))];
+            foreach (var altro in altri)
+                Modifica(altro.Id, i => i with
+                {
+                    Lavori = [.. i.Lavori.Select(l => l.Treno == treno && Quello(l.OrdineDiLavoro) ? l with { OrdineDiLavoro = daParte } : l)],
+                    Allegati = i.Lavori.All(l => l.Treno == treno) ? [.. i.Allegati.Select(a => Quello(a) ? daParte : a)] : i.Allegati,
+                });
+            return altri;
         }
 
         /// <summary>Scrive subito ciò che manca e lo attende. Lasciando il sito, o chiudendo il programma.</summary>
@@ -192,7 +279,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 Contenuto contenuto;
                 lock (_lock)
                 {
-                    contenuto = new Contenuto(Versione, _interventi);
+                    contenuto = new Contenuto(Versione, _interventi, _tolti);
                     _daScrivere = false;
                 }
                 bool ultimoGiro = _arresto.IsCancellationRequested;
@@ -272,13 +359,19 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 var contenuto = JsonSerializer.Deserialize<Contenuto>(File.ReadAllBytes(_recupero), Formato);
                 if (contenuto?.Interventi is not { } interventi || contenuto.Versione > Versione) return null;
                 _anomalia("IMC Fiorenza: recuperate le modifiche agli interventi non salvate la volta prima", null);
-                return [.. interventi.Where(i => i.Lavori.Count > 0)];
+                return Buoni(interventi, contenuto.Tolti);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
             {
                 _anomalia($"IMC Fiorenza: {NomeRecupero} illeggibile", ex);
                 return null;
             }
+        }
+
+        private IReadOnlyList<Intervento> Buoni(IReadOnlyList<Intervento> interventi, IReadOnlyList<Intervento>? tolti)
+        {
+            _tolti = [.. (tolti ?? []).Where(i => i.Lavori.Count > 0)];
+            return [.. interventi.Where(i => i.Lavori.Count > 0)];
         }
 
         private IReadOnlyList<Intervento> Leggi()
@@ -289,7 +382,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 byte[] letto = [];
                 FileOperationRetry.Execute(() => letto = File.ReadAllBytes(_file), maxAttempts: 4, initialDelayMs: 100); // un antivirus lo tiene per un attimo
                 var contenuto = JsonSerializer.Deserialize<Contenuto>(letto, Formato);
-                if (contenuto?.Interventi is { } interventi && contenuto.Versione <= Versione) return [.. interventi.Where(i => i.Lavori.Count > 0)];
+                if (contenuto?.Interventi is { } interventi && contenuto.Versione <= Versione) return Buoni(interventi, contenuto.Tolti);
                 _anomalia($"IMC Fiorenza: {NomeFile} è di una versione che questo programma non conosce", null);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)

@@ -121,12 +121,29 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             AllineaVoci();
         }
 
-        private void AllineaVoci() => Voci =
-        [
-            .. _archivio.Tutti.Select(i => (Intervento: i, Suo: _turno!.Comprende(i))).Where(v => v.Suo || !v.Intervento.Concluso).OrderByDescending(v => v.Suo)
-                .Select(v => new VoceConsegna(v.Intervento.Titolo, v.Suo ? "di questo turno" : $"ancora aperto, del {v.Intervento.Giorno.ToString("dd/MM", CultureInfo.InvariantCulture)}",
-                    PassaggioConsegne.Riga(v.Intervento), Testo.Contains(Inizio(PassaggioConsegne.Riga(v.Intervento)), StringComparison.OrdinalIgnoreCase))),
-        ];
+        private void AllineaVoci()
+        {
+            var interventi = _archivio.Tutti.Select(i => (Intervento: i, Suo: _turno!.Comprende(i))).Where(v => v.Suo || !v.Intervento.Concluso).OrderByDescending(v => v.Suo)
+                .Select(v => (v.Intervento, v.Suo, Riga: PassaggioConsegne.Riga(v.Intervento))).ToList();
+
+            // Un inizio di riga racconta un intervento solo, ma due sullo stesso treno e cabina cominciano uguale: prima chi ha la sua riga com'era, poi gli altri, dal turno.
+            List<string> righe = [.. Testo.Split('\n').Select(r => r.Trim())];
+            HashSet<string> aggiunti = [.. interventi.Where(v => righe.Remove(v.Riga)).Select(v => v.Intervento.Id)];
+            foreach (var v in interventi.Where(v => !aggiunti.Contains(v.Intervento.Id)))
+            {
+                string inizio = Inizio(v.Riga);
+                if (righe.FindIndex(r => r.Contains(inizio, StringComparison.OrdinalIgnoreCase)) is not (>= 0 and var n)) continue;
+                righe[n] = righe[n].Remove(righe[n].IndexOf(inizio, StringComparison.OrdinalIgnoreCase), inizio.Length); // il resto può raccontarne un altro
+                aggiunti.Add(v.Intervento.Id);
+            }
+
+            VoceConsegna[] voci =
+            [
+                .. interventi.Select(v => new VoceConsegna(v.Intervento.Titolo, v.Suo ? "di questo turno" : $"ancora aperto, del {v.Intervento.Giorno.ToString("dd/MM", CultureInfo.InvariantCulture)}",
+                    v.Riga, aggiunti.Contains(v.Intervento.Id))),
+            ];
+            if (!voci.SequenceEqual(Voci)) Voci = voci; // ridisegnarle a ogni lettera rallenta chi scrive
+        }
 
         /// <summary>«ETR522-017 Cab1 =»: il resto della riga il tecnico può averlo cambiato.</summary>
         private static string Inizio(string riga) => riga[..(riga.IndexOf('=') + 1)];

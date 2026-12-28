@@ -130,14 +130,14 @@
             <Border x:Name="PannelloTrovati" Style="{StaticResource TemaCard}" Padding="16,14" Margin="0,0,0,14" Visibility="{Binding HaTrovati, Converter={StaticResource VisibileSeVero}}">
                 <StackPanel>
                     <TextBlock Text="Trovati nei Report" Style="{StaticResource TemaTitoloCard}" Margin="0,0,0,8"/>
-                    <ItemsControl ItemsSource="{Binding Trovati}">
+                    <ItemsControl ItemsSource="{Binding Trovati}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,0,0,1" Padding="0,8">
                                     <DockPanel>
                                         <CheckBox DockPanel.Dock="Left" Style="{StaticResource TemaCasella}" IsChecked="{Binding Scelto}" IsEnabled="{Binding Cambia}" VerticalAlignment="Top" Margin="0,2,10,0"
                                                   AutomationProperties.Name="{Binding Elemento.Seriale}"/>
-                                        <ContentControl DockPanel.Dock="Right" Content="{Binding Elemento}" ContentTemplate="{StaticResource BadgeTaratura}" VerticalAlignment="Top" Margin="12,0,0,0"/>
+                                        <ContentControl DockPanel.Dock="Right" Content="{Binding Elemento}" ContentTemplate="{StaticResource BadgeTaratura}" Focusable="False" VerticalAlignment="Top" Margin="12,0,0,0"/>
                                         <StackPanel>
                                             <TextBlock FontSize="13.5" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap">
                                                 <Run Text="{Binding Elemento.Nome, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" · "/><Run Text="{Binding Elemento.Seriale, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Elemento.Scadenza, Mode=OneWay}"/>
@@ -179,7 +179,7 @@
                         <TextBlock Grid.Column="2" Text="Scadenza" Style="{StaticResource TemaEtichettaCampo}"/>
                         <TextBlock Grid.Column="3" Text="Taratura" Style="{StaticResource TemaEtichettaCampo}"/>
                     </Grid>
-                    <ItemsControl x:Name="Elenco" ItemsSource="{Binding Strumenti}">
+                    <ItemsControl x:Name="Elenco" ItemsSource="{Binding Strumenti}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="0,8">
@@ -197,7 +197,7 @@
                                         </StackPanel>
                                         <TextBlock Grid.Column="1" Text="{Binding Seriale}" FontFamily="{StaticResource CarattereMono}" FontSize="13" Foreground="{DynamicResource BrushTesto}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0"/>
                                         <TextBlock Grid.Column="2" Text="{Binding Scadenza}" FontSize="13" Foreground="{DynamicResource BrushTesto}" VerticalAlignment="Center"/>
-                                        <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource BadgeTaratura}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                        <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource BadgeTaratura}" Focusable="False" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                                         <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                             <Button Style="{StaticResource TemaPulsanteIcona}" Command="{Binding DataContext.ModificaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
                                                     Content="&#xE70F;" ToolTip="Modifica" AutomationProperties.Name="Modifica"/>

@@ -30,12 +30,13 @@
                 <TextBox Style="{StaticResource CampoDelReport}" Text="{Binding Valore, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Nome}"/>
             </DataTemplate>
             <DataTemplate x:Key="CampoScelta">
-                <ComboBox Style="{StaticResource MenuDelReport}" ItemsSource="{Binding Voci}" SelectedItem="{Binding Valore}" AutomationProperties.Name="{Binding Nome}"/>
+                <ComboBox Style="{StaticResource MenuDelReport}" ItemsSource="{Binding Voci}" SelectedItem="{Binding Valore}" AutomationProperties.Name="{Binding Nome}"
+                          PreviewMouseWheel="OnRotellaSuMenu"/>
             </DataTemplate>
             <!-- Digitabile: il testo può essere una voce o altro, perciò si lega Text e non SelectedItem. -->
             <DataTemplate x:Key="CampoSceltaLibera">
                 <ComboBox Style="{StaticResource MenuDelReport}" ItemsSource="{Binding Voci}" Text="{Binding Valore, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" IsTextSearchEnabled="True"
-                          AutomationProperties.Name="{Binding Nome}"/>
+                          AutomationProperties.Name="{Binding Nome}" PreviewMouseWheel="OnRotellaSuMenu"/>
             </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -48,26 +49,28 @@
                     <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BrushSuccessoTenue}" Margin="0,0,12,0" VerticalAlignment="Center">
                         <TextBlock Text="&#xE9F9;" Style="{StaticResource TemaIcona}" FontSize="15" Foreground="{DynamicResource BrushSuccesso}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                        <Button x:Name="BtnSpostaReport" Command="{Binding SpostaReportCommand}" Style="{StaticResource TemaPulsante}" Margin="0,0,8,0" ToolTip="Porta il report dalla cartella SharePoint a work">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE896;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
-                                <TextBlock Text="Sposta report"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="BtnRiportaReport" Command="{Binding RiportaReportCommand}" Style="{StaticResource TemaPulsante}" ToolTip="Rimette il report nella cartella SharePoint">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
-                                <TextBlock Text="Riporta report"/>
-                            </StackPanel>
-                        </Button>
-                    </WrapPanel>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="TxtNomeReport" Text="{Binding NomeReport}" ToolTip="{Binding NomeReport}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource BrushTesto}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="{Binding PosizioneReport}" FontFamily="{StaticResource CarattereMono}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}"
-                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding PosizioneReport}" Margin="0,2,0,0"/>
-                        <TextBlock x:Name="TxtErroreReport" Text="{Binding Errore}" FontSize="13" Foreground="{DynamicResource BrushPericolo}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HaErrore, Converter={StaticResource VisibileSeVero}}"/>
-                    </StackPanel>
+                    <pagine:AccantoOSotto>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtNomeReport" Text="{Binding NomeReport}" ToolTip="{Binding NomeReport}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource BrushTesto}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding PosizioneReport}" FontFamily="{StaticResource CarattereMono}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding PosizioneReport}" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="TxtErroreReport" Text="{Binding Errore}" FontSize="13" Foreground="{DynamicResource BrushPericolo}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HaErrore, Converter={StaticResource VisibileSeVero}}"/>
+                        </StackPanel>
+                        <WrapPanel VerticalAlignment="Center">
+                            <Button x:Name="BtnSpostaReport" Command="{Binding SpostaReportCommand}" Style="{StaticResource TemaPulsante}" Margin="0,0,8,0" ToolTip="Porta il report dalla cartella SharePoint a work">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE896;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                                    <TextBlock Text="Sposta report"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BtnRiportaReport" Command="{Binding RiportaReportCommand}" Style="{StaticResource TemaPulsante}" ToolTip="Rimette il report nella cartella SharePoint">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE898;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/>
+                                    <TextBlock Text="Riporta report"/>
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                    </pagine:AccantoOSotto>
                 </DockPanel>
             </Border>
 
@@ -111,24 +114,26 @@
                         </ItemsControl>
                     </Border>
                     <Border BorderBrush="{DynamicResource BrushBordo}" BorderThickness="0,1,0,0" Padding="16,12">
-                        <DockPanel>
-                            <Button x:Name="BtnScriviReport" DockPanel.Dock="Right" Command="{Binding ScriviReportCommand}" Style="{StaticResource TemaPulsantePrimario}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE73E;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
-                                    <TextBlock Text="Scrivi nel report"/>
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="BtnPulisciCampi" DockPanel.Dock="Right" Command="{Binding PulisciCampiCommand}" Style="{StaticResource TemaPulsanteFantasma}" Margin="0,0,8,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE75C;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
-                                    <TextBlock Text="Pulisci campi"/>
-                                </StackPanel>
-                            </Button>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <pagine:AccantoOSotto>
+                            <DockPanel VerticalAlignment="Center">
                                 <TextBlock Text="&#xEA18;" Style="{StaticResource TemaIcona}" FontSize="11" Foreground="{DynamicResource BrushTesto3}" Margin="0,0,6,0"/>
                                 <TextBlock Text="Formattazione, formule e convalide del file restano intatte." Style="{StaticResource TemaTestoTenue}" FontSize="12"/>
-                            </StackPanel>
-                        </DockPanel>
+                            </DockPanel>
+                            <DockPanel LastChildFill="False" VerticalAlignment="Center">
+                                <Button x:Name="BtnScriviReport" DockPanel.Dock="Right" Command="{Binding ScriviReportCommand}" Style="{StaticResource TemaPulsantePrimario}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE73E;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Scrivi nel report"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnPulisciCampi" DockPanel.Dock="Right" Command="{Binding PulisciCampiCommand}" Style="{StaticResource TemaPulsanteFantasma}" Margin="0,0,8,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE75C;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Pulisci campi"/>
+                                    </StackPanel>
+                                </Button>
+                            </DockPanel>
+                        </pagine:AccantoOSotto>
                     </Border>
                 </StackPanel>
             </Border>

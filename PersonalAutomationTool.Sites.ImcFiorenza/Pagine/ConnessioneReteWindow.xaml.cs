@@ -24,6 +24,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             Loaded += (_, _) => TxtHost.Focus();
         }
 
+        private void CmbProtocollo_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => RotellaSuMenu.Scorri(sender, e, null);
+
         private void TxtPassword_PasswordChanged(object sender, RoutedEventArgs e) => _modello.Password = TxtPassword.Password;
 
         protected override void OnPreviewKeyDown(KeyEventArgs e)

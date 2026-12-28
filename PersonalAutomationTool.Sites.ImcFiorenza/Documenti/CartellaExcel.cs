@@ -239,10 +239,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <summary>Il testo per una cella: Excel legge <c>_x000D_</c> come un codice, perciò quel trattino basso va protetto.</summary>
         private static string PerXml(string testo)
         {
-            var pulito = new StringBuilder(testo.Length);
-            foreach (char c in testo.ReplaceLineEndings("\n"))
-                if (c is '\n' or '\t' || !char.IsControl(c)) pulito.Append(c);
-            return CodiceDiExcel().Replace(pulito.ToString(), "_x005F_").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+            return CodiceDiExcel().Replace(TestoIncollato.PerCella(testo), "_x005F_").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
         }
 
         private static string TestoDi(XElement riga) =>

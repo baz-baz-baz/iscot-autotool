@@ -121,9 +121,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
             _sincronizzazione = sincronizzazione ?? throw new ArgumentNullException(nameof(sincronizzazione));
             _conferma = conferma ?? ChiediConferma;
             RicaricaCommand = new RelayCommand(_ => Avvia(s => s.RicaricaAsync()), _ => !LetturaInCorso);
-            UsaSharePointTreniCommand = new RelayCommand(_ => Sostituisci(Treni, s => s.UsaSharePointAsync(treni: true)), _ => !LetturaInCorso);
-            UsaSharePointMailCommand = new RelayCommand(_ => Sostituisci(Mail, s => s.UsaSharePointAsync(treni: false)), _ => !LetturaInCorso);
-            UsaSharePointStrumentiCommand = new RelayCommand(_ => Sostituisci(Strumenti, s => s.UsaSharePointStrumentiAsync()), _ => !LetturaInCorso);
+            UsaSharePointTreniCommand = new RelayCommand(_ => Sostituisci(Treni, s => s.UsaSharePointAsync(treni: true)), _ => Sostituibile(Treni));
+            UsaSharePointMailCommand = new RelayCommand(_ => Sostituisci(Mail, s => s.UsaSharePointAsync(treni: false)), _ => Sostituibile(Mail));
+            UsaSharePointStrumentiCommand = new RelayCommand(_ => Sostituisci(Strumenti, s => s.UsaSharePointStrumentiAsync()), _ => Sostituibile(Strumenti));
         }
 
         public IndicatoreOrigine Treni { get; }
@@ -143,7 +143,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         public bool LetturaInCorso
         {
             get => _letturaInCorso;
-            private set { if (SetProperty(ref _letturaInCorso, value)) CommandManager.InvalidateRequerySuggested(); }
+            private set => SetProperty(ref _letturaInCorso, value);
         }
 
         public ICommand RicaricaCommand { get; }
@@ -159,6 +159,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
             if (evento.Consegna is { } consegna) Consegna.Applica(consegna);
             if (evento.Strumenti is { } strumenti) Strumenti.Applica(strumenti);
             LetturaInCorso = evento.LetturaInCorso;
+            CommandManager.InvalidateRequerySuggested();
         }
 
         /// <summary>La finestra è tornata in vista, magari il giorno dopo.</summary>
@@ -166,6 +167,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Condivisi
         {
             foreach (var indicatore in new[] { Treni, Mail, Destinatari, Consegna, Strumenti }) indicatore.Rinfresca();
         }
+
+        /// <summary>Senza modifiche locali il collegamento non si vede: attivo, con Tab ci si finirebbe sopra lo stesso.</summary>
+        private bool Sostituibile(IndicatoreOrigine indicatore) => indicatore.HaModificheLocali && !LetturaInCorso;
 
         private void Sostituisci(IndicatoreOrigine indicatore, Func<SincronizzazioneSharePoint, Task> lavoro)
         {

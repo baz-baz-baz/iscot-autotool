@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using PersonalAutomationTool.Sites.ImcFiorenza.Pagine;
 using PersonalAutomationTool.Sites.ImcFiorenza.Rete;
 using Xunit;
@@ -125,7 +126,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
             (vm.Host, vm.Utente, vm.Password) = ("server.example", "tecnico", "x");
             _server.ErroreConnessione = new IOException("rifiutata");
             await vm.TestaAsync();
-            Assert.Equal((true, "Connessione non riuscita: rifiutata", false), (vm.Errore, vm.Messaggio, vm.InCorso));
+            Assert.Equal((true, "Connessione non riuscita. Il server non risponde. Controlla rete, indirizzo, protocollo e porta.", false), (vm.Errore, vm.Messaggio, vm.InCorso));
         }
 
         /// <summary>La finestra vera: la password è mascherata e i campi arrivano al view model.</summary>
@@ -154,6 +155,24 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Rete
                 {
                     finestra.Close();
                 }
+            });
+        }
+
+        /// <summary>La rotella sul menu del protocollo, che tiene il fuoco dopo una scelta, non lo cambia: SFTP diventerebbe FTP, con la password in chiaro.</summary>
+        [Fact]
+        public void Rotella_SulMenu_IlProtocolloResta()
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                var vm = Finestra();
+                var finestra = new ConnessioneReteWindow(vm);
+                try
+                {
+                    var rotella = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+                    finestra.CmbProtocollo.RaiseEvent(rotella);
+                    Assert.Equal((true, ProtocolloRete.Sftp), (rotella.Handled, vm.Protocollo));
+                }
+                finally { finestra.Close(); }
             });
         }
 

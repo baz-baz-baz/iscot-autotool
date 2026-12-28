@@ -179,7 +179,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.ReportInterventi
             try { return operazione(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                throw new ErroreReport(FileOperationRetry.IsSharingViolation(ex) ? $"«{Path.GetFileName(file)}» è aperto in un altro programma: chiudilo in Excel e riprova." : ex.Message, ex);
+                string nome = Path.GetFileName(file);
+                throw new ErroreReport(FileOperationRetry.IsSharingViolation(ex) ? $"«{nome}» è aperto in un altro programma: chiudilo in Excel e riprova." : ErroreDiFile.Frase(ex, nome), ex);
             }
         }
 
