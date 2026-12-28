@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -1626,6 +1627,39 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
             });
         }
 
+        /// <summary>Con lo schermo al 125% o al 150% WPF arrotonda misure e margini al pixel: se non tornano, in fondo a un riquadro si perde il bordo dei campi.</summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(1.25)]
+        [InlineData(1.5)]
+        [InlineData(1.75)]
+        [InlineData(2)]
+        public void Vista_NienteTagliatoAOgniScala(double scala)
+        {
+            AmbienteWpfTest.Esegui(() =>
+            {
+                Intervento(20, Impianti.Camnago, Rimossa, Rimossa with { SerialRimosso = "2202" }, Rimossa with { SerialRimosso = "2203" });
+                var vm = Pagina();
+                vm.GiaConsegnatoCommand.Execute(vm.Pezzi[2]);
+                Spunta(vm, "2201");
+                vm.Tipo = Scelta(vm.Tipi, TipoConsegna.Misto);
+                vm.Allega(["C:/prova/nc.pdf"]);
+                var vista = new ConsegnaMaterialeView { DataContext = vm, UseLayoutRounding = true };
+                foreach (double larghezza in new[] { 820.0, 1300, 1633 })
+                {
+                    Disponi(vista, larghezza, 2400);
+                    VisualTreeHelper.SetRootDpi(vista, new DpiScale(scala, scala)); // vale per ciò che c'è già
+                    Assert.All(Dentro(vista).OfType<UIElement>(), e => Assert.Equal(scala, VisualTreeHelper.GetDpi(e).DpiScaleY));
+                    foreach (var e in Dentro(vista).OfType<UIElement>()) e.InvalidateMeasure();
+                    Disponi(vista, larghezza, 2400);
+                    string[] tagliati = [.. Dentro(vista).OfType<FrameworkElement>().Where(e => LayoutInformation.GetLayoutClip(e) is { } taglio && taglio.Bounds.Height < e.ActualHeight - 0.1)
+                        .Select(e => $"{e.GetType().Name} «{e.Name}» {e.ActualHeight:0.##} -> {LayoutInformation.GetLayoutClip(e).Bounds.Height:0.##}")];
+                    Assert.True(tagliati.Length == 0, $"larghezza {larghezza}: {string.Join("; ", tagliati)}");
+                }
+                vista.DataContext = null;
+            });
+        }
+
         [Theory]
         [InlineData(1300, 0, 2)]
         [InlineData(820, 1, 0)]
@@ -1733,6 +1767,10 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Consegne
         /// <summary>Tutto ciò che si legge sulla pagina: scritte e campi.</summary>
         private static IEnumerable<string> Scritte(DependencyObject padre) => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(padre)).Select(n => VisualTreeHelper.GetChild(padre, n))
             .SelectMany(f => (f switch { TextBlock t => new[] { t.Text }, TextBox c => [c.Text], _ => [] }).Concat(Scritte(f)));
+
+        /// <summary>Tutto ciò che c'è a video, a ogni livello.</summary>
+        private static IEnumerable<DependencyObject> Dentro(DependencyObject padre) => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(padre)).Select(n => VisualTreeHelper.GetChild(padre, n))
+            .SelectMany(f => Dentro(f).Prepend(f));
 
         private static IEnumerable<T> Figli<T>(DependencyObject padre) where T : DependencyObject => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(padre)).Select(n => VisualTreeHelper.GetChild(padre, n))
             .SelectMany(f => f is T suo ? [suo] : Figli<T>(f));

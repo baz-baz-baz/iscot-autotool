@@ -8829,7 +8829,8 @@ pneumatiche; una sola per Camnago, nessuna per Novate. L'oggetto comincia sempre
 - **La mail** (`Consegne/`): `ConsegnaMateriale` (tipo, impianto, giorno, pezzi, testi), `ComposizioneConsegna` (oggetto, corpo a elenco o a tabella, HTML, testo semplice, avvisi). In una
   mista i pezzi stanno in sezioni per stato. La quantità si scrive solo se è più di 1; oggi è «in data odierna», gli altri giorni «in data GG/MM/AAAA».
 - **La pagina** (`ConsegnaMaterialeView`, chiave `materiale`): modulo a sinistra, anteprima a destra che segue lo scorrimento (sotto, se la finestra è stretta). I pezzi si spuntano
-  fra quelli delle NC, si prendono dal catalogo dei treni scelti (mai i due insieme) o si scrivono a mano. `Display()`, mai `Send()`; se Outlook non risponde restano «Copia oggetto» e «Copia testo» (testo e HTML negli appunti).
+  fra quelli delle NC, si prendono dal catalogo dei treni scelti (mai i due insieme) o si scrivono a mano. `Vista_NienteTagliatoAOgniScala` la disegna dal 100% al 200%: al 125%
+  un margine di 10 tagliava il bordo in fondo ai campi. `Display()`, mai `Send()`; se Outlook non risponde restano «Copia oggetto» e «Copia testo» (testo e HTML negli appunti).
 - **I pezzi delle NC** (`PezziDaNc`): ogni componente sostituito in un intervento è una NC, e il pezzo tolto è materiale da consegnare. Si spuntano uno o più pezzi e la mail ha nome, P/N, S/N
   tolto, treno, ticket e guasto, con le correzioni fatte a mano sulla NC; l'impianto è quello del primo, e le piastre da sole hanno la loro mail. Tipo e impianto seguono sempre
   i pezzi che ci sono (`SeguiIPezzi`), togliendone uno come riprendendo la consegna, finché non si scelgono a mano (`TipoScelto`, `ImpiantoScelto`). Si propongono solo quelli con nome, P/N e S/N («###» non è un
@@ -8856,7 +8857,7 @@ pneumatiche; una sola per Camnago, nessuna per Novate. L'oggetto comincia sempre
 - **In comune con le «DDC & Report»**: `FonteFile<T>` (copia locale, SharePoint) e `ElencoDestinatariViewModel` con `SchedaDestinatariView`; i dati restano divisi. `DestinatariMail.Elenco` ora
   capisce anche gli indirizzi copiati da Outlook («Cognome, Nome <indirizzo>»).
 
-**Verifica.** Suite 2658/2658 con Outlook, appunti e finestre finti; `Nc_SequenzeACaso` e `Riprendi_SequenzeACaso` anche con 700 semi l'una; sette giri di revisione indipendente. Con l'Outlook vero si è provata solo la ricerca dell'ultima consegna, in lettura: la bozza
+**Verifica.** Suite 2663/2663 con Outlook, appunti e finestre finti; `Nc_SequenzeACaso` e `Riprendi_SequenzeACaso` anche con 700 semi l'una; sette giri di revisione indipendente. Con l'Outlook vero si è provata solo la ricerca dell'ultima consegna, in lettura: la bozza
 passa dalla stessa strada di «Passaggio consegne», ma questa pagina non l'ha ancora aperta davvero.
 
 ### 6.2 Le 4 macro-aree della roadmap strategica

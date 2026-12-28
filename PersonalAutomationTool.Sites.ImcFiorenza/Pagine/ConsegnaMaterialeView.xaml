@@ -270,7 +270,7 @@
                         <StackPanel>
                             <TextBlock Text="Materiale" Style="{StaticResource TemaTitoloCard}"/>
                             <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,12" TextWrapping="Wrap" Text="Spuntalo fra i pezzi delle NC, prendilo dal catalogo, o scrivilo nelle righe qui sotto."/>
-                            <Border Background="{DynamicResource BrushSuperficie2}" CornerRadius="8" Padding="12,10,12,10" Margin="0,0,0,10">
+                            <Border Background="{DynamicResource BrushSuperficie2}" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                                 <StackPanel>
                                     <TextBlock Text="Dalle NC degli interventi, ancora da consegnare" Style="{StaticResource Etichetta}"/>
                                     <ItemsControl x:Name="ElencoPezzi" ItemsSource="{Binding Pezzi}" ItemTemplate="{StaticResource PezzoDaNc}" Focusable="False" Visibility="{Binding HaPezzi, Converter={StaticResource VisibileSeVero}}"/>
@@ -284,7 +284,8 @@
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
-                            <Border Background="{DynamicResource BrushSuperficie2}" CornerRadius="8" Padding="12,10,12,12" Margin="0,0,0,14">
+                            <!-- Margini di 12: con 10, al 125% l'arrotondamento taglia il bordo in fondo ai campi (Vista_NienteTagliatoAOgniScala). -->
+                            <Border Background="{DynamicResource BrushSuperficie2}" CornerRadius="8" Padding="12" Margin="0,0,0,14">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
