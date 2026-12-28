@@ -8943,6 +8943,19 @@ documento viene rifiutato e non si salva.
 - ⚠️ Nelle prove con una pagina aperta, prima si creano interventi e file e poi la pagina: appena aperta guarda la cartella in sottofondo e può dare i nomi giusti agli OdL a metà della preparazione.
 - **Non verificati**: Outlook vero, il server vero, l'uso a mano sullo schermo.
 
+### 6.1-nonagies-vicies-semel Release 2.0.22: ogni documento resta del suo intervento (28/12/2026) ⭐⭐
+
+Contenuto: §6.1-nonagies-septendecies e §6.1-nonagies-vicies. A Milano non cambia nulla. Procedura di §6.1-nonagies-semel. Commit `0e5958d` (`Update 2.0.22`).
+
+**Pacchetto.** `PersonalAutomationTool.exe`, **101 829 925 byte**, sha256 `10acd6323d932878b7f96d89108ccedb6a81925f962c76452f64d47281811e6c`, 279 file. Nessun indirizzo, dominio o percorso personale.
+
+**Prova.** Suite 2952/2952. Dal pacchetto: finestra in 3,1 s, Fiorenza con i dati da SharePoint, Report e DDC compilati da Excel vero in 19 s lasciando i «Dati»; una copia dell'archivio interventi scritto
+dalla 2.0.21 si legge senza perdere nulla. La 2.0.21 scaricata da GitHub si è riaperta come 2.0.22 dopo 11 s. ⚠️ **Non verificati**: Milano nel pacchetto definitivo, una bozza vera in Outlook, l'invio al
+server vero.
+
+- ⚠️ **Aprire «Interventi» può rinominare gli OdL in `work`** (`AggiornaStatoAsync` → `RinominaOrdini`): il pacchetto non si prova mai sulla cartella vera. Per la prova si mettono nella cartella dati
+  `work_path.json` (`CartellaBase`) e `interventi.json` provvisori, poi si tolgono, e si confrontano le impronte dei file di `work` prima e dopo.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
