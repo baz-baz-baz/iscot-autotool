@@ -348,9 +348,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         public string Titolo => _intervento.Titolo;
 
-        /// <summary>I ticket e le cartelle dei treni.</summary>
-        public string Sottotitolo => $"{string.Join(" e ", _intervento.Lavori.Select(l => $"SR{l.Ticket}"))} · {string.Join(" e ", _intervento.Cartelle.Select(c => c.Nome))}";
-
         public IReadOnlyList<string> Impianti => Interventi.Impianti.Tutti;
         public string Impianto { get => _intervento.Impianto; set { if (value is not null && value != Impianto) Modifica(i => i with { Impianto = Interventi.Impianti.Valido(value) }); } }
 

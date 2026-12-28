@@ -5,8 +5,8 @@
              xmlns:componenti="clr-namespace:PersonalAutomationTool.Sites.ImcFiorenza.Componenti"
              xmlns:converters="clr-namespace:PersonalAutomationTool.Shell.Convertitori;assembly=PersonalAutomationTool.Shell"
              Background="{DynamicResource BrushSfondo}" AllowDrop="True" PreviewDragOver="Pagina_DragOver" PreviewDrop="Pagina_Drop">
-    <!-- Gli interventi di IMC Fiorenza: a sinistra l'elenco con la ricerca, a destra quello scelto. In alto che cosa fare adesso, poi le quattro schede
-         nell'ordine in cui si lavora: Dati (con strumenti e documenti), Report Interventi, Email, LOG e DUMP se richiesti. Un file lasciato ovunque sulla pagina entra nell'intervento. -->
+    <!-- Gli interventi di IMC Fiorenza: a sinistra l'elenco con la ricerca, a destra quello scelto, che non ha un titolo suo: è la riga accesa. In alto le quattro
+         schede nell'ordine in cui si lavora: Dati (con strumenti e documenti), Report Interventi, Email, LOG e DUMP se richiesti. Un file lasciato ovunque sulla pagina entra nell'intervento. -->
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -18,17 +18,42 @@
 
             <DataTemplate x:Key="VoceElenco" DataType="{x:Type pagine:VoceIntervento}">
                 <StackPanel>
-                    <TextBlock Text="{Binding Titolo}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding Ticket}" FontSize="11.5" FontFamily="{StaticResource CarattereMono}" Foreground="{DynamicResource BrushTesto3}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    <DockPanel>
+                        <!-- Sulla riga scelta e su quella sotto il mouse; altrove tengono il posto, così il titolo non si sposta. Valgono per la loro riga, anche se non è la scelta. -->
+                        <StackPanel x:Name="Tastini" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,-6,0" Visibility="Hidden">
+                            <Button Style="{StaticResource TemaPulsanteIcona}" Width="28" Height="28" FontSize="14" Content="&#xE8B7;" CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.ApriCartellaCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="Apri la cartella del treno" AutomationProperties.Name="Apri la cartella del treno"/>
+                            <Button Style="{StaticResource TemaPulsanteIcona}" Width="28" Height="28" FontSize="14" Content="&#xE74D;" CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.TogliCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="Togli dall'elenco: in work non si cancella nulla" AutomationProperties.Name="Togli dall'elenco"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Titolo}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource BrushTesto}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Ticket}" FontSize="11.5" FontFamily="{StaticResource CarattereMono}" Foreground="{DynamicResource BrushTesto3}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
                     <DockPanel Margin="0,5,0,0">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Dettagli}" FontSize="11.5" Foreground="{DynamicResource BrushTesto3}" Margin="8,0,0,0"/>
                         <Ellipse DockPanel.Dock="Left" Style="{StaticResource TemaPunto}" Fill="{Binding Livello, Converter={StaticResource ColoreLivello}}" Margin="0,0,7,0"/>
                         <TextBlock Text="{Binding Stato}" FontSize="12" Foreground="{DynamicResource BrushTesto2}" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
                 </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                        <Setter TargetName="Tastini" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                        <Setter TargetName="Tastini" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                </DataTemplate.Triggers>
             </DataTemplate>
 
             <Style x:Key="RigaElenco" TargetType="ListBoxItem">
+                <Style.Triggers>
+                    <!-- Che cosa resta da fare: si sa solo di quello scelto, perché chiede di guardare in «work». -->
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="ToolTip" Value="{Binding DataContext.Dettaglio.ProssimoPasso, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                    </Trigger>
+                </Style.Triggers>
                 <Setter Property="Padding" Value="12,10"/>
                 <Setter Property="Margin" Value="8,0,8,4"/>
                 <Setter Property="Cursor" Value="Hand"/>
@@ -200,31 +225,17 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Margin="28,22,28,0">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <DockPanel Margin="0,0,0,16">
-            <Button x:Name="BtnNuovo" DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding NuovoCommand}" VerticalAlignment="Top"
-                    ToolTip="Crea le cartelle di un nuovo intervento (Ctrl+N)"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource TemaIcona}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Nuovo intervento"/></StackPanel></Button>
-            <StackPanel>
-                <TextBlock Text="Interventi" Style="{StaticResource TemaTitoloPagina}"/>
-                <TextBlock Style="{StaticResource TemaSottotitoloPagina}" Text="I dati si scrivono una volta sola. Tutto quello che serve per chiudere un intervento è qui, nell'ordine in cui si fa."/>
-            </StackPanel>
-        </DockPanel>
-
+    <Grid Margin="28,20,28,0">
         <!-- ===== Ancora nessun intervento ===== -->
-        <Border x:Name="PannelloVuoto" Grid.Row="1" Style="{StaticResource TemaCard}" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="620" Visibility="{Binding Vuoto, Converter={StaticResource VisibileSeVero}}">
+        <Border x:Name="PannelloVuoto" Style="{StaticResource TemaCard}" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="620" Visibility="{Binding Vuoto, Converter={StaticResource VisibileSeVero}}">
             <StackPanel>
                 <TextBlock Text="Ancora nessun intervento" Style="{StaticResource TemaTitoloCard}"/>
                 <TextBlock Style="{StaticResource TemaTestoTenue}" Margin="0,4,0,0" TextWrapping="Wrap"
-                           Text="Crea le cartelle con «Nuovo intervento»: il lavoro compare qui, con i suoi documenti e la sua mail."/>
+                           Text="Crea le cartelle con «Nuovo intervento», nel menu a sinistra: il lavoro compare qui, con i suoi documenti e la sua mail."/>
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="1" Visibility="{Binding Vuoto, Converter={StaticResource VisibileSeFalso}}">
+        <Grid Visibility="{Binding Vuoto, Converter={StaticResource VisibileSeFalso}}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="290"/>
                 <ColumnDefinition Width="16"/>
@@ -251,7 +262,7 @@
                         </TextBlock>
                     </Grid>
                     <TextBlock x:Name="TxtNessunoTrovato" DockPanel.Dock="Top" Text="Nessun intervento corrisponde alla ricerca." Style="{StaticResource TemaTestoTenue}" TextWrapping="Wrap" Margin="20,8" Visibility="{Binding NessunoTrovato, Converter={StaticResource VisibileSeVero}}"/>
-                    <ListBox x:Name="LstInterventi" ItemsSource="{Binding Visibili}" SelectedItem="{Binding Scelto}" IsSynchronizedWithCurrentItem="False" ItemTemplate="{StaticResource VoceElenco}"
+                    <ListBox x:Name="LstInterventi" ItemsSource="{Binding Visibili}" SelectedItem="{Binding Scelto}" SelectionChanged="Interventi_SelectionChanged" IsSynchronizedWithCurrentItem="False" ItemTemplate="{StaticResource VoceElenco}"
                              ItemContainerStyle="{StaticResource RigaElenco}" BorderThickness="0" Background="Transparent" Padding="0" HorizontalContentAlignment="Stretch"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Interventi"/>
                 </DockPanel>
@@ -265,55 +276,52 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Quale intervento, e che cosa fare adesso -->
-                <Border Style="{StaticResource TemaCard}" Margin="0,0,0,12">
+                <!-- I passi: ognuno è una scheda -->
+                <ItemsControl x:Name="ElencoSchede" ItemsSource="{Binding Dettaglio.Schede}" ItemTemplate="{StaticResource PassoInAlto}" Focusable="False" Margin="0,0,-8,14">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <!-- Che cosa si sta facendo e com'è andata: c'è solo quando serve. Sotto le schede, che così non si spostano da sotto il mouse. -->
+                <Border x:Name="RiquadroLavoro" Grid.Row="1" Padding="16,10" Margin="0,0,0,14">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource TemaCard}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding InCorso}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding HasItems, ElementName=ElencoEsiti}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <StackPanel>
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
-                                <Button x:Name="BtnCartella" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding ApriCartellaCommand}" Padding="9,0" ToolTip="Apri la cartella del treno" AutomationProperties.Name="Apri la cartella del treno">
-                                    <TextBlock Text="&#xE8B7;" Style="{StaticResource TemaIcona}" FontSize="15"/>
-                                </Button>
-                                <Button x:Name="BtnTogli" Style="{StaticResource TemaPulsanteFantasma}" Command="{Binding TogliCommand}" Padding="9,0" ToolTip="Togli dall'elenco: in work non si cancella nulla" AutomationProperties.Name="Togli dall'elenco">
-                                    <TextBlock Text="&#xE74D;" Style="{StaticResource TemaIcona}" FontSize="15"/>
-                                </Button>
-                            </StackPanel>
-                            <StackPanel>
-                                <TextBlock x:Name="TxtTitolo" Text="{Binding Dettaglio.Titolo}" Style="{StaticResource TemaTitoloCard}" FontSize="17" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding Dettaglio.Sottotitolo}" Style="{StaticResource TemaTestoTenue}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        <DockPanel Visibility="{Binding InCorso, Converter={StaticResource VisibileSeVero}}">
+                            <Button x:Name="BtnAnnulla" DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding AnnullaCommand}" Content="Interrompi" Margin="12,0,0,0"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtAvanzamento" Text="{Binding Avanzamento}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto}" AutomationProperties.LiveSetting="Polite"/>
+                                <ProgressBar IsIndeterminate="{Binding InCorso}" Height="3" Margin="0,8,0,0"/>
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock x:Name="TxtProssimo" Text="{Binding Dettaglio.ProssimoPasso}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource BrushPrimarioTesto}"/>
-
-                        <!-- In corso -->
-                        <Border Style="{StaticResource TemaRiquadro}" Margin="0,12,0,0" Visibility="{Binding InCorso, Converter={StaticResource VisibileSeVero}}">
-                            <DockPanel>
-                                <Button x:Name="BtnAnnulla" DockPanel.Dock="Right" Style="{StaticResource TemaPulsante}" Command="{Binding AnnullaCommand}" Content="Interrompi" Margin="12,0,0,0"/>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock x:Name="TxtAvanzamento" Text="{Binding Avanzamento}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource BrushTesto}" AutomationProperties.LiveSetting="Polite"/>
-                                    <ProgressBar IsIndeterminate="{Binding InCorso}" Height="3" Margin="0,8,0,0"/>
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <!-- Resoconto -->
-                        <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0" Focusable="False">
-                            <ScrollViewer.Style>
-                                <Style TargetType="ScrollViewer">
+                        <DockPanel>
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasItems, ElementName=ElencoEsiti}" Value="False">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </ScrollViewer.Style>
-                            <ItemsControl x:Name="ElencoEsiti" ItemsSource="{Binding Esiti}" ItemTemplate="{StaticResource RigaEsito}" Focusable="False"/>
-                        </ScrollViewer>
+                            </DockPanel.Style>
+                            <Button x:Name="BtnChiudiEsiti" DockPanel.Dock="Right" Style="{StaticResource TemaPulsanteIcona}" Width="28" Height="28" FontSize="11" Content="&#xE711;" VerticalAlignment="Top" Margin="8,0,-6,0"
+                                    Command="{Binding ChiudiEsitiCommand}" ToolTip="Chiudi il resoconto" AutomationProperties.Name="Chiudi il resoconto"/>
+                            <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" VerticalAlignment="Center" Focusable="False">
+                                <ItemsControl x:Name="ElencoEsiti" ItemsSource="{Binding Esiti}" ItemTemplate="{StaticResource RigaEsito}" Focusable="False"/>
+                            </ScrollViewer>
+                        </DockPanel>
                     </StackPanel>
                 </Border>
-
-                <!-- I passi: ognuno è una scheda -->
-                <ItemsControl x:Name="ElencoSchede" Grid.Row="1" ItemsSource="{Binding Dettaglio.Schede}" ItemTemplate="{StaticResource PassoInAlto}" Focusable="False" Margin="0,0,-8,14">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                </ItemsControl>
 
                 <Grid Grid.Row="2">
                     <!-- ===== 1. Dati ===== -->

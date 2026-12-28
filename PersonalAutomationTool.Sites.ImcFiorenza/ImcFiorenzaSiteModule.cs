@@ -351,7 +351,6 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza
             _logDump = new LogDumpViewModel(cartella, rete, servizi.IniziaOperazione, anomalia, (titolo, esiti) => Avvisa(host, titolo, esiti, contesto: null), DialoghiLogDump.DiWindows(Configura));
             var interventi = _interventi = new InterventiViewModel(archivio, catena, report, strumenti, cataloghi.Di, cartella, _profilo, bus, servizi.IniziaOperazione, anomalia, DialoghiInterventi.DiWindows())
             {
-                NuovoCommand = new RelayCommand(_ => host.Naviga(ChiaveNuovoIntervento)),
                 ConfiguraReteCommand = new RelayCommand(_ => Configura()),
                 Correggi = (intervento, documento) => Correggi(host, cartella, catena, intervento, documento),
                 Finito = (intervento, esiti) => Avvisa(host, intervento.Titolo, esiti, intervento.Id),

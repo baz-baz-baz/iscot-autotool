@@ -28,6 +28,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             };
         }
 
+        /// <summary>Quale intervento è a video lo dice solo la riga accesa: scelto dalla Panoramica o da una notifica, la si porta in vista.</summary>
+        private void Interventi_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (LstInterventi.SelectedItem is { } scelto) LstInterventi.ScrollIntoView(scelto);
+        }
+
         private void Finestra_Activated(object? sender, EventArgs e) => _ = (DataContext as InterventiViewModel)?.AggiornaStatoAsync();
 
         private void Pagina_DragOver(object sender, DragEventArgs e) => FileLasciati.Accetta(e);

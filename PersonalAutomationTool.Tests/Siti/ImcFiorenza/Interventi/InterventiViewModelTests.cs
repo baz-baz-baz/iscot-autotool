@@ -966,7 +966,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             Disponi(vista);
 
             Assert.Equal((Visibility.Visible, Visibility.Visible, Visibility.Collapsed), (vista.PannelloIntervento.Visibility, vista.PannelloDati.Visibility, vista.PannelloReport.Visibility));
-            Assert.Equal(("ETR522-017 Cab1 e Cab2", "Eseguire ADR", Impianti.Fiorenza), (vista.TxtTitolo.Text, vista.TxtAvaria.Text, vista.LstImpianto.SelectedItem));
+            Assert.Equal(("ETR522-017 Cab1 e Cab2", "Eseguire ADR", Impianti.Fiorenza), (((VoceIntervento)vista.LstInterventi.SelectedItem).Titolo, vista.TxtAvaria.Text, vista.LstImpianto.SelectedItem));
             Assert.Equal((2, 4), (vista.ElencoOrdini.Items.Count, vista.ElencoSchede.Items.Count));
             Assert.Equal((3, 3, 2), (vista.PassiLogDump.Items.Count, vista.ElencoPassi.Items.Count, vista.PassiEmail.Items.Count)); // cartelle, ZIP e rete; 2 documenti e NC; 2 mail
             vista.TxtDescrizione.Text = "scritta nella pagina";
@@ -1170,7 +1170,62 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
             await vm.FermaAsync();
         });
 
-        /// <summary>La ricerca nasconde le righe, non chiude l'intervento a video; la scheda aperta resta passando a un altro.</summary>
+        /// <summary>Cartella e cestino stanno sulla riga, e valgono per quella: anche per un intervento che non è quello a video, che resta aperto.</summary>
+        [Fact]
+        public void Riga_CartellaECestino() => SulThreadWpf(async () =>
+        {
+            var primo = _c.Comincia("1");
+            var secondo = _c.Archivio.Aggiungi(InterventoDiProva.Crea("2") with { Id = "secondo", Cartelle = [new("ETR522_099FNM", ["LOG"])] });
+            var vm = Pagina();
+            vm.Scegli(primo.Id);
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista);
+            ListBoxItem Riga(string id) => (ListBoxItem)vista.LstInterventi.ItemContainerGenerator.ContainerFromItem(vm.Elenco.Single(v => v.Id == id));
+            Button[] Tastini(string id) => [.. Discendenti(Riga(id)).OfType<Button>()];
+            Assert.Equal((2, true, false), (Tastini(primo.Id).Length, Visibili(primo.Id), Visibili(secondo.Id)));
+            bool Visibili(string id) => ((StackPanel)Tastini(id)[0].Parent).Visibility == Visibility.Visible;
+            void Premi(Button tasto) => tasto.Command.Execute(tasto.CommandParameter);
+
+            Premi(Tastini(secondo.Id)[0]);
+            Assert.Equal([Path.Combine(_c.Work.Percorso, "ETR522_099FNM")], _aperti);
+            Assert.Equal(primo.Id, vm.Scelto!.Id);
+            Premi(Tastini(secondo.Id)[1]);
+            Assert.StartsWith($"Togliere «{secondo.Titolo}» dall'elenco?", Assert.Single(_domande));
+            Assert.Equal([primo.Id], vm.Elenco.Select(v => v.Id));
+            Assert.Equal((primo.Id, primo.Id), (vm.Scelto!.Id, vm.Dettaglio!.Id));
+            await vm.FermaAsync();
+        });
+
+        /// <summary>In alto ci sono subito le schede: niente testata né titolo. Il riquadro del lavoro c'è solo mentre dura e finché non se n'è chiuso il resoconto.</summary>
+        [Fact]
+        public void InAlto_SoloLeSchede() => SulThreadWpf(async () =>
+        {
+            _c.Comincia("1");
+            var vm = Pagina();
+            await vm.AggiornaStatoAsync();
+            var vista = new InterventiView { DataContext = vm };
+            Disponi(vista);
+            Assert.DoesNotContain(Discendenti(vista).OfType<TextBlock>(), t => t.Text is "Interventi" or "Nuovo intervento");
+            Assert.True(vista.ElencoSchede.TranslatePoint(default, vista).Y < 30);
+            Assert.Equal(Visibility.Collapsed, vista.RiquadroLavoro.Visibility);
+            double prima = vista.PannelloDati.ActualHeight;
+
+            var via = new TaskCompletionSource();
+            var lavoro = vm.EseguiAsync("prova", async (_, _, _) => { await via.Task; return [new(TonoEsito.Fatto, "finito")]; });
+            Disponi(vista);
+            Assert.Equal((Visibility.Visible, "Un momento…"), (vista.RiquadroLavoro.Visibility, vista.TxtAvanzamento.Text));
+            Assert.True(vista.ElencoSchede.TranslatePoint(default, vista).Y < 30); // le schede non si spostano da sotto il mouse
+            via.SetResult();
+            await lavoro;
+            Disponi(vista);
+            Assert.Equal((Visibility.Visible, 1), (vista.RiquadroLavoro.Visibility, vista.ElencoEsiti.Items.Count));
+            vista.BtnChiudiEsiti.Command.Execute(null);
+            Disponi(vista);
+            Assert.Equal((Visibility.Collapsed, prima), (vista.RiquadroLavoro.Visibility, vista.PannelloDati.ActualHeight));
+            await vm.FermaAsync();
+        });
+
+        /// <summary>La ricerca non nasconde l'intervento a video, che si riconosce solo dalla sua riga; la scheda aperta resta passando a un altro.</summary>
         [Fact]
         public void Ricerca_EScheda() => SulThreadWpf(async () =>
         {
@@ -1184,11 +1239,20 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Interventi
 
             vm.Ricerca = "cab1 1250031";
             Disponi(vista);
-            Assert.Equal((1, "camnago"), (vista.LstInterventi.Items.Count, vm.Scelto!.Id));
+            Assert.Equal((2, "camnago", false), (vista.LstInterventi.Items.Count, vm.Scelto!.Id, vm.NessunoTrovato));
             vm.Ricerca = "nessuno così";
+            Disponi(vista);
             Assert.True(vm.NessunoTrovato);
+            Assert.Same(vm.Scelto, Assert.Single(vista.LstInterventi.Items.Cast<object>()));
+            Assert.Same(vm.Scelto, vista.LstInterventi.SelectedItem);
+            vm.Scegli(vm.Elenco.First(v => v.Id != "camnago").Id); // dalla Panoramica: la ricerca non lo nasconde
+            Disponi(vista);
+            Assert.Same(vm.Scelto, vista.LstInterventi.SelectedItem);
+            Assert.NotEqual("camnago", vm.Dettaglio!.Id);
+            vm.Scegli("camnago");
             vm.Ricerca = "neri";
             Disponi(vista);
+            Assert.Equal((1, "camnago"), (vista.LstInterventi.Items.Count, vm.Scelto!.Id));
             Assert.Same(vm.Scelto, vista.LstInterventi.SelectedItem);
             vm.Ricerca = "";
             vm.Scelto = vm.Elenco.First(v => v.Id != "camnago");

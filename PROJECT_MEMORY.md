@@ -8818,6 +8818,18 @@ treno, ma **non il numero d'avviso** che ha nel nome. Trascinato si rifiuta anco
 
 **Verifica.** Suite 2556/2556; pagina disegnata prima e dopo. I documenti nascono da `DocumentiAsync`, come con i pulsanti: con Excel vero questo giro automatico non è stato provato.
 
+### 6.1-nonagies-septendecies «Interventi» di Fiorenza senza testata: più spazio alla pagina (27/12/2026) ⭐⭐
+
+**Richiesta.** Via tutto ciò che stava in alto (titolo della pagina, «Nuovo intervento», riquadro con treno e prossimo passo); cartella e cestino sulla riga dell'elenco.
+
+- **In alto ci sono subito le quattro schede.** «Nuovo intervento» resta nel menu a sinistra, nella Panoramica e con Ctrl+N; `InterventiViewModel.NuovoCommand` non c'è più.
+- **Cartella e cestino** sono sulla riga scelta e su quella sotto il mouse, e valgono per **la loro riga** (`CommandParameter` = `VoceIntervento`), anche se a video c'è un altro intervento, che resta aperto.
+- **Quale intervento è a video lo dice solo la riga accesa**, quindi deve vedersi sempre, o si compila il treno sbagliato: la ricerca non la nasconde più (il filtro di `Visibili` la tiene, e
+  `NessunoTrovato` conta solo chi corrisponde), e scelto da un'altra pagina l'elenco scorre fin lì. Il prossimo passo (`ProssimoPasso`) è il suggerimento di quella riga.
+- **Avanzamento e resoconto** (`RiquadroLavoro`) compaiono solo quando servono, sotto le schede, che così non si spostano da sotto il mouse; il resoconto si chiude con la «×» (`ChiudiEsitiCommand`).
+
+**Verifica.** Suite 2558/2558; pagina disegnata su «Dati» e «Report Interventi».
+
 ### 6.1-nonagies-octodecies «Consegna materiale» di Fiorenza: la mail per il materiale guasto o da reintegrare (27/12/2026) ⭐⭐⭐
 
 **Richiesta.** Preparare in pochi secondi le mail di consegna del materiale, con il testo ricavato da quelle vere, e i loro destinatari in un elenco a parte. Poi: i destinatari mai sulla

@@ -105,7 +105,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             (_strumenti, _cataloghi) = (strumenti, cataloghi);
             Report = new ReportInterventiViewModel(report, dialoghi, () => NomiFiorenza.Tecnico(profilo.Cognome, profilo.Nome), iniziaOperazione, anomalia, ScrittoNelReport);
             Visibili = CollectionViewSource.GetDefaultView(Elenco);
-            Visibili.Filter = v => ((VoceIntervento)v).Corrisponde(Ricerca);
+            Visibili.Filter = v => ReferenceEquals(v, _scelto) || ((VoceIntervento)v).Corrisponde(Ricerca);
 
             RelayCommand Compila(string pagina, string che) => Comando($"compilazione {che}", (id, avanzamento, annullamento) => _catena.DocumentiAsync(id, pagina, avanzamento, annullamento));
             (CompilaReportCommand, CompilaDdcCommand, CompilaNcCommand) = (Compila(ImcFiorenzaSiteModule.ChiaveFoglio, "del Report"), Compila(ImcFiorenzaSiteModule.ChiaveDdc, "della DDC"), Compila(ImcFiorenzaSiteModule.ChiaveNc, "della NC"));
@@ -120,9 +120,10 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
                 if (lasciaIDati) _ = AggiornaDocumentiAsync();
             });
             AnnullaCommand = new RelayCommand(_ => _annullamento?.Cancel(), _ => InCorso);
-            ApriCartellaCommand = new RelayCommand(_ => ApriCartella(), _ => Dettaglio is not null);
+            ApriCartellaCommand = new RelayCommand(p => ApriCartella(Di(p)), p => Di(p) is not null);
             AllegaCommand = new RelayCommand(_ => _ = ScegliFileAsync("Scegli gli ordini di lavoro e gli altri file da allegare", molti: true, file => AggiungiFileAsync(file)), _ => Dettaglio is not null && !InCorso);
-            TogliCommand = new RelayCommand(_ => Togli(), _ => Dettaglio is not null && !InCorso);
+            TogliCommand = new RelayCommand(p => Togli(Di(p)), p => !InCorso && Di(p) is not null);
+            ChiudiEsitiCommand = new RelayCommand(_ => Esiti = []);
 
             Allinea();
             _sottoscrizioni.Add(bus.Sottoscrivi<InterventiCambiati>(OnCambiati));
@@ -138,12 +139,17 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         public ICommand ReteCommand { get; }
         public ICommand MailCommand { get; }
         public ICommand AnnullaCommand { get; }
+
+        /// <summary>Apre la cartella dell'intervento nel parametro (una riga dell'elenco), o di quello a video.</summary>
         public ICommand ApriCartellaCommand { get; }
+
         public ICommand AllegaCommand { get; }
+
+        /// <summary>Toglie dall'elenco l'intervento nel parametro, o quello a video.</summary>
         public ICommand TogliCommand { get; }
 
-        /// <summary>«Nuovo intervento».</summary>
-        public ICommand? NuovoCommand { get; init; }
+        /// <summary>Letto il resoconto, il suo posto torna alla pagina.</summary>
+        public ICommand ChiudiEsitiCommand { get; }
 
         /// <summary>L'icona accanto a «Invia in rete»: la finestra della connessione.</summary>
         public ICommand? ConfiguraReteCommand { get; init; }
@@ -179,7 +185,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
         /// <summary>Dal più recente.</summary>
         public ObservableCollection<VoceIntervento> Elenco { get; } = [];
 
-        /// <summary>Quelli che corrispondono alla ricerca.</summary>
+        /// <summary>Quelli che corrispondono alla ricerca, e sempre quello a video: la pagina non ha un titolo, che cosa si sta compilando lo dice la sua riga.</summary>
         public ICollectionView Visibili { get; }
 
         private string _ricerca = string.Empty;
@@ -190,11 +196,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             {
                 if (!SetProperty(ref _ricerca, value ?? string.Empty)) return;
                 Visibili.Refresh();
-                OnPropertyChanged(nameof(Scelto)); // tornato visibile, è di nuovo la riga accesa
+                OnPropertyChanged(nameof(Scelto)); // resta la riga accesa
                 OnPropertyChanged(nameof(NessunoTrovato));
             }
         }
-        public bool NessunoTrovato => Elenco.Count > 0 && Visibili.IsEmpty;
+        public bool NessunoTrovato => Elenco.Count > 0 && !Elenco.Any(v => v.Corrisponde(Ricerca));
 
         /// <summary>I primi ancora da finire, per la Panoramica.</summary>
         public IReadOnlyList<VoceIntervento> Aperti => [.. Elenco.Where(v => !v.Concluso).Take(5)];
@@ -208,8 +214,13 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             get => _scelto;
             set
             {
-                if (value is null && _scelto is not null && Elenco.Contains(_scelto)) return; // la ricerca l'ha nascosto: resta aperto
+                if (value is null && _scelto is not null && Elenco.Contains(_scelto)) return; // mentre l'elenco si ridisegna: resta aperto
                 if (!SetProperty(ref _scelto, value)) return;
+                if (value is not null && !Visibili.Contains(value)) // scelto da un'altra pagina, con una ricerca che lo nascondeva
+                {
+                    Visibili.Refresh();
+                    OnPropertyChanged();
+                }
                 if (!InCorso) Esiti = [];
                 Dettaglio = value is not null && _archivio.Trova(value.Id) is { } intervento
                     ? new DettaglioInterventoViewModel(_archivio, intervento, ScegliOrdine, TogliAllegato, new SceltaStrumentiViewModel(_strumenti, _anomalia), _cataloghi, _profilo, _dialoghi.Conferma) : null;
@@ -285,11 +296,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             ApertiCambiati?.Invoke(NumeroAperti);
         }
 
-        private void Togli()
+        private Intervento? Di(object? voce) => voce is VoceIntervento { Id: var id } ? _archivio.Trova(id) : Dettaglio?.Intervento;
+
+        private void Togli(Intervento? intervento)
         {
-            if (Dettaglio is not { } dettaglio ||
-                !_dialoghi.Conferma($"Togliere «{dettaglio.Titolo}» dall'elenco?\n\nCartelle, documenti e archivi in work restano dove sono.")) return;
-            _archivio.Togli(dettaglio.Id);
+            if (intervento is null || !_dialoghi.Conferma($"Togliere «{intervento.Titolo}» dall'elenco?\n\nCartelle, documenti e archivi in work restano dove sono.")) return;
+            _archivio.Togli(intervento.Id);
             Allinea();
         }
 
@@ -336,9 +348,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             if (_dialoghi.Apri(percorso) is { } motivo) Esiti = [new(TonoEsito.Errore, $"«{Path.GetFileName(percorso)}» non si apre: {motivo}")];
         }
 
-        private void ApriCartella()
+        private void ApriCartella(Intervento? intervento)
         {
-            if (Dettaglio?.Intervento is not { } intervento) return;
+            if (intervento is null) return;
             Apri(intervento.Cartelle.Count == 1 ? Path.Combine(_work.Percorso, intervento.Cartelle[0].Nome) : _work.Percorso);
         }
 
