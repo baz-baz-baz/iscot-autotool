@@ -8860,6 +8860,20 @@ pneumatiche; una sola per Camnago, nessuna per Novate. L'oggetto comincia sempre
 **Verifica.** Suite 2663/2663 con Outlook, appunti e finestre finti; `Nc_SequenzeACaso` e `Riprendi_SequenzeACaso` anche con 700 semi l'una; sette giri di revisione indipendente. Con l'Outlook vero si è provata solo la ricerca dell'ultima consegna, in lettura: la bozza
 passa dalla stessa strada di «Passaggio consegne», ma questa pagina non l'ha ancora aperta davvero.
 
+### 6.1-nonagies-novodecies Release 2.0.21: «Consegna materiale» e l'intervento di Fiorenza in quattro schede (28/12/2026) ⭐⭐
+
+Contenuto: da §6.1-nonagies-decies a §6.1-nonagies-sexdecies e §6.1-nonagies-octodecies. A Milano non cambia nulla. Procedura di §6.1-nonagies-semel. Commit `04fe115`: `Update 2.0.21` è quello prima,
+perché avviando il pacchetto si è visto e corretto un bordo tagliato. «Interventi» senza testata non c'è: non era ancora nel repository, e il pacchetto si è compilato da un `git worktree` del solo commit.
+
+**Pacchetto.** `PersonalAutomationTool.exe`, **101 591 267 byte**, sha256 `4389707df9533a7ef3195a01475e314c17adfa346893aa0e0a8acee82c575bcf`, 279 file. Nessun indirizzo, dominio o percorso personale.
+
+**Prova.** Suite 2663/2663. Finestra in 3,4 s, Fiorenza con i dati da SharePoint e la pagina nuova aperta. La 2.0.20 scaricata da GitHub si è riaperta come 2.0.21 dopo 13 s. ⚠️ **Non verificati**: Milano nel
+pacchetto definitivo (Outlook aperto, avrebbe letto la posta vera), una bozza vera di «Consegna materiale», e la compilazione automatica dei documenti con Excel vero.
+
+- ⚠️ **I destinatari di «Consegna materiale» non sono ancora su SharePoint**: finché `destinatari_fiorenza_consegna_materiale.json` non c'è, ogni PC ha solo i suoi, e chi non li ha scritti riceve un avviso.
+- **Non creare il pacchetto mentre girano le prove**: i `*_wpftmp.csproj` provvisori fanno fallire `Codice_NessunPercorsoPersonale`.
+- **Le pagine si guardano anche al 125%**, la scala dei PC in uso: al 100% quel taglio non si vedeva.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
