@@ -113,7 +113,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             await archivio.FermaAsync();
         }
 
-        /// <summary>Gli strumenti scelti con un clic vanno nelle due righe del modulo; dal terzo in poi lo si dice.</summary>
+        /// <summary>Gli strumenti scelti con un clic vanno nelle due righe del modulo; dal terzo in poi nelle «Note aggiuntive», uno per riga e senza voci vuote.</summary>
         [Fact]
         public void Strumenti_NelFoglioDiLavoro()
         {
@@ -123,8 +123,17 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             var foglio = Precompilazione.Foglio(i, i.Lavori, "");
             Assert.Equal(("Chiave", "A1", "Generatore", "B2"), (foglio["C45"], foglio["G45"], foglio["C46"], foglio["G46"]));
             Assert.Contains("27", foglio["K45"]);
+            Assert.False(foglio.ContainsKey("B49")); // con due strumenti le note restano com'erano, e un documento già fatto non si rifà
             Assert.DoesNotContain(CatenaIntervento.Vuoti(i), v => v.Contains("strumenti"));
-            Assert.Contains(CatenaIntervento.Vuoti(i with { Strumenti = [.. i.Strumenti, Uno("Tester", "C3")] }), v => v.Contains("gli strumenti dopo il 2°"));
+
+            i = i with { Strumenti = [.. i.Strumenti, Uno("Tester", "C3"), Uno("Multimetro", "") with { Scadenza = null }] };
+            Assert.Equal($"Strumento 3: Tester - Numero di serie: C3 - Data scadenza: {i.Strumenti[2].TestoScadenza}\nStrumento 4: Multimetro", Precompilazione.Foglio(i, i.Lavori, "")["B49"]);
+            Assert.DoesNotContain(CatenaIntervento.Vuoti(i), v => v.Contains("strumenti"));
+
+            // Le note scritte a mano vincono: se non li nominano, lo si dice.
+            Intervento ConNote(string note) => i with { Correzioni = new Dictionary<string, IReadOnlyDictionary<string, string>> { [DocumentiIntervento.ChiaveReport(i.Lavori[0])] = new Dictionary<string, string> { ["B49"] = note } } };
+            Assert.Contains(CatenaIntervento.Vuoti(ConNote("nota di quel giorno")), v => v.Contains("gli strumenti dopo il 2°"));
+            Assert.DoesNotContain(CatenaIntervento.Vuoti(ConNote("usati anche tester c3 e multimetro")), v => v.Contains("strumenti"));
         }
 
         /// <summary>Tolto un apparato, le correzioni scritte nella NC di un altro restano alla sua.</summary>

@@ -21,8 +21,17 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <summary>Gli strumenti utilizzati nel foglio di lavoro: tipo, numero di serie, scadenza della taratura.</summary>
         private static IReadOnlyList<(string Tipo, string Seriale, string Scadenza)> Strumenti { get; } = [("C45", "G45", "K45"), ("C46", "G46", "K46")];
 
-        /// <summary>Quanti strumenti entrano nel foglio di lavoro.</summary>
+        /// <summary>Quanti strumenti hanno una riga nel foglio di lavoro; gli altri vanno nelle note.</summary>
         internal static int RigheStrumenti => Strumenti.Count;
+
+        /// <summary>Le «Note aggiuntive» del foglio di lavoro.</summary>
+        internal const string Note = "B49";
+
+        /// <summary>Gli strumenti che non hanno una riga, uno per riga delle note, con le stesse voci del modulo; vuoto se ci stanno tutti.</summary>
+        internal static string StrumentiNelleNote(Intervento i) => string.Join('\n', i.Strumenti.Select((s, n) => (Strumento: s, Numero: n + 1)).Skip(RigheStrumenti).Select(s =>
+            string.Join(" - ", new[] { $"Strumento {s.Numero}: {s.Strumento.Nome}", Voce("Numero di serie", s.Strumento.Seriale), Voce("Data scadenza", s.Strumento.TestoScadenza) }.Where(v => v.Length > 0))));
+
+        private static string Voce(string nome, string valore) => valore.Length == 0 ? string.Empty : $"{nome}: {valore}";
 
         /// <summary>I campi del foglio di lavoro che un tecnico scrive una volta e poi restano gli stessi: telefono e manutentore.</summary>
         internal static IReadOnlyList<string> Abituali { get; } = ["B13", "D13"];
@@ -79,6 +88,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 
             foreach (var (posto, strumento) in Strumenti.Zip(i.Strumenti))
                 (campi[posto.Tipo], campi[posto.Seriale], campi[posto.Scadenza]) = (strumento.Nome, strumento.Seriale, strumento.TestoScadenza);
+
+            if (StrumentiNelleNote(i) is { Length: > 0 } altri) campi[Note] = altri;
 
             int riga = 40;
             Sostituzione[] apparati = [.. lavori.SelectMany(l => l.Sostituzioni)];

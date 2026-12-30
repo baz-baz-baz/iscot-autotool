@@ -8401,7 +8401,7 @@ per mail (il **Foglio di lavoro**), mai nel Report Interventi, che a Fiorenza de
   errori di battitura. Nulla si salva senza conferma.
 - Gli strumenti del cliente che compaiono in alcuni Report non si registrano: non sono del cantiere.
 - A Fiorenza si scelgono con un clic nei **Dati** dell'intervento e finiscono nel Foglio di lavoro, con seriale e scadenza. Il modello
-  ha due righe: dal terzo in poi la pagina lo dice, e valgono i primi due.
+  ha due righe: i primi due vanno lì, gli altri nelle «Note aggiuntive» (dalla 2.0.23, §6.1-nonagies-vicies-bis).
 - **Gli scaduti non si propongono** (27/12/2026, `SceltaStrumentiViewModel`): né nell'elenco, né cercandoli, né con «Come l'ultima volta». Conta il giorno dell'intervento, non oggi.
   Senza scadenza nota si propongono, col punto grigio. Uno già scelto che risulta scaduto perché è cambiato il giorno resta, con l'avviso rosso: toglierlo di nascosto cambierebbe il Report.
 - A Milano c'è solo il database, in Sviluppo › Strumentazioni: il suo report non è cambiato.
@@ -8955,6 +8955,34 @@ server vero.
 
 - ⚠️ **Aprire «Interventi» può rinominare gli OdL in `work`** (`AggiornaStatoAsync` → `RinominaOrdini`): il pacchetto non si prova mai sulla cartella vera. Per la prova si mettono nella cartella dati
   `work_path.json` (`CartellaBase`) e `interventi.json` provvisori, poi si tolgono, e si confrontano le impronte dei file di `work` prima e dopo.
+
+### 6.1-nonagies-vicies-bis «Il testo non entra tutto nel riquadro»: il testo si adatta, senza troncarlo (30/12/2026) ⭐⭐⭐
+
+**Richiesta.** Compilando il Report di una scadenza, o con OdL e strumenti, il documento veniva rifiutato e non si creava nulla.
+
+**Causa.** `ModuloExcel.Controlla` rilegge le lettere dal PDF vero e rifiuta se in un riquadro ne manca una: giusto, perché il testo usciva davvero tagliato. Mancava il passo prima: il modulo si scriveva
+sempre con il carattere del modello. Riprodotto con: il nome di uno strumento più lungo di due righe (C45 e C46, 96 × 19 pt, circa 21 maiuscole per riga); testo libero in un campo che nel modello non va a
+capo («21/12/2026 - Scadenza 12 mesi» in «Data avaria»), dove si accusava anche il campo accanto; avaria o descrizione lunghe. ⚠️ Le sole macro di scadenza e gli strumenti del database condiviso ci stavano
+già: l'intervento preciso del tecnico non si è visto. Stessa causa nella NC, che usa lo stesso codice; la DDC si rimpiccioliva già da sola.
+
+**Come si adatta** (`AdattamentoTesto`, `ModuloExcel.Adatta`). Il primo tentativo è sempre come nel modello: ciò che ci sta esce com'è sempre uscito. Solo i campi tagliati si riprovano, nello stesso
+Excel, finché il PDF li mostra interi: via gli spazi superflui, a capo fra le parole, carattere più piccolo di mezzo punto alla volta fino a 5 pt, e per ultimo una parola spezzata.
+
+- **La riga non si alza mai**: il foglio sta su una pagina sola e ha valore legale; sposterebbe tutto il resto, `Timbro e Firma` compreso.
+- **Nel file Excel** la cella prende una copia del suo stile in coda a `styles.xml` (`CartellaExcel.StileAdattato`); gli stili del modello restano tutti.
+- **Le stime servono solo a partire dal punto giusto** e a mostrare il testo a video; decide il PDF. Excel lascia circa 1 pt fra le righe oltre all'altezza del carattere.
+- **Il controllo è più severo**: prima bastava che la riga di base fosse dentro, e con 6 righe di avaria uscivano tagliate le code di «p» e «g». Ora ogni lettera sta 0,5 pt sopra il bordo
+  (`ConfrontoPagine.Intere`); una che copre una linea sottile del modulo si rimpicciolisce (`Sconfinano`) invece di far rifiutare il documento.
+- **Se non ci sta nemmeno così** il documento non si salva e si dice quale campo, quante righe occupa e quante ne ha il riquadro, e quanti caratteri togliere.
+- **Strumenti dal terzo in poi**: prima non finivano da nessuna parte. Ora nelle «Note aggiuntive», uno per riga. Se il tecnico le ha riscritte a mano vincono le sue, e se non li nominano lo si dice.
+
+**Verifica.** Con Excel e copie dei modelli veri, dalla catena vera (archivio, `work` finta, CID e firma inventati): sei scadenze, una e due cabine; OdL con uno strumento, anche con un nome di 71 caratteri;
+tre e quattro strumenti; tutto insieme con 14 righe di descrizione e seriali su due righe; NC con 12 righe. Tutti interi, una pagina, identici al modello fuori dai campi. Due testi enormi: rifiutati, nessun
+file. Suite 2976/2976.
+
+- ⚠️ Le misure valgono per la scala 125% dello schermo; a ogni PC le conferma comunque il suo PDF.
+- ⚠️ Se la stampante predefinita cambia fra l'apertura del modello e la compilazione, la pagina si sposta di circa 4 pt e il documento viene rifiutato. Raro, non corretto.
+- **Non verificato**: l'apertura in LibreOffice (al tecnico arriva il PDF).
 
 ### 6.2 Le 4 macro-aree della roadmap strategica
 

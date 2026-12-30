@@ -75,13 +75,32 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                     Destra: Math.Max(l.StartBaseLine.X, l.EndBaseLine.X),
                     Sopra: altezza - Math.Max(l.BoundingBox.Top, l.StartBaseLine.Y),
                     Base: altezza - l.StartBaseLine.Y,
+                    Sotto: altezza - Math.Min(l.BoundingBox.Bottom, l.StartBaseLine.Y),
                     Corpo: l.PointSize)),
             ];
         }
 
         /// <summary>Vero se <paramref name="testo"/> si legge tutto dentro <paramref name="riquadro"/>, spazi a parte.</summary>
-        public static bool Contiene(IReadOnlyList<Lettera> lettere, Rect riquadro, string testo) =>
-            string.Equals(SenzaSpazi(string.Concat(Dentro(lettere, riquadro).Select(l => l.Testo))), SenzaSpazi(testo), StringComparison.Ordinal);
+        /// <param name="conAltro">Vale anche se nel riquadro c'è dell'altro, prima o dopo.</param>
+        public static bool Contiene(IReadOnlyList<Lettera> lettere, Rect riquadro, string testo, bool conAltro = false)
+        {
+            string scritto = SenzaSpazi(string.Concat(Dentro(lettere, riquadro).Select(l => l.Testo))), atteso = SenzaSpazi(testo);
+            return conAltro ? scritto.Contains(atteso, StringComparison.Ordinal) : string.Equals(scritto, atteso, StringComparison.Ordinal);
+        }
+
+        /// <summary>Quanto dista dal bordo del riquadro la sua linea, che è disegnata a cavallo, in punti: più in basso una lettera esce tagliata.</summary>
+        public const double Bordo = 0.5;
+
+        /// <summary>Quanto una lettera può superare il riquadro in alto, in punti: l'accento di una «È» nella prima riga, che il modulo ha sempre avuto a filo del bordo.</summary>
+        private const double Accento = 0.4;
+
+        /// <summary>Vero se nessuna lettera di <paramref name="riquadro"/> è tagliata dai suoi bordi: la riga di base può starci, e le code di una «g» no.</summary>
+        public static bool Intere(IReadOnlyList<Lettera> lettere, Rect riquadro) =>
+            Dentro(lettere, riquadro).All(l => l.Sopra >= riquadro.Top - Accento && l.Sotto <= riquadro.Bottom - Bordo);
+
+        /// <summary>Vero se una lettera di <paramref name="riquadro"/> ne esce, anche di un soffio, e quindi può coprire una linea del modulo.</summary>
+        public static bool Sconfinano(IReadOnlyList<Lettera> lettere, Rect riquadro) =>
+            Dentro(lettere, riquadro).Any(l => l.Sopra < riquadro.Top || l.Sotto > riquadro.Bottom || l.Sinistra < riquadro.Left || l.Destra > riquadro.Right);
 
         /// <summary>Le lettere che stanno per intero in <paramref name="riquadro"/>.</summary>
         public static IEnumerable<Lettera> Dentro(IReadOnlyList<Lettera> lettere, Rect riquadro)
@@ -94,7 +113,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             string.Concat(testo.Normalize(NormalizationForm.FormKC).Where(c => !char.IsWhiteSpace(c) && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format));
 
         /// <summary>Una lettera del PDF e dove cade, in punti dall'angolo in alto a sinistra.</summary>
+        /// <param name="Sotto">Dove finisce davvero: più in basso della riga per una «g» o una virgola.</param>
         /// <param name="Corpo">L'altezza del carattere, in punti.</param>
-        internal sealed record Lettera(string Testo, double Sinistra, double Destra, double Sopra, double Base, double Corpo);
+        internal sealed record Lettera(string Testo, double Sinistra, double Destra, double Sopra, double Base, double Sotto, double Corpo);
     }
 }

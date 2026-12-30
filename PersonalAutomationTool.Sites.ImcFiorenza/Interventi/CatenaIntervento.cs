@@ -99,10 +99,15 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Interventi
                 (pagina == ImcFiorenzaSiteModule.ChiaveFoglio && i.Lavori.SelectMany(l => l.Sostituzioni).ToArray() is { Length: > 0 } righe && !righe.Any(s => s.Scritta), "i componenti sostituiti, ancora da scegliere"),
                 (foglio && i.PerTreno().Any(t => Precompilazione.SenzaStrumenti(i, t)), "gli strumenti utilizzati (si scelgono con un clic nella scheda «Dati»)"),
                 (foglio && i.PerTreno().Any(t => t.Sum(l => l.Sostituzioni.Count) > Precompilazione.RigheApparati), $"nel foglio di lavoro, gli apparati dopo il {Precompilazione.RigheApparati}° (non ha altre righe)"),
-                (foglio && i.Strumenti.Count > Precompilazione.RigheStrumenti, $"nel foglio di lavoro, gli strumenti dopo il {Precompilazione.RigheStrumenti}° (non ha altre righe)"),
+                (foglio && i.PerTreno().Any(t => NoteSenzaStrumenti(i, t[0])), $"nel foglio di lavoro, gli strumenti dopo il {Precompilazione.RigheStrumenti}° (vanno nelle «Note aggiuntive», che hai scritto a mano)"),
             ];
             return [.. vuoti.Where(v => v.Vale).Select(v => v.Nome)];
         }
+
+        /// <summary>Gli strumenti che andrebbero nelle note non ci sono: il tecnico le ha riscritte con «Correggi…», e ciò che scrive lui vince.</summary>
+        private static bool NoteSenzaStrumenti(Intervento i, LavoroCabina lavoro) =>
+            i.Correzioni.GetValueOrDefault(DocumentiIntervento.ChiaveReport(lavoro))?.GetValueOrDefault(Precompilazione.Note) is { } note
+            && i.Strumenti.Skip(Precompilazione.RigheStrumenti).Any(s => !note.Contains(s.Seriale.Length > 0 ? s.Seriale : s.Nome, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Il tecnico ha già scritto a mano quel campo del foglio di lavoro.</summary>
         private static bool Scritto(Intervento i, LavoroCabina lavoro, string campo) =>

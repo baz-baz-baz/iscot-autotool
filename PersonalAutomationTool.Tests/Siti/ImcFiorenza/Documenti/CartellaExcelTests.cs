@@ -72,6 +72,34 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
             Assert.Equal(testo, new CartellaExcel(excel.Compila("Modulo", new Dictionary<string, string> { ["B1"] = testo }, NessunaScelta)).Celle("Modulo")["B1"]);
         }
 
+        private const string Stili = "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"2\" x14ac:knownFonts=\"1\"><font><sz val=\"10\"/><name val=\"Arial\"/></font><font><b/><sz val=\"8\"/><name val=\"Tahoma\"/></font></fonts>" +
+            "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\"/></cellStyleXfs><cellXfs count=\"10\">" +
+            "<xf fontId=\"0\"/><xf fontId=\"0\"/><xf fontId=\"0\"/><xf fontId=\"0\"/><xf fontId=\"0\"/><xf fontId=\"0\"/><xf fontId=\"0\"/>" +
+            "<xf numFmtId=\"0\" fontId=\"1\" borderId=\"4\" applyFont=\"1\"><alignment horizontal=\"center\" wrapText=\"0\"/><protection locked=\"0\"/></xf><xf fontId=\"0\"/><xf fontId=\"1\"/></cellXfs></styleSheet>";
+
+        /// <summary>Un testo lungo rimpicciolisce solo la sua cella: gli stili del modello restano tutti, e quello nuovo è una copia in coda.</summary>
+        [Fact]
+        public void Compila_Adattata_CambiaSoloQuellaCella()
+        {
+            var parti = ModelliFinti.Parti();
+            parti["xl/styles.xml"] = Encoding.UTF8.GetBytes(Stili);
+            var excel = new CartellaExcel(ModelliFinti.Xlsm(parti));
+            var testi = new Dictionary<string, string> { ["B1"] = "un nome lungo" };
+
+            var senza = ModelliFinti.Estrai(excel.Compila("Modulo", testi, NessunaScelta, adattamenti: new Dictionary<string, Adattamento>()));
+            var con = ModelliFinti.Estrai(excel.Compila("Modulo", testi, NessunaScelta, adattamenti: new Dictionary<string, Adattamento> { ["B1"] = new(3, ACapo: true), ["B10"] = new(0, ACapo: true) }));
+
+            Assert.Equal(parti["xl/styles.xml"], senza["xl/styles.xml"]); // un testo che ci sta esce come è sempre uscito
+            Assert.Equal(["xl/styles.xml", "xl/worksheets/sheet1.xml"], senza.Keys.Where(k => !senza[k].AsSpan().SequenceEqual(con[k])).Order());
+            Assert.Equal(Encoding.UTF8.GetString(senza["xl/worksheets/sheet1.xml"]).Replace("<c r=\"B1\" s=\"7\"", "<c r=\"B1\" s=\"10\"").Replace("<c r=\"B10\" s=\"9\"", "<c r=\"B10\" s=\"11\""),
+                Encoding.UTF8.GetString(con["xl/worksheets/sheet1.xml"]));
+            Assert.Equal(Stili.Replace("<fonts count=\"2\"", "<fonts count=\"3\"").Replace("</fonts>", "<font><b/><sz val=\"6.5\"/><name val=\"Tahoma\"/></font></fonts>")
+                .Replace("<cellXfs count=\"10\"", "<cellXfs count=\"12\"").Replace("</cellXfs>",
+                    "<xf numFmtId=\"0\" fontId=\"2\" borderId=\"4\" applyFont=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" wrapText=\"1\"/><protection locked=\"0\"/></xf>" +
+                    "<xf fontId=\"1\" applyAlignment=\"1\"><alignment wrapText=\"1\"/></xf></cellXfs>"),
+                Encoding.UTF8.GetString(con["xl/styles.xml"]));
+        }
+
         /// <summary>Incollati da Word: l'a capo manuale (Maiusc+Invio) resta un a capo, e una tabulazione, che Excel stampa come un riquadro, è uno spazio.</summary>
         [Fact]
         public void Compila_ACapoDiWordETabulazione_LeParoleNonSiAttaccano()

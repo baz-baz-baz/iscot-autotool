@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using PersonalAutomationTool.Sites.ImcFiorenza.TimbroFirma;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Graphics.Operations.PathConstruction;
@@ -77,7 +78,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             var numeri = modello.Campi.Where(c => c.Tipo is TipoCampo.Data or TipoCampo.Ora && testi[c.Id].Length > 0)
                 .ToDictionary(c => c.Id, c => (Campo: c, Numero: DataOra.Numero(c.Tipo, testi[c.Id])!.Value));
 
-            byte[] compilato = await Task.Run(() =>
+            byte[] Compilato(IReadOnlyDictionary<string, Adattamento> adattamenti)
             {
                 var excel = new CartellaExcel(modello.Contenuto);
                 var scelte = excel.MenuATendina(_schema.Foglio).ToDictionary(m => m, m => Posizione(m, valori.GetValueOrDefault(m.Cella) ?? string.Empty));
@@ -92,29 +93,53 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                     if (timbro.Cid.Length > 0) cambiate[cella] = $"{scritti[cella].TrimEnd()} {timbro.Cid}";
                     if (timbro.Firma is { } immagine) firma = (immagine.Png, posa.Spazio.SulFoglio!(posa.Firma));
                 }
-                return excel.Compila(_schema.Foglio, cambiate, scelte, numeri.ToDictionary(n => n.Key, n => n.Value.Numero), _schema.Stili, firma);
-            }, annullamento).ConfigureAwait(false);
+                return excel.Compila(_schema.Foglio, cambiate, scelte, numeri.ToDictionary(n => n.Key, n => n.Value.Numero), _schema.Stili, firma, adattamenti);
+            }
 
-            var (pdf, mostrati) = await ExcelNascosto.EseguiAsync(compilato, _schema.Estensione, (cartella, temporanea) =>
-            {
-                var letti = new Dictionary<string, string>();
-                foreach (string id in numeri.Keys) letti[id] = (string)cartella.Worksheets.Item(_schema.Foglio).Range[id].Text;
-                byte[] esportato = Esporta(cartella, temporanea);
-                return (esportato, letti);
-            }, annullamento).ConfigureAwait(false);
-
-            await Task.Run(() =>
+            byte[] comeNelModello = await Task.Run(() => Compilato(new Dictionary<string, Adattamento>()), annullamento).ConfigureAwait(false);
+            var (pdf, compilato) = await ExcelNascosto.EseguiAsync(comeNelModello, _schema.Estensione, (cartella, temporanea) =>
             {
                 // Data e ora le scrive in lettere Excel: nel PDF si cerca ciò che lui mostra, purché dica ancora quel giorno e quell'ora.
                 foreach (var (id, (campo, numero)) in numeri)
                 {
-                    testi[id] = Ripulisci(mostrati[id]);
+                    testi[id] = Ripulisci((string)cartella.Worksheets.Item(_schema.Foglio).Range[id].Text);
                     if (DataOra.Numero(campo.Tipo, testi[id]) is { } riletto && Math.Abs(riletto - numero) > MezzoMinuto)
                         throw new DocumentoException($"«{campo.Etichetta}»: Excel scriverebbe «{testi[id]}», un valore diverso da quello indicato. Il documento non è stato salvato.", [id]);
                 }
-                Controlla(modello, testi, posa, pdf);
+                return Adatta(modello, testi, posa, comeNelModello, Compilato, (object)cartella, temporanea, annullamento);
             }, annullamento).ConfigureAwait(false);
+
+            await Task.Run(() => Controlla(modello, testi, posa, pdf), annullamento).ConfigureAwait(false);
             return new DocumentoGenerato(pdf, compilato) { Timbro = posa?.Timbro ?? TimbroIscot.Vuoto };
+        }
+
+        /// <summary>
+        /// Il PDF, e il file Excel da cui nasce. Prima com'è nel modello: un testo che ci sta esce come è sempre uscito. Se Excel ne taglia qualcuno, si adattano
+        /// solo quelle celle (<see cref="AdattamentoTesto"/>) e si riguarda, finché si leggono tutti. Tutto nello stesso Excel, che è la parte lenta.
+        /// </summary>
+        /// <param name="testi">Quelli adattati perdono gli spazi superflui.</param>
+        /// <exception cref="DocumentoException">Un testo non ci sta nemmeno con il carattere più piccolo.</exception>
+        private (byte[] Pdf, byte[] Excel) Adatta(ModelloAperto modello, Dictionary<string, string> testi, PosaTimbro? posa, byte[] compilato,
+                                                  Func<IReadOnlyDictionary<string, Adattamento>, byte[]> compila, object cartella, string temporanea, CancellationToken annullamento)
+        {
+            byte[] pdf = Esporta(cartella, temporanea);
+            var adattamenti = new Dictionary<string, Adattamento>();
+            while (DaAdattare(modello, testi, posa, pdf) is { Count: > 0 } tagliati)
+            {
+                annullamento.ThrowIfCancellationRequested();
+                if (TogliEmoji(tagliati, testi) is { } emoji) throw emoji;
+                var prossimi = tagliati.Select(c => (Campo: c, Prossimo: AdattamentoTesto.Prossimo(c, testi[c.Id], adattamenti.TryGetValue(c.Id, out var adesso) ? adesso : null))).ToList();
+                if (prossimi.All(p => p.Prossimo is null)) throw NonEntra(tagliati, testi); // finché se ne può adattare uno si va avanti: alla fine si dicono tutti
+                foreach (var (campo, prossimo) in prossimi.Where(p => p.Prossimo is not null))
+                {
+                    adattamenti[campo.Id] = prossimo!.Value;
+                    if (campo.Tipo is TipoCampo.Testo or TipoCampo.TestoLungo) testi[campo.Id] = AdattamentoTesto.Compatta(testi[campo.Id]);
+                }
+                compilato = compila(adattamenti);
+                string file = Path.Combine(temporanea, $"adattato{Guid.NewGuid():N}{_schema.Estensione}");
+                pdf = ExcelNascosto.Anche(cartella, file, compilato, altra => (byte[])Esporta(altra, temporanea));
+            }
+            return (pdf, compilato);
         }
 
         /// <summary>Mezzo minuto in giorni: sotto, due ore scritte con i minuti sono la stessa.</summary>
@@ -143,31 +168,24 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             return $"{prefisso} {(testo.StartsWith(prefisso, StringComparison.OrdinalIgnoreCase) ? testo[prefisso.Length..] : testo).Trim()}".Trim();
         }
 
-        /// <summary>Quanto Excel lascia vuoto fra il bordo e il testo, in tutto, in punti.</summary>
-        private const double MargineCella = 3;
+        public double? Corpo(CampoDocumento campo, string testo) => AdattamentoTesto.Per(campo, testo) is { } adattamento ? AdattamentoTesto.Corpo(campo, adattamento) : null;
 
-        public double? Corpo(CampoDocumento campo, string testo)
-        {
-            var misura = Misura(campo, testo, campo.ACapo ? campo.Riquadro.Width - MargineCella : 0);
-            return misura.Height <= campo.Riquadro.Height + 1 && misura.Width <= campo.Riquadro.Width ? campo.Corpo : null;
-        }
+        public bool ACapo(CampoDocumento campo, string testo) => campo.Scritto && AdattamentoTesto.Per(campo, testo) is { } adattamento ? adattamento.ACapo : campo.ACapo;
 
         /// <summary>I menu dei moduli non si allargano: una voce lunga finisce sotto la freccia, anche stampando da Excel.</summary>
         public string? Avviso(CampoDocumento campo, string valore)
         {
-            if (campo.Tipo != TipoCampo.Scelta || Misura(campo, valore, 0).Width <= campo.Riquadro.Width - LarghezzaFreccia) return null;
+            if (campo.Tipo != TipoCampo.Scelta || LarghezzaDi(campo, valore) <= campo.Riquadro.Width - LarghezzaFreccia) return null;
             return $"«{valore}» è più larga del menu «{campo.Etichetta}» del modulo: nel PDF si leggerà solo l'inizio, come stampando da Excel.";
         }
 
         /// <summary>La freccia del menu e i margini attorno alla voce, in punti sulla pagina.</summary>
         private const double LarghezzaFreccia = 22;
 
-        private static Size Misura(CampoDocumento campo, string testo, double larghezza)
+        private static double LarghezzaDi(CampoDocumento campo, string testo)
         {
             var carattere = new Typeface(new FontFamily(campo.Carattere), FontStyles.Normal, campo.Grassetto ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal);
-            var riga = new FormattedText(testo, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, carattere, campo.Corpo, Brushes.Black, pixelsPerDip: 1);
-            if (larghezza > 0) riga.MaxTextWidth = larghezza;
-            return new Size(riga.WidthIncludingTrailingWhitespace, riga.Height);
+            return new FormattedText(testo, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, carattere, campo.Corpo, Brushes.Black, pixelsPerDip: 1).WidthIncludingTrailingWhitespace;
         }
 
         // ------------------------------------------------------------------
@@ -328,6 +346,8 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 {
                     Carattere = m.Carattere,
                     Corpo = m.Corpo * scala,
+                    Passi = AdattamentoTesto.Passi(m.Corpo),
+                    Passo = AdattamentoTesto.Passo * scala,
                     Grassetto = m.Grassetto,
                     ACapo = m.ACapo,
                     Orizzontale = m.Orizzontale switch { -4108 => HorizontalAlignment.Center, -4152 => HorizontalAlignment.Right, _ => HorizontalAlignment.Left },
@@ -386,21 +406,49 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 
         internal static void Controlla(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, PosaTimbro? posa, byte[] pdf)
         {
-            var lettere = ConfrontoPagine.Lettere(pdf);
-            var tagliati = modello.Campi.Where(c => c.Scritto && testi[c.Id].Length > 0 && !ConfrontoPagine.Contiene(lettere, c.Riquadro, testi[c.Id])).ToList();
-            if (tagliati.Count > 0)
-            {
-                throw TogliEmoji(tagliati, testi) ?? new DocumentoException($"Il testo non entra tutto nel riquadro: {string.Join(", ", tagliati.Select(c => c.Etichetta))}. Accorcialo e riprova.",
-                    [.. tagliati.Select(c => c.Id)]);
-            }
+            if (Tagliati(modello, testi, ConfrontoPagine.Lettere(pdf)) is { Count: > 0 } tagliati) throw TogliEmoji(tagliati, testi) ?? NonEntra(tagliati, testi);
 
             var (immagine, _, pagine) = ImmaginePdf.Disegna(pdf, ConfrontoPagine.Larghezza);
-            var scritti = modello.Campi.Where(c => !c.Scritto || testi[c.Id].Length > 0).Select(c => c.Riquadro);
-            int diversi = ConfrontoPagine.PixelDiversi(modello.Pagina, immagine, modello.Formato, scritti.Concat(posa?.Toccati ?? []));
+            int diversi = DiversiDalModello(modello, testi, posa, immagine);
             if (diversi > 0 || pagine != 1)
                 throw TogliEmoji(modello.Campi, testi) ?? new DocumentoException($"Il PDF non è identico al modello fuori dai campi compilati ({diversi} punti diversi): non è stato salvato.");
             if (posa is not null) FirmaIscot.Controlla(modello, posa, pdf, immagine);
         }
+
+        /// <summary>Quanti punti della pagina sono cambiati fuori da ciò che si è scritto.</summary>
+        private static int DiversiDalModello(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, PosaTimbro? posa, BitmapSource immagine)
+        {
+            var scritti = modello.Campi.Where(c => !c.Scritto || testi[c.Id].Length > 0).Select(c => c.Riquadro);
+            return ConfrontoPagine.PixelDiversi(modello.Pagina, immagine, modello.Formato, scritti.Concat(posa?.Toccati ?? []));
+        }
+
+        /// <summary>I campi da adattare: quelli tagliati e, se non ce ne sono, quelli che si leggono ma coprono una linea del modulo.</summary>
+        private static List<CampoDocumento> DaAdattare(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, PosaTimbro? posa, byte[] pdf)
+        {
+            var lettere = ConfrontoPagine.Lettere(pdf);
+            var tagliati = Tagliati(modello, testi, lettere);
+            if (tagliati.Count > 0) return tagliati;
+            var sconfinano = modello.Campi.Where(c => c.Scritto && testi[c.Id].Length > 0 && ConfrontoPagine.Sconfinano(lettere, c.Riquadro)).ToList();
+            return sconfinano.Count > 0 && DiversiDalModello(modello, testi, posa, ImmaginePdf.Disegna(pdf, ConfrontoPagine.Larghezza).Immagine) > 0 ? sconfinano : [];
+        }
+
+        /// <summary>
+        /// I campi che nel PDF non si leggono per intero, o con l'ultima riga tagliata dal bordo. Un testo che sborda finisce anche nel riquadro accanto, dove quello di quel campo c'è tutto: lì non c'è nulla da
+        /// accorciare, e non si nomina.
+        /// </summary>
+        private static List<CampoDocumento> Tagliati(ModelloAperto modello, IReadOnlyDictionary<string, string> testi, IReadOnlyList<ConfrontoPagine.Lettera> lettere)
+        {
+            bool SiLegge(CampoDocumento c, bool conAltro) => ConfrontoPagine.Contiene(lettere, c.Riquadro, testi[c.Id], conAltro) && ConfrontoPagine.Intere(lettere, c.Riquadro);
+
+            var diversi = modello.Campi.Where(c => c.Scritto && testi[c.Id].Length > 0 && !SiLegge(c, conAltro: false)).ToList();
+            var suoi = diversi.Where(c => !SiLegge(c, conAltro: true)).ToList();
+            return suoi.Count > 0 ? suoi : diversi;
+        }
+
+        /// <summary>Che cosa accorciare, e di quanto. Il documento non si salva: con un testo tagliato direbbe meno di ciò che il tecnico ha scritto.</summary>
+        private static DocumentoException NonEntra(IReadOnlyList<CampoDocumento> tagliati, IReadOnlyDictionary<string, string> testi) => new(
+            $"Il testo non entra tutto nel riquadro, e il documento non è stato salvato. {string.Join(" ", tagliati.Select(c => $"«{c.Etichetta}»: {AdattamentoTesto.Eccedenza(c, testi[c.Id])}."))}",
+            [.. tagliati.Select(c => c.Id)]);
 
         /// <summary>
         /// Perché un documento con un'emoji è stato rifiutato: Excel la scrive con un altro carattere, più alto, che può allargare la riga e spostare il

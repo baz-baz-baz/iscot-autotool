@@ -53,6 +53,12 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <summary>L'altezza del carattere sulla pagina, in punti.</summary>
         public double Corpo { get; init; } = 12;
 
+        /// <summary>Di quanti mezzi punti di Excel si può rimpicciolire il carattere, se il testo è lungo (<see cref="AdattamentoTesto"/>); 0 per mai.</summary>
+        internal int Passi { get; init; }
+
+        /// <summary>Quanto vale sulla pagina ognuno di quei passi, in punti.</summary>
+        internal double Passo { get; init; } = AdattamentoTesto.Passo;
+
         public bool Grassetto { get; init; }
 
         /// <summary>Il testo va a capo da solo a fine riga.</summary>
@@ -130,6 +136,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// scrive: a decidere è sempre il controllo di <see cref="GeneraAsync"/>. Dal thread UI.
         /// </summary>
         double? Corpo(CampoDocumento campo, string testo);
+
+        /// <summary>Scrivendo <paramref name="testo"/>, il campo va a capo da solo: nel modello, o perché altrimenti non ci starebbe. Dal thread UI.</summary>
+        bool ACapo(CampoDocumento campo, string testo) => campo.ACapo;
 
         /// <summary>
         /// Come il testo di un campo finirà nel documento: una data per esteso, una scritta del modulo che non si può togliere. Uguale

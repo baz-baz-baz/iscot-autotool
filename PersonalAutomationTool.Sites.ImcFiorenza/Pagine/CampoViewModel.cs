@@ -38,7 +38,11 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         public FontFamily Carattere => new(Campo.Carattere);
         public FontWeight Peso => Campo.Grassetto ? FontWeights.Bold : FontWeights.Normal;
-        public TextWrapping ACapo => Campo.ACapo ? TextWrapping.Wrap : TextWrapping.NoWrap;
+
+        private TextWrapping _aCapo;
+        /// <summary>Come nel PDF: un testo lungo va a capo anche dove il modello non lo farebbe.</summary>
+        public TextWrapping ACapo { get => _aCapo; private set => SetProperty(ref _aCapo, value); }
+
         public bool PiuRighe => Campo.Tipo == TipoCampo.TestoLungo;
 
         public TextAlignment Allineamento => Campo.Orizzontale switch
@@ -133,6 +137,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
             double? corpo = Campo.Scritto ? _documento.Corpo(Campo, Valore) : Campo.Corpo;
             TroppoLungo = corpo is null;
             Corpo = corpo ?? Campo.Corpo;
+            ACapo = _documento.ACapo(Campo, Valore) ? TextWrapping.Wrap : TextWrapping.NoWrap;
         }
     }
 }

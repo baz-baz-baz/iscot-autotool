@@ -116,6 +116,23 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
             }
         }
 
+        /// <summary>Apre un altro file nello stesso Excel, senza avviarne uno nuovo, e ne esegue <paramref name="lavoro"/>. Solo da dentro <see cref="EseguiAsync"/>.</summary>
+        /// <param name="aperta">La cartella di lavoro già aperta.</param>
+        /// <param name="file">Con un nome suo: Excel non tiene aperti due file con lo stesso nome.</param>
+        public static T Anche<T>(object aperta, string file, byte[] contenuto, Func<dynamic, T> lavoro)
+        {
+            File.WriteAllBytes(file, contenuto);
+            dynamic altra = ((dynamic)aperta).Application.Workbooks.Open(file, UpdateLinks: 0, ReadOnly: true, AddToMru: false);
+            try
+            {
+                return lavoro((object)altra);
+            }
+            finally
+            {
+                altra.Close(false);
+            }
+        }
+
         /// <summary>
         /// Aspetta che l'Excel avviato qui si chiuda; se non lo fa, lo termina: ha aperto solo una copia temporanea in sola lettura,
         /// non c'è nulla da perdere. Mai un altro Excel.

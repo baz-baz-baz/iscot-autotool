@@ -107,7 +107,38 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.Documenti
                 Assert.Equal(["A7"], errore.Campi);
             }
             Assert.Contains("punti diversi", Errore("", compilato).Message);
-            Assert.Contains("non entra tutto nel riquadro: Descrizione", Errore("ok", originale).Message);
+            Assert.Contains("non entra tutto nel riquadro, e il documento non è stato salvato. «Descrizione»: ", Errore("ok", originale).Message);
+        }
+
+        /// <summary>Una riga che poggia sul bordo ha le code delle «g» tagliate anche se la sua base è dentro; l'accento di una «È» in prima riga è sempre stato a filo.</summary>
+        [Fact]
+        public void Intere_SeNessunaLetteraToccaIlBordo()
+        {
+            ConfrontoPagine.Lettera[] g = [new("g", Sinistra: 10, Destra: 15, Sopra: 5, Base: 12, Sotto: 14, Corpo: 8)];
+
+            Assert.True(ConfrontoPagine.Intere(g, new Rect(0, 0, 50, 14.6)));
+            Assert.False(ConfrontoPagine.Intere(g, new Rect(0, 0, 50, 14.2)));
+            Assert.True(ConfrontoPagine.Intere(g, new Rect(0, 5.3, 50, 20)));
+            Assert.False(ConfrontoPagine.Intere(g, new Rect(0, 5.6, 50, 20)));
+
+            Assert.False(ConfrontoPagine.Sconfinano(g, new Rect(0, 5, 50, 20)));
+            Assert.True(ConfrontoPagine.Sconfinano(g, new Rect(0, 5.3, 50, 20)));
+            Assert.True(ConfrontoPagine.Sconfinano(g, new Rect(10.3, 0, 50, 20)));
+        }
+
+        /// <summary>Il testo di un campo che sborda finisce anche nel riquadro accanto: si nomina solo quello da accorciare.</summary>
+        [Fact]
+        public void Controllo_TestoCheSborda_NonSiAccusaIlVicino()
+        {
+            byte[] pdf = ConAggiunta(out byte[] originale);
+            var (pagina, formato, _) = ImmaginePdf.Disegna(originale, ConfrontoPagine.Larghezza);
+            CampoDocumento[] campi = [new("K18", "Data avaria", TipoCampo.Testo, new Rect(98, 325, 60, 25)), new("H18", "Tipo di intervento", TipoCampo.Testo, new Rect(158, 325, 100, 25))];
+            var modello = new ModelloAperto("foglio.xlsm", originale, "", pagina, formato, campi);
+
+            var errore = Assert.Throws<DocumentoException>(() => ModuloExcel.Controlla(modello, new Dictionary<string, string> { ["K18"] = Testo, ["H18"] = "123" }, null, pdf));
+
+            Assert.Equal(["K18"], errore.Campi);
+            Assert.DoesNotContain("Tipo di intervento", errore.Message);
         }
 
         [Fact]

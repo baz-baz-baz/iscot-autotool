@@ -480,7 +480,7 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Pagine
 
         /// <summary>Il modello ha un numero fisso di righe: quelli in più non ci entrano, e va detto dove si scelgono.</summary>
         public string StrumentiDiTroppo => _intervento.Strumenti.Count <= Precompilazione.RigheStrumenti ? string.Empty
-            : $"Nel foglio di lavoro c'è posto per {Precompilazione.RigheStrumenti} strumenti: ci vanno i primi {Precompilazione.RigheStrumenti} di questo elenco. Con le frecce scegli quali.";
+            : $"Nel foglio di lavoro ci sono {Precompilazione.RigheStrumenti} righe per gli strumenti: ci vanno i primi {Precompilazione.RigheStrumenti} di questo elenco, gli altri nelle «Note aggiuntive». Con le frecce scegli quali.";
         public bool HaStrumentiDiTroppo => StrumentiDiTroppo.Length > 0;
 
         private void AllineaStrumenti(bool sempre)

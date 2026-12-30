@@ -19,7 +19,7 @@ namespace PersonalAutomationTool.Tests.Siti.ImcFiorenza.TimbroFirma
         private static readonly Rect Sinistra = new(10, 100, 100, 30), Destra = new(110, 100, 100, 30);
 
         private static IReadOnlyList<ConfrontoPagine.Lettera> Pagina(params (string Testo, Rect Dove)[] scritte) =>
-            [.. scritte.SelectMany(s => s.Testo.Select((c, i) => new ConfrontoPagine.Lettera(c.ToString(), s.Dove.X + 2 + i * 2, s.Dove.X + 4 + i * 2, s.Dove.Y + 4, s.Dove.Y + 12, 8)))];
+            [.. scritte.SelectMany(s => s.Testo.Select((c, i) => new ConfrontoPagine.Lettera(c.ToString(), s.Dove.X + 2 + i * 2, s.Dove.X + 4 + i * 2, s.Dove.Y + 4, s.Dove.Y + 12, s.Dove.Y + 12, 8)))];
 
         // ------------------------------------------------------------------
         // CID

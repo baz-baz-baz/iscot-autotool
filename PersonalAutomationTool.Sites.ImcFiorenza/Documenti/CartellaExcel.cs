@@ -122,8 +122,9 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         /// <param name="numeri">Le celle con un numero vero, date e ore comprese: a mostrarlo pensa il formato della cella.</param>
         /// <param name="stili">Le celle che prendono lo stile di un'altra, indicata accanto.</param>
         /// <param name="immagine">Un'immagine PNG da aggiungere al foglio, sopra le celle, e dove; null per nessuna.</param>
+        /// <param name="adattamenti">Le celle con il carattere più piccolo, o che vanno a capo: prendono una copia del loro stile, e le altre non cambiano.</param>
         public byte[] Compila(string foglio, IReadOnlyDictionary<string, string> celle, IReadOnlyDictionary<Menu, int> scelte, IReadOnlyDictionary<string, double>? numeri = null,
-                              IReadOnlyDictionary<string, string>? stili = null, (byte[] Png, PostoSulFoglio Posto)? immagine = null)
+                              IReadOnlyDictionary<string, string>? stili = null, (byte[] Png, PostoSulFoglio Posto)? immagine = null, IReadOnlyDictionary<string, Adattamento>? adattamenti = null)
         {
             string parteFoglio = _fogli[foglio];
             var nuove = new Dictionary<string, string>();
@@ -134,6 +135,16 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
                 xml = testo.Length == 0 ? Sostituisci(xml, cella) : Sostituisci(xml, cella, "inlineStr", $"<is><t xml:space=\"preserve\">{PerXml(testo)}</t></is>");
             foreach (var (cella, numero) in numeri ?? new Dictionary<string, double>())
                 xml = Sostituisci(xml, cella, "n", $"<v>{numero.ToString("R", CultureInfo.InvariantCulture)}</v>");
+            if (adattamenti is { Count: > 0 })
+            {
+                string stiliDelFile = _parti.GetValueOrDefault(ParteStili) ?? throw new InvalidDataException("Il modello non ha gli stili delle celle.");
+                foreach (var (cella, adattamento) in adattamenti)
+                {
+                    (stiliDelFile, int nuovo) = StileAdattato(stiliDelFile, Stile(xml, cella), adattamento);
+                    xml = CambiaStile(xml, cella, $" s=\"{nuovo}\"");
+                }
+                nuove[ParteStili] = stiliDelFile;
+            }
             nuove[parteFoglio] = xml;
 
             // La voce scelta è scritta due volte: nella parte del controllo e nel disegno per le versioni vecchie di Excel.
@@ -230,6 +241,57 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
         private static Match Apertura(string xml, string cella) =>
             Regex.Match(xml, $"<c r=\"{cella}\"[^>]*>") is { Success: true } m ? m : throw new InvalidDataException($"Nel modello manca la cella {cella}.");
 
+        private const string ParteStili = "xl/styles.xml";
+
+        /// <summary>Aggiunge in coda agli stili la copia di uno, con il carattere più piccolo e, se serve, l'a capo. Quelli che c'erano non cambiano.</summary>
+        /// <param name="stile">L'attributo della cella (<see cref="Stile"/>).</param>
+        /// <returns>Gli stili del file e il numero di quello nuovo.</returns>
+        private static (string Stili, int Nuovo) StileAdattato(string stili, string stile, Adattamento adattamento)
+        {
+            static InvalidDataException Inatteso() => new("Gli stili delle celle del modello non hanno la forma attesa.");
+            int numero = stile.Length == 0 ? 0 : int.Parse(stile.Split('"')[1], CultureInfo.InvariantCulture);
+            var formati = Formati().Matches(StiliDiCella().Match(stili).Value);
+            if (numero >= formati.Count) throw Inatteso();
+            string formato = formati[numero].Value;
+
+            if (adattamento.Passi > 0)
+            {
+                var caratteri = Caratteri().Matches(ElencoCaratteri().Match(stili).Value);
+                if (!CarattereDelFormato().Match(formato).Success || !int.TryParse(CarattereDelFormato().Match(formato).Groups[1].Value, CultureInfo.InvariantCulture, out int quale) || quale >= caratteri.Count) throw Inatteso();
+                string carattere = caratteri[quale].Value;
+                if (CorpoDelCarattere().Match(carattere) is not { Success: true } corpo) throw Inatteso();
+                double piccolo = double.Parse(corpo.Groups[1].Value, CultureInfo.InvariantCulture) - adattamento.Passi * AdattamentoTesto.Passo;
+                stili = InCoda(stili, ElencoCaratteri(), CorpoDelCarattere().Replace(carattere, $"<sz val=\"{piccolo.ToString("R", CultureInfo.InvariantCulture)}\"/>"), caratteri.Count + 1);
+                formato = ConAttributo(CarattereDelFormato().Replace(formato, $" fontId=\"{caratteri.Count}\""), "applyFont");
+            }
+            if (adattamento.ACapo)
+            {
+                formato = ConAttributo(formato, "applyAlignment");
+                if (Allineamento().Match(formato) is { Success: true } allineamento)
+                    formato = formato[..allineamento.Index] + ConAttributo(allineamento.Value, "wrapText") + formato[(allineamento.Index + allineamento.Length)..];
+                else if (formato.EndsWith("/>", StringComparison.Ordinal)) formato = formato[..^2] + "><alignment wrapText=\"1\"/></xf>";
+                else formato = formato.Insert(formato.IndexOf('>') + 1, "<alignment wrapText=\"1\"/>"); // va per primo: lo vuole il formato
+            }
+            return (InCoda(stili, StiliDiCella(), formato, formati.Count + 1), formati.Count);
+        }
+
+        /// <summary>Un elemento in più in fondo a un elenco degli stili, che in testa dice quanti ne ha.</summary>
+        private static string InCoda(string stili, Regex elenco, string elemento, int quanti)
+        {
+            var m = elenco.Match(stili);
+            string lista = m.Value.Insert(m.Value.LastIndexOf("</", StringComparison.Ordinal), elemento);
+            int apertura = lista.IndexOf('>');
+            return stili[..m.Index] + Quanti().Replace(lista[..apertura], $" count=\"{quanti}\"") + lista[apertura..] + stili[(m.Index + m.Length)..];
+        }
+
+        /// <summary>Accende un attributo nel primo elemento di <paramref name="xml"/>, che ci sia già o no.</summary>
+        private static string ConAttributo(string xml, string nome)
+        {
+            int fine = xml.IndexOf('>');
+            if (xml[fine - 1] == '/') fine--;
+            return Regex.Replace(xml[..fine], $@"\s{nome}=""[^""]*""", string.Empty).TrimEnd() + $" {nome}=\"1\"" + xml[fine..];
+        }
+
         private static string UnaVolta(Regex cerca, string testo, string nuovo)
         {
             if (cerca.Count(testo) != 1) throw new InvalidDataException("Un menu a tendina del modello non ha la forma attesa.");
@@ -279,6 +341,30 @@ namespace PersonalAutomationTool.Sites.ImcFiorenza.Documenti
 
         [GeneratedRegex(@"\s+s=""\d+""")]
         private static partial Regex StileDiCella();
+
+        [GeneratedRegex(@"<fonts\b.*?</fonts>", RegexOptions.Singleline)]
+        private static partial Regex ElencoCaratteri();
+
+        [GeneratedRegex(@"<font\b[^>]*/>|<font\b.*?</font>", RegexOptions.Singleline)]
+        private static partial Regex Caratteri();
+
+        [GeneratedRegex(@"<sz\b[^>]*\bval=""([^""]+)""[^>]*/>")]
+        private static partial Regex CorpoDelCarattere();
+
+        [GeneratedRegex(@"<cellXfs\b.*?</cellXfs>", RegexOptions.Singleline)]
+        private static partial Regex StiliDiCella();
+
+        [GeneratedRegex(@"<xf\b[^>]*/>|<xf\b.*?</xf>", RegexOptions.Singleline)]
+        private static partial Regex Formati();
+
+        [GeneratedRegex(@"\sfontId=""(\d+)""")]
+        private static partial Regex CarattereDelFormato();
+
+        [GeneratedRegex(@"<alignment\b[^>]*>")]
+        private static partial Regex Allineamento();
+
+        [GeneratedRegex(@"\scount=""\d+""")]
+        private static partial Regex Quanti();
 
         [GeneratedRegex(@"\s+t=""[^""]*""")]
         private static partial Regex TipoDiCella();
