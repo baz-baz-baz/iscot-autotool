@@ -8984,6 +8984,15 @@ file. Suite 2976/2976.
 - ⚠️ Se la stampante predefinita cambia fra l'apertura del modello e la compilazione, la pagina si sposta di circa 4 pt e il documento viene rifiutato. Raro, non corretto.
 - **Non verificato**: l'apertura in LibreOffice (al tecnico arriva il PDF).
 
+### 6.1-nonagies-vicies-ter Release 2.0.23: il testo che non entrava nel riquadro (30/12/2026) ⭐⭐
+
+Contenuto: §6.1-nonagies-vicies-bis. A Milano non cambia nulla. Procedura di §6.1-nonagies-semel. Commit `56d7902` (`Update 2.0.23`).
+
+**Pacchetto.** `PersonalAutomationTool.exe`, **101 874 961 byte**, sha256 `8bcc2584b448480e8970bce88a9561ffb0f62c7018a54316a689438d1ec2692d`, 279 file. Nessun indirizzo, dominio o percorso personale.
+
+**Prova.** Suite 2976/2976. Dal pacchetto: finestra in 3,6 s su Fiorenza, con una `work` provvisoria, e nessun errore nel log. I documenti sono stati provati con lo stesso codice ma fuori dal pacchetto.
+⚠️ **Non verificati**: il passaggio automatico dalla 2.0.22, la compilazione dal pacchetto, Milano nel pacchetto.
+
 ### 6.2 Le 4 macro-aree della roadmap strategica
 
 Elaborata come risposta alla domanda "se fossi il Lead Architect, cosa faresti dopo l'audit
